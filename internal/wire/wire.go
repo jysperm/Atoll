@@ -1,0 +1,173 @@
+// Package wire defines the JSON documents instances exchange, as specified in PROTOCOL.md.
+package wire
+
+import (
+	"net/url"
+	"strings"
+	"time"
+)
+
+const (
+	Version         = "0.1"
+	JSONFeedVersion = "https://jsonfeed.org/version/1.1"
+
+	PathInstance   = "/.well-known/atoll"
+	PathKeys       = "/.well-known/http-message-signatures-directory"
+	PathFeed       = "/atoll/feed"
+	PathGroup      = "/atoll/group"
+	PathWebmention = "/atoll/webmention"
+
+	FeedContentType = "application/feed+json"
+	KeysContentType = "application/http-message-signatures-directory+json"
+)
+
+const (
+	RelReply    = "reply"
+	RelLike     = "like"
+	RelRepost   = "repost"
+	RelQuote    = "quote"
+	RelMention  = "mention"
+	RelFollow   = "follow"
+	RelUnfollow = "unfollow"
+	RelInvite   = "invite"
+	RelJoin     = "join"
+	RelLeave    = "leave"
+)
+
+// IsAction reports whether a relation changes state between two parties
+// instead of being something to read.
+func IsAction(rel string) bool {
+	switch rel {
+	case RelFollow, RelUnfollow, RelInvite, RelJoin, RelLeave:
+		return true
+	}
+	return false
+}
+
+const (
+	VisibilityPublic     = "public"
+	VisibilityRestricted = "restricted"
+)
+
+type Instance struct {
+	Atoll   string `json:"atoll"`
+	Domain  string `json:"domain"`
+	Name    string `json:"name,omitempty"`
+	Summary string `json:"summary,omitempty"`
+	Avatar  string `json:"avatar,omitempty"`
+}
+
+type Feed struct {
+	Version     string    `json:"version"`
+	Title       string    `json:"title"`
+	HomePageURL string    `json:"home_page_url,omitempty"`
+	FeedURL     string    `json:"feed_url,omitempty"`
+	Description string    `json:"description,omitempty"`
+	Icon        string    `json:"icon,omitempty"`
+	NextURL     string    `json:"next_url,omitempty"`
+	Authors     []Author  `json:"authors,omitempty"`
+	Atoll       *FeedMeta `json:"_atoll,omitempty"`
+	Items       []Item    `json:"items"`
+}
+
+type FeedMeta struct {
+	Cursor string `json:"cursor,omitempty"`
+	More   bool   `json:"more,omitempty"`
+}
+
+type Author struct {
+	Name   string `json:"name,omitempty"`
+	URL    string `json:"url,omitempty"`
+	Avatar string `json:"avatar,omitempty"`
+}
+
+type Item struct {
+	ID            string       `json:"id"`
+	URL           string       `json:"url,omitempty"`
+	Title         string       `json:"title,omitempty"`
+	ContentHTML   string       `json:"content_html,omitempty"`
+	ContentText   *string      `json:"content_text,omitempty"`
+	Summary       string       `json:"summary,omitempty"`
+	Image         string       `json:"image,omitempty"`
+	DatePublished string       `json:"date_published,omitempty"`
+	DateModified  string       `json:"date_modified,omitempty"`
+	Attachments   []Attachment `json:"attachments,omitempty"`
+	Atoll         *ItemMeta    `json:"_atoll,omitempty"`
+}
+
+type Attachment struct {
+	URL      string `json:"url"`
+	MimeType string `json:"mime_type"`
+	Title    string `json:"title,omitempty"`
+	Size     int64  `json:"size_in_bytes,omitempty"`
+}
+
+type ItemMeta struct {
+	Type       string  `json:"type,omitempty"`
+	Visibility string  `json:"visibility,omitempty"`
+	Group      string  `json:"group,omitempty"`
+	Refs       []Ref   `json:"refs,omitempty"`
+	Deleted    bool    `json:"deleted,omitempty"`
+	Replies    []Reply `json:"replies,omitempty"`
+}
+
+type Ref struct {
+	Rel string `json:"rel"`
+	URL string `json:"url"`
+}
+
+type Reply struct {
+	URL   string `json:"url"`
+	Rel   string `json:"rel"`
+	Date  string `json:"date,omitempty"`
+	Title string `json:"title,omitempty"`
+}
+
+type Group struct {
+	Atoll      string   `json:"atoll"`
+	ID         string   `json:"id"`
+	Name       string   `json:"name"`
+	Summary    string   `json:"summary,omitempty"`
+	Icon       string   `json:"icon,omitempty"`
+	Owner      string   `json:"owner"`
+	Visibility string   `json:"visibility"`
+	Join       string   `json:"join"`
+	Members    []string `json:"members,omitempty"`
+}
+
+// Meta returns the item's extension object, never nil.
+func (i *Item) Meta() ItemMeta {
+	if i.Atoll == nil {
+		return ItemMeta{}
+	}
+	return *i.Atoll
+}
+
+func FormatTime(ms int64) string {
+	if ms == 0 {
+		return ""
+	}
+	// Millisecond precision keeps items published within the same second in order.
+	return time.UnixMilli(ms).UTC().Format("2006-01-02T15:04:05.000Z07:00")
+}
+
+func ParseTime(s string) int64 {
+	if s == "" {
+		return 0
+	}
+	t, err := time.Parse(time.RFC3339, s)
+	if err != nil {
+		return 0
+	}
+	return t.UnixMilli()
+}
+
+// HostOf returns the lowercased host of a URL, with its port if it has one,
+// or "" when the URL is not an absolute http(s) URL.
+func HostOf(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
+		return ""
+	}
+	return strings.ToLower(u.Host)
+}

@@ -1,0 +1,232 @@
+@import 'tailwindcss';
+
+/* Colours are named by role and swapped as a set for dark mode, so components
+   never mention a light or a dark shade. The accent is the lagoon blue of the
+   project's icon (Atoll.png). */
+@theme {
+  --color-canvas: #f7f7f5;
+  --color-surface: #ffffff;
+  --color-sunken: #f1f1ee;
+  --color-line: #e6e5e0;
+  --color-ink: #1b1d1e;
+  --color-soft: #4a4f52;
+  --color-muted: #7b8185;
+  --color-accent: #0b79a3;
+  --color-accent-strong: #086083;
+  --color-accent-soft: #e1f2f9;
+  --color-on-accent: #ffffff;
+  --color-danger: #c2410c;
+  --color-danger-soft: #fdeee6;
+  --color-like: #e11d48;
+  --color-repost: #15803d;
+
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+  --font-serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-canvas: #0d1011;
+    --color-surface: #14181a;
+    --color-sunken: #1b2023;
+    --color-line: #252b2e;
+    --color-ink: #eceeee;
+    --color-soft: #b9bfc2;
+    --color-muted: #868e92;
+    --color-accent: #4cc4ec;
+    --color-accent-strong: #7ed6f3;
+    --color-accent-soft: #0f2c3a;
+    --color-on-accent: #04212d;
+    --color-danger: #fb923c;
+    --color-danger-soft: #3a1f10;
+    --color-like: #fb7185;
+    --color-repost: #4ade80;
+  }
+}
+
+html {
+  color-scheme: light dark;
+  background: var(--color-canvas);
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+button,
+[role='button'] {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--color-accent) 28%, transparent);
+}
+
+/* What people wrote. The HTML arrives sanitized from the server. */
+.content {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.content > :first-child {
+  margin-top: 0;
+}
+.content > :last-child {
+  margin-bottom: 0;
+}
+.content p,
+.content ul,
+.content ol,
+.content blockquote,
+.content pre,
+.content table {
+  margin: 0.6em 0;
+}
+.content a {
+  color: var(--color-accent);
+  text-decoration: none;
+}
+.content a:hover {
+  text-decoration: underline;
+}
+.content ul {
+  list-style: disc;
+  padding-left: 1.4em;
+}
+.content ol {
+  list-style: decimal;
+  padding-left: 1.4em;
+}
+.content li {
+  margin: 0.15em 0;
+}
+.content blockquote {
+  border-left: 3px solid var(--color-line);
+  padding-left: 0.9em;
+  color: var(--color-soft);
+}
+.content h1,
+.content h2,
+.content h3,
+.content h4 {
+  font-weight: 650;
+  line-height: 1.3;
+  margin: 1.1em 0 0.4em;
+}
+.content h1 {
+  font-size: 1.3em;
+}
+.content h2 {
+  font-size: 1.18em;
+}
+.content h3 {
+  font-size: 1.06em;
+}
+.content code {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  background: var(--color-sunken);
+  border-radius: 5px;
+  padding: 0.12em 0.36em;
+}
+.content pre {
+  background: var(--color-sunken);
+  border-radius: 10px;
+  padding: 0.8em 1em;
+  overflow-x: auto;
+  line-height: 1.45;
+}
+.content pre code {
+  background: none;
+  padding: 0;
+}
+.content img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 10px;
+}
+.content hr {
+  border: 0;
+  border-top: 1px solid var(--color-line);
+  margin: 1.2em 0;
+}
+.content table {
+  border-collapse: collapse;
+  display: block;
+  overflow-x: auto;
+}
+.content th,
+.content td {
+  border: 1px solid var(--color-line);
+  padding: 0.3em 0.6em;
+  text-align: left;
+}
+
+.content.article {
+  font-family: var(--font-serif);
+  font-size: 17px;
+  line-height: 1.7;
+}
+
+/* The static copy the server sends for readers without JavaScript. It is
+   replaced as soon as the interface starts. */
+#root > .h-feed,
+#root > .h-entry,
+#root > h1,
+#root > p {
+  display: block;
+  max-width: 640px;
+  margin: 24px auto;
+  padding: 0 16px;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.animate-rise {
+  animation: rise 0.16s ease-out;
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.animate-fade {
+  animation: fade 0.14s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

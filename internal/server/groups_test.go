@@ -1,0 +1,205 @@
+package server
+
+import (
+	"net/http"
+	"net/url"
+	"testing"
+
+	"github.com/jysperm/Atoll/internal/app"
+	"github.com/jysperm/Atoll/internal/wire"
+)
+
+func memberStatus(g *app.Group, domain string) string {
+	for _, m := range g.Members {
+		if m.Domain == domain {
+			return m.Status
+		}
+	}
+	return ""
+}
+
+func TestPrivateGroup(t *testing.T) {
+	w := newWorld(t, "alice", "bob", "carol", "dave")
+	alice, bob, carol, dave := w.get("alice"), w.get("bob"), w.get("carol"), w.get("dave")
+
+	group := must[*app.Group](t)(alice.app.CreateGroup(ctx, app.GroupInput{Name: "Reef Divers"}))
+	if group.URL != "https://alice.test/g/reef-divers" || group.Visibility != "private" {
+		t.Fatalf("group = %+v", group)
+	}
+	check(t, alice.app.InviteToGroup(ctx, group.URL, "bob.test"))
+	check(t, alice.app.InviteToGroup(ctx, group.URL, "carol.test"))
+	w.settle()
+
+	// The invitation arrives as a notification and the group shows as invited.
+	bobGroups := must[[]*app.Group](t)(bob.app.Groups(ctx))
+	if len(bobGroups) != 1 || bobGroups[0].Status != "invited" || bobGroups[0].Name != "Reef Divers" {
+		t.Fatalf("bob's groups = %+v, want one invitation", bobGroups)
+	}
+	notes := must[*app.NotificationList](t)(bob.app.Notifications(ctx, 0, 0))
+	if len(notes.Notifications) != 1 || notes.Notifications[0].Kind != "invite" {
+		t.Errorf("bob's notifications = %+v, want one invite", notes.Notifications)
+	}
+	// Nobody can join a group they were not invited to.
+	if _, err := dave.app.JoinGroup(ctx, group.URL); err == nil {
+		t.Error("dave could ask to join an invite-only group")
+	}
+
+	must[*app.Group](t)(bob.app.JoinGroup(ctx, group.URL))
+	must[*app.Group](t)(carol.app.JoinGroup(ctx, group.URL))
+	w.settle()
+
+	detail := must[*app.Group](t)(alice.app.GroupDetail(ctx, group.URL))
+	if memberStatus(detail, "bob.test") != "active" || memberStatus(detail, "carol.test") != "active" {
+		t.Fatalf("members = %+v, want bob and carol active", detail.Members)
+	}
+	if g := must[*app.Group](t)(bob.app.GroupDetail(ctx, group.URL)); g.Status != "active" || len(g.Members) != 3 {
+		t.Fatalf("bob's view of the group = %+v", g)
+	}
+
+	// Everyone posts from their own instance, and members read each other.
+	must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "dive on saturday", Group: group.URL}))
+	bobPost := must[*app.Post](t)(bob.app.CreatePost(ctx, app.PostInput{Content: "i'm in", Group: group.URL}))
+	if bobPost.Visibility != "restricted" || bobPost.Group == nil || bobPost.Group.URL != group.URL {
+		t.Errorf("bob's group post = %+v, want restricted and in the group", bobPost)
+	}
+	w.settle()
+	for _, in := range []*instance{alice, bob, carol} {
+		wantTexts(t, timelineTexts(t, in, app.TimelineQuery{Group: group.URL}), []string{"dive on saturday", "i'm in"}, nil)
+	}
+
+	// A reply to a group post stays in the group without being told to.
+	reply := must[*app.Post](t)(carol.app.CreatePost(ctx, app.PostInput{
+		Content: "me too", Refs: []wire.Ref{{Rel: "reply", URL: bobPost.ID}}}))
+	if reply.Group == nil || reply.Group.URL != group.URL {
+		t.Errorf("carol's reply is not in the group: %+v", reply)
+	}
+	w.settle()
+	thread := must[*app.Thread](t)(alice.app.Thread(ctx, bobPost.ID))
+	if len(thread.Replies) != 1 || thread.Replies[0].Post == nil || thread.Replies[0].Post.Text != "me too" {
+		t.Errorf("alice does not see carol's reply to bob through the group: %+v", thread.Replies)
+	}
+
+	// Outsiders: the group's metadata is public, its members and content are not.
+	doc := must[*app.Group](t)(dave.app.GroupDetail(ctx, group.URL))
+	if doc.Name != "Reef Divers" || len(doc.Members) != 0 {
+		t.Errorf("an outsider sees %+v, want the name and no members", doc)
+	}
+	for _, host := range []string{"alice.test", "bob.test"} {
+		feed := readFeed(t, w.fetch("GET", "https://"+host+"/atoll/feed?group="+url.QueryEscape(group.URL), "", ""))
+		if len(feed.Items) != 0 {
+			t.Errorf("%s served group content to an anonymous reader", host)
+		}
+	}
+	if _, err := dave.app.Thread(ctx, bobPost.ID); err == nil {
+		t.Error("dave could load a group post")
+	}
+	// Group posts do not leak into the personal feed.
+	must[*app.Connection](t)(dave.app.Follow(ctx, "bob.test", true))
+	w.settle()
+	wantTexts(t, timelineTexts(t, dave, app.TimelineQuery{}), nil, []string{"i'm in"})
+
+	// Bob leaves, with a new message. He is off the list and stops receiving.
+	check(t, bob.app.LeaveGroup(ctx, group.URL))
+	w.settle()
+	detail = must[*app.Group](t)(alice.app.GroupDetail(ctx, group.URL))
+	if memberStatus(detail, "bob.test") != "" {
+		t.Errorf("bob is still listed after leaving: %+v", detail.Members)
+	}
+	must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "after bob left", Group: group.URL}))
+	w.settle()
+	wantTexts(t, timelineTexts(t, carol, app.TimelineQuery{Group: group.URL}), []string{"after bob left"}, []string{"i'm in"})
+	wantTexts(t, timelineTexts(t, bob, app.TimelineQuery{}), nil, []string{"after bob left", "dive on saturday"})
+
+	// Alice removes Carol; Carol's instance finds out from the member list.
+	check(t, alice.app.SetMember(ctx, group.URL, "carol.test", "remove"))
+	must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "members only now", Group: group.URL}))
+	w.settle()
+	wantTexts(t, timelineTexts(t, carol, app.TimelineQuery{}), nil, []string{"members only now", "after bob left"})
+	if groups := must[[]*app.Group](t)(carol.app.Groups(ctx)); len(groups) != 0 {
+		t.Errorf("carol still lists the group: %+v", groups)
+	}
+}
+
+func TestPublicGroupWithRequests(t *testing.T) {
+	w := newWorld(t, "alice", "bob", "carol")
+	alice, bob, carol := w.get("alice"), w.get("bob"), w.get("carol")
+
+	group := must[*app.Group](t)(alice.app.CreateGroup(ctx, app.GroupInput{
+		Name: "Tide Tables", Visibility: "public", JoinMode: "request", MembersPublic: true}))
+
+	must[*app.Group](t)(bob.app.JoinGroup(ctx, group.URL))
+	w.settle()
+	detail := must[*app.Group](t)(alice.app.GroupDetail(ctx, group.URL))
+	if memberStatus(detail, "bob.test") != "requested" {
+		t.Fatalf("members = %+v, want bob's request waiting", detail.Members)
+	}
+	if g := must[*app.Group](t)(bob.app.GroupDetail(ctx, group.URL)); g.Status != "requested" {
+		t.Errorf("bob's status = %q, want requested", g.Status)
+	}
+	// Until approved, Bob cannot post in the group.
+	if _, err := bob.app.CreatePost(ctx, app.PostInput{Content: "too early", Group: group.URL}); err == nil {
+		t.Error("bob posted in a group he has not been admitted to")
+	}
+
+	check(t, alice.app.SetMember(ctx, group.URL, "bob.test", "approve"))
+	w.settle()
+	if g := must[*app.Group](t)(bob.app.GroupDetail(ctx, group.URL)); g.Status != "active" {
+		t.Fatalf("bob's status after approval = %q", g.Status)
+	}
+
+	post := must[*app.Post](t)(bob.app.CreatePost(ctx, app.PostInput{Content: "high tide at noon", Group: group.URL}))
+	if post.Visibility != "public" {
+		t.Errorf("a post in a public group is %s", post.Visibility)
+	}
+	w.settle()
+	wantTexts(t, timelineTexts(t, alice, app.TimelineQuery{Group: group.URL}), []string{"high tide at noon"}, nil)
+
+	// A public group is readable by anyone, member list included, but its
+	// content stays out of members' personal feeds.
+	feed := readFeed(t, w.fetch("GET", "https://bob.test/atoll/feed?group="+url.QueryEscape(group.URL), "", ""))
+	wantTexts(t, feedTexts(feed), []string{"high tide at noon"}, nil)
+	personal := readFeed(t, w.fetch("GET", "https://bob.test/atoll/feed", "", ""))
+	wantTexts(t, feedTexts(personal), nil, []string{"high tide at noon"})
+	outsider := must[*app.Group](t)(carol.app.GroupDetail(ctx, group.URL))
+	if len(outsider.Members) != 2 {
+		t.Errorf("an outsider sees %d members of a group with a public list, want 2", len(outsider.Members))
+	}
+	page := must[*app.PublicGroup](t)(alice.app.PublicGroup(ctx, "tide-tables", ""))
+	if len(page.Posts) != 1 || page.Posts[0].Text != "high tide at noon" {
+		t.Errorf("the group's public page shows %+v", page.Posts)
+	}
+
+	// Deleting the group ends it for members too.
+	check(t, alice.app.DeleteGroup(ctx, group.URL))
+	w.settle()
+	if groups := must[[]*app.Group](t)(bob.app.Groups(ctx)); len(groups) != 0 {
+		t.Errorf("bob still lists a deleted group: %+v", groups)
+	}
+	res := w.fetch("GET", "https://alice.test/atoll/group?id="+url.QueryEscape(group.URL), "", "")
+	if res.StatusCode != http.StatusNotFound {
+		t.Errorf("a deleted group's document answered %d", res.StatusCode)
+	}
+}
+
+func TestAudienceLimitedToGroup(t *testing.T) {
+	w := newWorld(t, "alice", "bob", "carol")
+	alice, bob, carol := w.get("alice"), w.get("bob"), w.get("carol")
+	group := must[*app.Group](t)(alice.app.CreateGroup(ctx, app.GroupInput{Name: "Family"}))
+	check(t, alice.app.InviteToGroup(ctx, group.URL, "bob.test"))
+	w.settle()
+	must[*app.Group](t)(bob.app.JoinGroup(ctx, group.URL))
+	must[*app.Connection](t)(bob.app.Follow(ctx, "alice.test", true))
+	must[*app.Connection](t)(carol.app.Follow(ctx, "alice.test", true))
+	w.settle()
+
+	// Visible to the group's members, but on Alice's own timeline, not in the group.
+	post := must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{
+		Content: "home for the holidays", Audience: "group", AudienceGroup: group.URL}))
+	if post.Group != nil {
+		t.Errorf("the post was placed in the group: %+v", post.Group)
+	}
+	w.settle()
+	wantTexts(t, timelineTexts(t, bob, app.TimelineQuery{Scope: "following"}), []string{"home for the holidays"}, nil)
+	wantTexts(t, timelineTexts(t, bob, app.TimelineQuery{Group: group.URL}), nil, []string{"home for the holidays"})
+	wantTexts(t, timelineTexts(t, carol, app.TimelineQuery{}), nil, []string{"home for the holidays"})
+}

@@ -1,0 +1,113 @@
+# Atoll Design
+
+Atoll is a decentralized social network. Each person runs their own instance (this project) under their own domain.
+
+This is the authoritative design document: what Atoll is, how it is designed, and the trade-offs behind the design. The protocol between instances is specified in `PROTOCOL.md`.
+
+## Background
+
+The project owner set out to build a social network with no central service, used with the help of AI. The owner's summary of what matters:
+
+- Decentralized: the domain is the identity and the means of authentication, and users fully own their data.
+- Groups, including private groups, and privacy control for ordinary content.
+- Agent Native: users maintain content together with their agents, and agents can shape how the timeline is displayed.
+- Digital identity: Q&A over a personal knowledge base, optionally through a Telegram bot.
+
+## Principles
+
+- Atoll should be simple, easy to deploy and maintain, and easy to modify. It is an open source project.
+- The protocol should be simple but extensible. Third-party clients are not ruled out.
+- Simplicity comes before configurability.
+- Users are expected to use the platform with AI assistance.
+- English only for now.
+
+## Identity and Federation
+
+- Each person deploys one instance. The domain itself is the identity and the means of authentication: the instance publishes a public key on the domain and signs its outgoing requests with the private key (RFC 9421).
+- Signed requests use the wire format of the IETF Web Bot Auth draft, not a format of Atoll's own. The draft is still changing, so `PROTOCOL.md` states the format in full.
+- Publishing follows a pull model similar to RSS, using JSON Feed. Subscriptions are kept on the subscriber's own instance.
+- There is no push for now. Other people's new content appears after the next poll; replies and mentions are announced at once through Webmention.
+- One endpoint serves all reading (the feed, group content, single items and their replies) and one receives all notifications. A new kind of interaction is a new kind of reference, not a new endpoint. Protocol paths are fixed, not configurable per instance.
+
+## Data Ownership
+
+- A user has full control over what they publish. Data is stored on their own instance and published through their own domain, which is the authority for it. It can be edited or deleted at any time.
+- Almost all access control is based on domain identity. Individual pieces of content are not signed or encrypted.
+- Content received from a third party therefore cannot be verified, so content is always fetched from its author's domain. Quotes and reposts are references.
+- Deletion and editing are best-effort: copies already cached by other instances cannot be recalled.
+- Deleted content stays as a marker with its content erased, so other instances can track the deletion by its id. The owner wants the deletion mechanism kept simple; this outweighs covering more cases. Accordingly, narrowing who can see something is not propagated to those who lose access: to withdraw content, the author deletes it and publishes it again.
+- An instance should later be able to move to a new domain through a redirect declaration. Content ids are therefore treated as plain identifiers that stay as they were.
+
+## Content and Interactions
+
+- Content is free-form. Short text, long blog posts, images, comments on something (other Atoll content or an external link) and personal status changes such as a new place of residence all count as content.
+- An interaction such as a reply is a new piece of content published by the replier that references the original. The original author is notified through Webmention. Light interactions such as likes are content too.
+- The author's instance compiles the Webmentions it receives into a reply list for each piece of content. The list holds links only; the replies themselves are fetched from the repliers' domains. The author can hide replies in the list.
+- Following someone notifies them by default. A user can also follow silently, pulling the feed without telling the other side.
+- A change of state is new content, not the deletion of earlier content, because deletion is not reliable. Leaving a group or unfollowing someone is a new message.
+- Atoll interoperates with ordinary Webmention on sites outside Atoll, for public content, as long as this stays simple. A mention from outside appears as a plain link and needs the owner's approval before it is shown, since unsigned Webmention is a known spam channel.
+
+## Visibility
+
+- Ordinary content can be public, or visible only to people the author follows, to specific people, or to specific groups. A feed returns restricted content when the signed requester is allowed to see it.
+- Posting in a group and choosing who can see something are separate. Ordinary content can be limited to a group's members; it then appears on the author's own timeline, not in the group.
+- A reader is told only whether content is public or restricted, not who else can see it.
+
+## Groups
+
+- A group belongs to one user. It is public metadata plus a member list, both published by the owner.
+- Members publish group content on their own instances and declare its association with the group. A feed request names the groups whose content the requester wants. For a private group, the content is served only when the requester is a member.
+- Following someone does not bring in what they post in groups. Group content is fetched only for groups the reader asks for.
+- Every member's instance pulls from every other member, since content cannot be relayed unverified. This suits groups of up to a couple of hundred members, not large ones.
+- The member list holds domains. The original idea was a list of public keys, but that would not hide members: every domain's key is public, so anyone could test a domain against the list. Keys are fetched from each member's domain.
+- The group owner sets the member list to public or members-only. Private groups default to members-only. Non-members then see only the group's metadata.
+- A non-member asking a member's feed for group content gets the same result as if there were none, so membership is not revealed. Members necessarily see each other, since they pull content from each other's domains.
+- Joining: the owner invites a domain, and the invited user accepts. Public groups can also allow requests to join, approved by the owner. Members can leave at any time, and the owner can remove members.
+
+## Agents
+
+- Every feature is exposed through MCP, and every operation must be doable through MCP. The typical setup is the user adding the instance's MCP to the Claude or Codex subscription they run on their own computer.
+- Agents can import a user's history from other platforms, or their own notes, to solve cold start.
+
+### Timeline Curation
+
+The reader's agent can influence which items appear on the timeline and how they are arranged: by the user's interests, by aggregating duplicate information, or by aggregating related posts from several friends.
+
+- Atoll provides the capabilities for an agent to shape the timeline. The judgment belongs to the user's own agent, which works through MCP and is not always online, so curation is asynchronous. No agent runs on the server for this.
+- The timeline has two layers. The raw layer is fetched content in chronological order, readable when no agent has run. The curation layer is written back to the instance by the agent and rendered by the web and mobile interfaces.
+- The curation layer holds two kinds of data: annotations on single items (highlight, fold, tags, a short reason), and aggregate cards that combine several items under a title and summary written by the agent.
+- AI-written summaries should be rare. They appear only when duplicates are truly excessive, or when describing what items from several sources have in common. Ordinary items are shown as they are. This guidance reaches agents through the prompts delivered with the MCP.
+- The user's preferences are natural-language timeline instructions stored on the instance. Feedback given in the interface, such as "less of this", is recorded for the agent to read next time.
+- For rendering, the agent chooses from a fixed set of card styles. Arbitrary agent-generated HTML is left for later.
+
+## The Instance
+
+- Each instance is also a website showing the user's public timeline, or whatever the user chooses to make public.
+- The owner logs in, for example with a passkey, to use private features: reading the timeline, publishing and managing content.
+- An instance serves a single user. No complexity is added for multi-tenancy.
+- An instance ships as a single self-contained binary with the web interface embedded, plus one data directory. Docker is not required. The server is written in Go; the web interface uses a modern TypeScript stack, built ahead of time.
+- The binary obtains its own HTTPS certificate, so no reverse proxy is needed. Domain identity depends on HTTPS.
+- For now all pages, public ones included, are rendered by the web frontend. The server only adds, to public pages, title and preview metadata and a plain static copy of the content, which outside sites and search engines read.
+- A mobile client will come later. It offers the same features as the web interface and is not a full instance.
+
+## Directions Not Yet Designed
+
+These are part of what Atoll is meant to become. Each has only the owner's ideas and the direction agreed so far; the design is left for when it is built.
+
+### Knowledge Base and Digital Twin
+
+An optional feature.
+
+- Besides ordinary content, an instance can hold a knowledge base that the user fills with the help of an agent, for example from their notes.
+- Other users can talk to the knowledge base (and the public content), for example asking the owner about a topic. The owner's AI answers from the knowledge base without handing over the raw material, following a prompt the owner has set. The prompt leaves a lot of room for customization, and answers grounded in private knowledge are meant to spark curiosity. The instance's website could host the entry point.
+- Paid Q&A could be added with a protocol such as x402.
+- It could connect to a Telegram bot: answering questions on Telegram, or collecting chat history from Telegram into the knowledge base. A group could be linked to a bot in a Telegram group and have its own knowledge base.
+- The difficulty is that this needs an agent running on the server, or tasks dispatched to the user's subscribed agent. Asking users to configure a subscription account or an API key on the server is possible but feels like a burden on them, which is why the feature is optional.
+- Agreed direction: make Q&A asynchronous ordinary content. A question is private content addressed to the owner, and the answer is a reply visible only to the asker. Who generates the answer can then vary: an API key on the server answering in real time, or the owner's local agent picking up tasks through MCP and answering later.
+
+### Discovery and Recommendation
+
+- The idea is a semantic DHT, similar to how eDonkey finds files in a distributed hash table: look up embedded semantic vectors (typically semantic keywords an AI attaches to content or people) to recommend content, and possibly users, replacing centralized recommendation and gathering content on the same topic.
+- Other agents have advised that a semantic DHT is easily spammed and recommended second-degree connections instead. The owner finds second-degree connections less pure, and hard to bootstrap for new accounts.
+- The owner cares mainly about discovering content, not people, and considers walking the social graph better suited to finding people.
+- On the semantic DHT, the owner's view is that the single-model constraint can be handled by running networks for several models side by side and migrating gradually, and that P2P networking is manageable because every instance is on the public internet.

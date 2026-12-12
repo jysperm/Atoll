@@ -1,0 +1,437 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ButtonHTMLAttributes,
+  type InputHTMLAttributes,
+  type ReactNode,
+  type TextareaHTMLAttributes,
+} from 'react'
+import { createPortal } from 'react-dom'
+import { LoaderCircle, X } from 'lucide-react'
+import { cx, displayName, initials, tint } from '../lib/format'
+import type { Person } from '../lib/types'
+
+// --- Buttons ---
+
+type Variant = 'primary' | 'secondary' | 'ghost' | 'danger'
+
+const variants: Record<Variant, string> = {
+  primary: 'bg-accent text-on-accent hover:bg-accent-strong disabled:opacity-50',
+  secondary: 'border border-line bg-surface text-ink hover:bg-sunken disabled:opacity-50',
+  ghost: 'text-soft hover:bg-sunken hover:text-ink disabled:opacity-50',
+  danger: 'border border-line bg-surface text-danger hover:bg-danger-soft disabled:opacity-50',
+}
+
+interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  variant?: Variant
+  size?: 'sm' | 'md'
+  busy?: boolean
+}
+
+export function Button({ variant = 'secondary', size = 'md', busy, className, children, disabled, ...rest }: ButtonProps) {
+  return (
+    <button
+      type="button"
+      {...rest}
+      disabled={disabled || busy}
+      className={cx(
+        'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full font-medium transition-colors',
+        size === 'sm' ? 'h-8 px-3.5 text-[13px]' : 'h-9.5 px-4.5 text-sm',
+        variants[variant],
+        className,
+      )}
+    >
+      {busy && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
+      {children}
+    </button>
+  )
+}
+
+interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  label: string
+}
+
+export function IconButton({ label, className, children, ...rest }: IconButtonProps) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      {...rest}
+      className={cx(
+        'inline-flex size-8.5 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-sunken hover:text-ink disabled:opacity-40',
+        className,
+      )}
+    >
+      {children}
+    </button>
+  )
+}
+
+// --- Form fields ---
+
+const fieldClass =
+  'w-full rounded-xl border border-line bg-surface px-3.5 py-2 text-[15px] text-ink placeholder:text-muted transition-colors focus:border-accent focus:outline-none focus-visible:outline-none focus:ring-2 focus:ring-accent/20'
+
+export function Input({ className, ...rest }: InputHTMLAttributes<HTMLInputElement>) {
+  return <input {...rest} className={cx(fieldClass, className)} />
+}
+
+export function Textarea({ className, ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  return <textarea {...rest} className={cx(fieldClass, 'resize-y leading-relaxed', className)} />
+}
+
+export function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
+  return (
+    <label className="block">
+      <span className="mb-1.5 block text-[13px] font-medium text-soft">{label}</span>
+      {children}
+      {hint && <span className="mt-1.5 block text-[13px] text-muted">{hint}</span>}
+    </label>
+  )
+}
+
+interface Choice<T extends string> {
+  value: T
+  label: string
+  hint?: string
+}
+
+export function Choices<T extends string>(props: { value: T; onChange: (value: T) => void; options: Choice<T>[]; name: string }) {
+  return (
+    <div className="space-y-1.5" role="radiogroup">
+      {props.options.map((option) => {
+        const active = option.value === props.value
+        return (
+          <label
+            key={option.value}
+            className={cx(
+              'flex cursor-pointer items-start gap-3 rounded-xl border px-3.5 py-2.5 transition-colors',
+              active ? 'border-accent bg-accent-soft' : 'border-line hover:bg-sunken',
+            )}
+          >
+            <input
+              type="radio"
+              name={props.name}
+              className="mt-1 accent-(--color-accent)"
+              checked={active}
+              onChange={() => props.onChange(option.value)}
+            />
+            <span>
+              <span className="block text-sm font-medium">{option.label}</span>
+              {option.hint && <span className="block text-[13px] text-muted">{option.hint}</span>}
+            </span>
+          </label>
+        )
+      })}
+    </div>
+  )
+}
+
+export function Segmented<T extends string>(props: { value: T; onChange: (value: T) => void; options: { value: T; label: ReactNode }[] }) {
+  return (
+    <div className="inline-flex rounded-full bg-sunken p-0.5" role="tablist">
+      {props.options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          role="tab"
+          aria-selected={option.value === props.value}
+          onClick={() => props.onChange(option.value)}
+          className={cx(
+            'flex h-7.5 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-medium transition-colors',
+            option.value === props.value ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink',
+          )}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+// --- People ---
+
+export function Avatar({ person, size = 40, className }: { person: Person; size?: number; className?: string }) {
+  const [broken, setBroken] = useState(false)
+  const style = { width: size, height: size }
+  if (person.avatar && !broken) {
+    return (
+      <img
+        src={person.avatar}
+        alt=""
+        loading="lazy"
+        onError={() => setBroken(true)}
+        style={style}
+        className={cx('shrink-0 rounded-full bg-sunken object-cover', className)}
+      />
+    )
+  }
+  return (
+    <span
+      aria-hidden
+      style={{ ...style, background: tint(person.domain), fontSize: size * 0.42 }}
+      className={cx('inline-flex shrink-0 items-center justify-center rounded-full font-semibold text-white select-none', className)}
+    >
+      {initials(person)}
+    </span>
+  )
+}
+
+export function PersonLine({ person, trailing }: { person: Person; trailing?: ReactNode }) {
+  return (
+    <div className="flex min-w-0 items-center gap-3">
+      <Avatar person={person} size={40} />
+      <div className="min-w-0 flex-1">
+        <div className="truncate font-medium">{displayName(person)}</div>
+        <div className="truncate text-[13px] text-muted">@{person.domain}</div>
+      </div>
+      {trailing}
+    </div>
+  )
+}
+
+// --- Feedback ---
+
+export function Spinner({ className }: { className?: string }) {
+  return <LoaderCircle className={cx('size-5 animate-spin text-muted', className)} aria-label="Loading" />
+}
+
+export function Loading() {
+  return (
+    <div className="flex justify-center py-16">
+      <Spinner />
+    </div>
+  )
+}
+
+export function Empty({ title, children, icon }: { title: string; children?: ReactNode; icon?: ReactNode }) {
+  return (
+    <div className="mx-auto max-w-sm px-6 py-16 text-center">
+      {icon && <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-full bg-sunken text-muted">{icon}</div>}
+      <div className="font-medium">{title}</div>
+      {children && <div className="mt-1.5 text-sm text-muted">{children}</div>}
+    </div>
+  )
+}
+
+export function ErrorNote({ children, className }: { children: ReactNode; className?: string }) {
+  if (!children) return null
+  return (
+    <div role="alert" className={cx('rounded-xl bg-danger-soft px-3.5 py-2.5 text-sm text-danger', className)}>
+      {children}
+    </div>
+  )
+}
+
+export function Badge({ children, tone = 'neutral' }: { children: ReactNode; tone?: 'neutral' | 'accent' | 'danger' }) {
+  return (
+    <span
+      className={cx(
+        'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium',
+        tone === 'accent' && 'bg-accent-soft text-accent',
+        tone === 'danger' && 'bg-danger-soft text-danger',
+        tone === 'neutral' && 'bg-sunken text-soft',
+      )}
+    >
+      {children}
+    </span>
+  )
+}
+
+// --- Toasts ---
+
+const ToastContext = createContext<(message: string) => void>(() => {})
+
+export function useToast() {
+  return useContext(ToastContext)
+}
+
+export function ToastProvider({ children }: { children: ReactNode }) {
+  const [toasts, setToasts] = useState<{ id: number; message: string }[]>([])
+  const next = useRef(1)
+  const show = useCallback((message: string) => {
+    const id = next.current++
+    setToasts((list) => [...list, { id, message }])
+    setTimeout(() => setToasts((list) => list.filter((t) => t.id !== id)), 4200)
+  }, [])
+  return (
+    <ToastContext.Provider value={show}>
+      {children}
+      <div className="pointer-events-none fixed inset-x-0 bottom-20 z-50 flex flex-col items-center gap-2 px-4 md:bottom-8" aria-live="polite">
+        {toasts.map((toast) => (
+          <div key={toast.id} className="animate-rise rounded-full bg-ink px-4 py-2 text-sm text-canvas shadow-lg">
+            {toast.message}
+          </div>
+        ))}
+      </div>
+    </ToastContext.Provider>
+  )
+}
+
+// --- Overlays ---
+
+export function Dialog(props: { open: boolean; onClose: () => void; title: string; children: ReactNode; wide?: boolean }) {
+  const { open, onClose } = props
+  useEffect(() => {
+    if (!open) return
+    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose()
+    document.addEventListener('keydown', onKey)
+    const overflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.body.style.overflow = overflow
+    }
+  }, [open, onClose])
+  if (!open) return null
+  return createPortal(
+    <div className="fixed inset-0 z-40 flex items-end justify-center sm:items-center sm:p-6">
+      <div className="animate-fade absolute inset-0 bg-black/45 backdrop-blur-[2px]" onClick={onClose} />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={props.title}
+        className={cx(
+          'animate-rise relative flex max-h-[92dvh] w-full flex-col rounded-t-3xl bg-surface shadow-2xl sm:rounded-3xl',
+          props.wide ? 'sm:max-w-xl' : 'sm:max-w-md',
+        )}
+      >
+        <div className="flex items-center justify-between px-5 pt-4 pb-2">
+          <h2 className="text-base font-semibold">{props.title}</h2>
+          <IconButton label="Close" onClick={onClose} className="-mr-2">
+            <X className="size-4.5" />
+          </IconButton>
+        </div>
+        <div className="overflow-y-auto px-5 pt-1 pb-5">{props.children}</div>
+      </div>
+    </div>,
+    document.body,
+  )
+}
+
+interface MenuItem {
+  label: string
+  icon?: ReactNode
+  onSelect: () => void
+  danger?: boolean
+}
+
+export function Menu({ items, label, children }: { items: (MenuItem | false | null | undefined)[]; label: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const close = (event: Event) => {
+      if (event instanceof KeyboardEvent ? event.key === 'Escape' : !ref.current?.contains(event.target as Node)) setOpen(false)
+    }
+    document.addEventListener('mousedown', close)
+    document.addEventListener('keydown', close)
+    return () => {
+      document.removeEventListener('mousedown', close)
+      document.removeEventListener('keydown', close)
+    }
+  }, [open])
+  const shown = items.filter(Boolean) as MenuItem[]
+  if (shown.length === 0) return null
+  return (
+    <div ref={ref} className="relative">
+      <IconButton label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        {children}
+      </IconButton>
+      {open && (
+        <div role="menu" className="animate-rise absolute right-0 z-30 mt-1 min-w-52 overflow-hidden rounded-2xl border border-line bg-surface py-1.5 shadow-xl">
+          {shown.map((item) => (
+            <button
+              key={item.label}
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false)
+                item.onSelect()
+              }}
+              className={cx(
+                'flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-sm transition-colors hover:bg-sunken',
+                item.danger ? 'text-danger' : 'text-ink',
+              )}
+            >
+              {item.icon && <span className="text-muted [&>svg]:size-4">{item.icon}</span>}
+              {item.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function Confirm(props: {
+  open: boolean
+  onClose: () => void
+  title: string
+  children: ReactNode
+  action: string
+  onConfirm: () => Promise<unknown>
+}) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const run = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      await props.onConfirm()
+      props.onClose()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Something went wrong.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Dialog open={props.open} onClose={props.onClose} title={props.title}>
+      <div className="text-sm text-soft">{props.children}</div>
+      <ErrorNote className="mt-3">{error}</ErrorNote>
+      <div className="mt-5 flex justify-end gap-2">
+        <Button onClick={props.onClose}>Cancel</Button>
+        <Button variant="danger" busy={busy} onClick={run}>
+          {props.action}
+        </Button>
+      </div>
+    </Dialog>
+  )
+}
+
+// --- Page furniture ---
+
+// useTitle names the browser tab after the page; the server names it for
+// the first load of a public page, for link previews.
+export function useTitle(title: string | undefined) {
+  useEffect(() => {
+    if (title) document.title = title
+  }, [title])
+}
+
+export function PageHeader({ title, back, children }: { title: string; back?: ReactNode; children?: ReactNode }) {
+  useTitle(`${title} · Atoll`)
+  return (
+    <header className="sticky top-0 z-20 flex h-13 items-center gap-2 border-b border-line bg-surface/85 px-4 backdrop-blur-md">
+      {back}
+      <h1 className="min-w-0 flex-1 truncate text-[17px] font-semibold">{title}</h1>
+      {children}
+    </header>
+  )
+}
+
+export function Section({ title, description, children }: { title: string; description?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="border-b border-line px-4 py-6 last:border-b-0 sm:px-6">
+      <h2 className="text-[15px] font-semibold">{title}</h2>
+      {description && <p className="mt-1 text-sm text-muted">{description}</p>}
+      <div className="mt-4">{children}</div>
+    </section>
+  )
+}

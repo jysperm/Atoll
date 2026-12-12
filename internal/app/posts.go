@@ -1,0 +1,555 @@
+package app
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"net/url"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/jysperm/Atoll/internal/wire"
+)
+
+const (
+	audiencePublic    = "public"
+	audienceFollowing = "following"
+	audienceDirect    = "direct"
+	audienceGroup     = "group"
+
+	typeNote     = "note"
+	typeReaction = "reaction"
+)
+
+var typePattern = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
+
+type PostInput struct {
+	Type          string     `json:"type,omitempty" jsonschema:"what kind of content this is: note (default), article (long form with a title) or status (a change in the author's life, such as moving city). Other lowercase words are allowed and shown as notes."`
+	Title         string     `json:"title,omitempty" jsonschema:"a title, for articles"`
+	Content       string     `json:"content,omitempty" jsonschema:"the body, in Markdown. Write @domain to mention someone."`
+	Audience      string     `json:"audience,omitempty" jsonschema:"who may see it: public (default), following (only people the owner follows), direct (only the domains in 'to') or group (only members of 'audience_group'). Ignored when 'group' is set."`
+	To            []string   `json:"to,omitempty" jsonschema:"domains that may see it, when audience is direct"`
+	AudienceGroup string     `json:"audience_group,omitempty" jsonschema:"URL of the group whose members may see it, when audience is group. The item still appears on the owner's own timeline, not in the group."`
+	Group         string     `json:"group,omitempty" jsonschema:"URL of a group to post in. The item then appears in the group and is visible to whoever may read the group."`
+	Refs          []wire.Ref `json:"refs,omitempty" jsonschema:"what this content refers to. rel is reply (a reply to or comment on the URL), quote, repost or mention; url is an Atoll item or any web page."`
+	Media         []string   `json:"media,omitempty" jsonschema:"ids of uploaded media to attach, in order"`
+	PublishedAt   string     `json:"published_at,omitempty" jsonschema:"RFC 3339 time the content was originally written, for imported history. Items older than a day do not notify the people they refer to."`
+}
+
+type itemSpec struct {
+	typ, title, source, html, text string
+	audience, audienceGroup, group string
+	to                             []string
+	refs                           []wire.Ref
+	media                          []string
+	publishedAt                    int64
+	listed                         bool
+	notify                         bool
+}
+
+func (a *App) CreatePost(ctx context.Context, in PostInput) (*Post, error) {
+	spec, err := a.resolveInput(ctx, in, nil)
+	if err != nil {
+		return nil, err
+	}
+	var id string
+	err = a.tx(ctx, func(tx *sql.Tx) error {
+		id, err = a.insertItem(ctx, tx, spec)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	wake(a.wakeOutbox)
+	return a.OwnPost(ctx, id)
+}
+
+// resolveInput validates what the owner asked for and fills in everything
+// derived from it. existing is the item being edited, if any.
+func (a *App) resolveInput(ctx context.Context, in PostInput, existing *Post) (*itemSpec, error) {
+	spec := &itemSpec{typ: strings.TrimSpace(in.Type), title: strings.TrimSpace(in.Title), source: strings.TrimSpace(in.Content),
+		publishedAt: a.nowMs(), notify: true}
+	if spec.typ == "" {
+		spec.typ = typeNote
+	}
+	if !typePattern.MatchString(spec.typ) {
+		return nil, invalid("type must be a short lowercase word")
+	}
+	if len(spec.title) > 300 {
+		return nil, invalid("the title must be at most 300 characters")
+	}
+	if len(spec.source) > 200_000 {
+		return nil, invalid("the content is too long")
+	}
+
+	if in.PublishedAt != "" {
+		t, err := time.Parse(time.RFC3339, in.PublishedAt)
+		if err != nil {
+			return nil, invalid("published_at must be an RFC 3339 time, such as 2024-05-01T12:00:00Z")
+		}
+		if t.After(a.now().Add(time.Minute)) {
+			return nil, invalid("published_at cannot be in the future")
+		}
+		spec.publishedAt = t.UnixMilli()
+		spec.notify = a.now().Sub(t) < 24*time.Hour
+	}
+	if existing != nil {
+		spec.publishedAt = existing.publishedMs
+	}
+
+	seen := map[wire.Ref]bool{}
+	for _, ref := range in.Refs {
+		ref.Rel, ref.URL = strings.TrimSpace(ref.Rel), strings.TrimSpace(ref.URL)
+		switch ref.Rel {
+		case wire.RelReply, wire.RelQuote, wire.RelRepost, wire.RelMention, wire.RelLike:
+		default:
+			return nil, invalid("refs: rel must be reply, quote, repost, mention or like")
+		}
+		u, err := url.Parse(ref.URL)
+		if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
+			return nil, invalid("refs: %q is not a web address", ref.URL)
+		}
+		if ref.Rel == wire.RelMention {
+			domain, ok := a.domainOfHome(ref.URL)
+			if !ok {
+				return nil, invalid("refs: a mention's url must be a person's home, such as https://alice.example/")
+			}
+			ref.URL = a.homeOf(domain)
+		}
+		if !seen[ref] {
+			seen[ref] = true
+			spec.refs = append(spec.refs, ref)
+		}
+	}
+
+	var mentions []string
+	spec.html, mentions = a.renderMarkdown(spec.source)
+	spec.text = plainText(spec.html)
+	for _, domain := range mentions {
+		ref := wire.Ref{Rel: wire.RelMention, URL: a.homeOf(domain)}
+		if !seen[ref] {
+			seen[ref] = true
+			spec.refs = append(spec.refs, ref)
+		}
+	}
+
+	seenMedia := map[string]bool{}
+	for _, id := range in.Media {
+		if seenMedia[id] {
+			continue
+		}
+		seenMedia[id] = true
+		var one int
+		if err := a.db.QueryRowContext(ctx, `SELECT 1 FROM media WHERE id = ?`, id).Scan(&one); err != nil {
+			return nil, invalid("media %q has not been uploaded", id)
+		}
+		spec.media = append(spec.media, id)
+	}
+	if len(spec.media) > 20 {
+		return nil, invalid("at most 20 attachments")
+	}
+	if spec.source == "" && spec.title == "" && len(spec.media) == 0 && len(spec.refs) == 0 {
+		return nil, invalid("there is nothing to publish: give content, a title, media or a reference")
+	}
+
+	for _, ref := range spec.refs {
+		if ref.Rel == wire.RelLike {
+			spec.typ = typeReaction
+		}
+	}
+	spec.listed = spec.typ != typeReaction
+
+	// An edit keeps the item where it was posted.
+	group := strings.TrimSpace(in.Group)
+	if existing != nil {
+		group = ""
+		if existing.Group != nil {
+			group = existing.Group.URL
+		}
+	}
+	audience := strings.TrimSpace(in.Audience)
+	if group == "" && audience == "" && existing == nil {
+		// A reply with no audience of its own goes where the thing it replies to is.
+		group, audience, spec.to = a.audienceOfTarget(ctx, spec.refs)
+	}
+
+	if group != "" {
+		g, err := a.activeGroup(ctx, group)
+		if err != nil {
+			return nil, err
+		}
+		spec.group = g.URL
+		if g.Visibility == "private" {
+			spec.audience, spec.audienceGroup = audienceGroup, g.URL
+		} else {
+			spec.audience = audiencePublic
+		}
+		return spec, nil
+	}
+
+	switch audience {
+	case "", audiencePublic:
+		spec.audience = audiencePublic
+	case audienceFollowing:
+		spec.audience = audienceFollowing
+	case audienceDirect:
+		spec.audience = audienceDirect
+		if spec.to == nil {
+			for _, d := range in.To {
+				domain, err := a.NormalizeDomain(d)
+				if err != nil {
+					return nil, err
+				}
+				if !a.isSelf(domain) {
+					spec.to = append(spec.to, domain)
+				}
+			}
+		}
+		if len(spec.to) == 0 {
+			return nil, invalid("audience direct needs at least one domain in 'to'")
+		}
+	case audienceGroup:
+		g, err := a.activeGroup(ctx, strings.TrimSpace(in.AudienceGroup))
+		if err != nil {
+			return nil, err
+		}
+		spec.audience, spec.audienceGroup = audienceGroup, g.URL
+	default:
+		return nil, invalid("audience must be public, following, direct or group")
+	}
+	return spec, nil
+}
+
+// audienceOfTarget looks at what a new item replies to or likes, and returns
+// the audience that keeps it in the same circle: the same group for a group
+// item, the author alone for another restricted item.
+func (a *App) audienceOfTarget(ctx context.Context, refs []wire.Ref) (group, audience string, to []string) {
+	for _, ref := range refs {
+		if ref.Rel != wire.RelReply && ref.Rel != wire.RelLike {
+			continue
+		}
+		posts, err := a.postsByID(ctx, []string{ref.URL})
+		if err != nil || posts[ref.URL] == nil {
+			return "", "", nil
+		}
+		target := posts[ref.URL]
+		if target.Group != nil {
+			var status string
+			a.db.QueryRowContext(ctx, `SELECT status FROM groups WHERE url = ?`, target.Group.URL).Scan(&status)
+			if status == "active" {
+				return target.Group.URL, "", nil
+			}
+		}
+		if target.Visibility == wire.VisibilityRestricted && !target.Mine {
+			return "", audienceDirect, []string{target.Author.Domain}
+		}
+		if target.Mine && target.Audience != nil && target.Audience.Kind != audiencePublic {
+			switch target.Audience.Kind {
+			case audienceDirect:
+				return "", audienceDirect, target.Audience.To
+			case audienceFollowing:
+				return "", audienceFollowing, nil
+			}
+		}
+		return "", "", nil
+	}
+	return "", "", nil
+}
+
+// insertItem stores a new item and queues the notifications it calls for.
+func (a *App) insertItem(ctx context.Context, tx *sql.Tx, spec *itemSpec) (string, error) {
+	id := NewID(12)
+	seq, err := nextSeq(ctx, tx)
+	if err != nil {
+		return "", err
+	}
+	// A new item has not been modified, whenever it says it was written.
+	modified := spec.publishedAt
+	_, err = tx.ExecContext(ctx, `
+		INSERT INTO items (id, type, title, source, content_html, content_text, audience, audience_group, group_url,
+			listed, published_at, modified_at, seq)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		id, spec.typ, spec.title, spec.source, spec.html, spec.text, spec.audience, spec.audienceGroup, spec.group,
+		spec.listed, spec.publishedAt, modified, seq)
+	if err != nil {
+		return "", err
+	}
+	if err := a.writeItemParts(ctx, tx, id, spec); err != nil {
+		return "", err
+	}
+	if spec.notify {
+		for _, ref := range spec.refs {
+			if err := a.queueWebmention(ctx, tx, a.itemURL(id), ref.URL); err != nil {
+				return "", err
+			}
+		}
+	}
+	return id, nil
+}
+
+func (a *App) writeItemParts(ctx context.Context, tx *sql.Tx, id string, spec *itemSpec) error {
+	for _, table := range []string{"item_audience", "item_refs", "item_media"} {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE item_id = ?`, id); err != nil {
+			return err
+		}
+	}
+	for _, domain := range spec.to {
+		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO item_audience (item_id, domain) VALUES (?, ?)`, id, domain); err != nil {
+			return err
+		}
+	}
+	for _, ref := range spec.refs {
+		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO item_refs (item_id, rel, url) VALUES (?, ?, ?)`, id, ref.Rel, ref.URL); err != nil {
+			return err
+		}
+	}
+	for i, media := range spec.media {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO item_media (item_id, media_id, position) VALUES (?, ?, ?)`, id, media, i); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+type PostUpdate struct {
+	ID            string    `json:"id" jsonschema:"id of one of the owner's own items"`
+	Type          *string   `json:"type,omitempty"`
+	Title         *string   `json:"title,omitempty"`
+	Content       *string   `json:"content,omitempty" jsonschema:"the new body, in Markdown"`
+	Audience      *string   `json:"audience,omitempty" jsonschema:"public, following, direct or group. People who lose access are not told; to withdraw content, delete it and publish again."`
+	To            *[]string `json:"to,omitempty"`
+	AudienceGroup *string   `json:"audience_group,omitempty"`
+	Media         *[]string `json:"media,omitempty" jsonschema:"the full new list of attached media ids"`
+}
+
+func (a *App) UpdatePost(ctx context.Context, in PostUpdate) (*Post, error) {
+	existing, err := a.OwnPost(ctx, in.ID)
+	if err != nil {
+		return nil, err
+	}
+	if existing.Deleted {
+		return nil, ErrNotFound
+	}
+	localID, _ := a.localItemID(existing.ID)
+
+	merged := PostInput{Type: existing.Type, Title: existing.Title, Content: existing.Source,
+		Audience: existing.Audience.Kind, To: existing.Audience.To, AudienceGroup: existing.Audience.Group}
+	for _, m := range existing.Media {
+		merged.Media = append(merged.Media, m.ID)
+	}
+	// Mentions are derived from the text again; every other reference stays.
+	for _, ref := range existing.Refs {
+		if ref.Rel == wire.RelMention || wire.IsAction(ref.Rel) {
+			continue
+		}
+		merged.Refs = append(merged.Refs, ref)
+	}
+	for _, ref := range existing.Refs {
+		if wire.IsAction(ref.Rel) {
+			return nil, invalid("this item records a follow, invitation or membership and cannot be edited")
+		}
+	}
+	if in.Type != nil {
+		merged.Type = *in.Type
+	}
+	if in.Title != nil {
+		merged.Title = *in.Title
+	}
+	if in.Content != nil {
+		merged.Content = *in.Content
+	}
+	if in.Audience != nil {
+		merged.Audience = *in.Audience
+	}
+	if in.To != nil {
+		merged.To = *in.To
+	}
+	if in.AudienceGroup != nil {
+		merged.AudienceGroup = *in.AudienceGroup
+	}
+	if in.Media != nil {
+		merged.Media = *in.Media
+	}
+
+	spec, err := a.resolveInput(ctx, merged, existing)
+	if err != nil {
+		return nil, err
+	}
+	err = a.tx(ctx, func(tx *sql.Tx) error {
+		seq, err := nextSeq(ctx, tx)
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `
+			UPDATE items SET type = ?, title = ?, source = ?, content_html = ?, content_text = ?,
+				audience = ?, audience_group = ?, listed = ?, modified_at = ?, seq = ?
+			WHERE id = ?`,
+			spec.typ, spec.title, spec.source, spec.html, spec.text, spec.audience, spec.audienceGroup,
+			spec.listed, a.nowMs(), seq, localID)
+		if err != nil {
+			return err
+		}
+		if err := a.writeItemParts(ctx, tx, localID, spec); err != nil {
+			return err
+		}
+		// Tell both the places still referred to and those no longer referred
+		// to; the latter drop what they had recorded.
+		targets := map[string]bool{}
+		for _, ref := range existing.Refs {
+			targets[ref.URL] = true
+		}
+		for _, ref := range spec.refs {
+			targets[ref.URL] = true
+		}
+		for target := range targets {
+			if err := a.queueWebmention(ctx, tx, existing.ID, target); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	wake(a.wakeOutbox)
+	return a.OwnPost(ctx, localID)
+}
+
+// DeletePost turns one of the owner's items into a deletion marker: the id
+// and the audience stay, so those who had it learn it is gone; the content is erased.
+func (a *App) DeletePost(ctx context.Context, id string) error {
+	existing, err := a.OwnPost(ctx, id)
+	if err != nil {
+		return err
+	}
+	if existing.Deleted {
+		return nil
+	}
+	localID, _ := a.localItemID(existing.ID)
+	err = a.tx(ctx, func(tx *sql.Tx) error {
+		seq, err := nextSeq(ctx, tx)
+		if err != nil {
+			return err
+		}
+		now := a.nowMs()
+		_, err = tx.ExecContext(ctx, `
+			UPDATE items SET title = '', source = '', content_html = '', content_text = '', listed = 0,
+				deleted_at = ?, modified_at = ?, seq = ?
+			WHERE id = ?`, now, now, seq, localID)
+		if err != nil {
+			return err
+		}
+		for _, table := range []string{"item_refs", "item_media"} {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE item_id = ?`, localID); err != nil {
+				return err
+			}
+		}
+		for _, ref := range existing.Refs {
+			if err := a.queueWebmention(ctx, tx, existing.ID, ref.URL); err != nil {
+				return err
+			}
+		}
+		// References others made to it have nothing left to point at.
+		if _, err := tx.ExecContext(ctx, `DELETE FROM mentions WHERE target = ?`, existing.ID); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `DELETE FROM annotations WHERE item_id = ?`, existing.ID)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	wake(a.wakeOutbox)
+	return nil
+}
+
+func (a *App) OwnPost(ctx context.Context, id string) (*Post, error) {
+	localID, ok := a.localItemID(id)
+	if !ok {
+		if strings.Contains(id, "/") {
+			return nil, ErrNotFound
+		}
+		localID = id
+	}
+	posts, err := a.loadOwn(ctx, `WHERE i.id = ?`, localID)
+	if err != nil {
+		return nil, err
+	}
+	if len(posts) == 0 {
+		return nil, ErrNotFound
+	}
+	return posts[0], nil
+}
+
+type PostList struct {
+	Posts []*Post `json:"posts"`
+	Next  string  `json:"next,omitempty" jsonschema:"pass as 'before' to get the next page; absent on the last page"`
+}
+
+func (a *App) OwnPosts(ctx context.Context, before string, limit int, includeUnlisted bool) (*PostList, error) {
+	limit = clampLimit(limit)
+	where := `WHERE i.deleted_at IS NULL`
+	if !includeUnlisted {
+		where += ` AND i.listed = 1`
+	}
+	args := []any{}
+	if before != "" {
+		t, id, err := parsePageCursor(before)
+		if err != nil {
+			return nil, err
+		}
+		where += ` AND (i.published_at, i.id) < (?, ?)`
+		args = append(args, t, id)
+	}
+	posts, err := a.loadOwn(ctx, where+` ORDER BY i.published_at DESC, i.id DESC LIMIT ?`, append(args, limit+1)...)
+	if err != nil {
+		return nil, err
+	}
+	out := &PostList{Posts: posts}
+	if len(posts) > limit {
+		out.Posts = posts[:limit]
+		last := out.Posts[limit-1]
+		localID, _ := a.localItemID(last.ID)
+		out.Next = pageCursor(last.publishedMs, localID)
+	}
+	if out.Posts == nil {
+		out.Posts = []*Post{}
+	}
+	return out, nil
+}
+
+func (a *App) React(ctx context.Context, rel, target string, on bool) error {
+	if rel != wire.RelLike && rel != wire.RelRepost {
+		return invalid("rel must be like or repost")
+	}
+	target = strings.TrimSpace(target)
+	var existing string
+	err := a.db.QueryRowContext(ctx, `
+		SELECT i.id FROM item_refs ir JOIN items i ON i.id = ir.item_id
+		WHERE ir.rel = ? AND ir.url = ? AND i.deleted_at IS NULL AND i.content_text = '' LIMIT 1`, rel, target).Scan(&existing)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	if !on {
+		if existing == "" {
+			return nil
+		}
+		return a.DeletePost(ctx, existing)
+	}
+	if existing != "" {
+		return nil
+	}
+	_, err = a.CreatePost(ctx, PostInput{Refs: []wire.Ref{{Rel: rel, URL: target}}})
+	return err
+}
+
+func clampLimit(n int) int {
+	if n <= 0 {
+		return 30
+	}
+	if n > 100 {
+		return 100
+	}
+	return n
+}

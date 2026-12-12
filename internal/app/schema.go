@@ -1,0 +1,345 @@
+package app
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+)
+
+// migrations are applied in order, each exactly once. Never edit one that has
+// shipped; append a new one.
+var migrations = []string{`
+CREATE TABLE settings (
+  key   TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
+CREATE TABLE signing_keys (
+  kid         TEXT PRIMARY KEY,
+  private_key BLOB NOT NULL,
+  created_at  INTEGER NOT NULL,
+  -- A retired key stays published for a while so signatures in flight still verify.
+  retired_at  INTEGER
+);
+
+CREATE TABLE media (
+  id         TEXT PRIMARY KEY,
+  ext        TEXT NOT NULL,
+  mime       TEXT NOT NULL,
+  size       INTEGER NOT NULL,
+  width      INTEGER NOT NULL DEFAULT 0,
+  height     INTEGER NOT NULL DEFAULT 0,
+  alt        TEXT NOT NULL DEFAULT '',
+  -- Avatars and group icons are public whatever items they appear in.
+  public     INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+
+-- Content published by this instance's owner.
+CREATE TABLE items (
+  id             TEXT PRIMARY KEY,
+  type           TEXT NOT NULL DEFAULT 'note',
+  title          TEXT NOT NULL DEFAULT '',
+  source         TEXT NOT NULL DEFAULT '',
+  content_html   TEXT NOT NULL DEFAULT '',
+  content_text   TEXT NOT NULL DEFAULT '',
+  audience       TEXT NOT NULL DEFAULT 'public',
+  audience_group TEXT NOT NULL DEFAULT '',
+  group_url      TEXT NOT NULL DEFAULT '',
+  -- Not listed: reactions and items that only carry a follow, join and the like.
+  listed         INTEGER NOT NULL DEFAULT 1,
+  published_at   INTEGER NOT NULL,
+  modified_at    INTEGER NOT NULL,
+  deleted_at     INTEGER,
+  -- Position in the change log that incremental sync cursors point into.
+  seq            INTEGER NOT NULL
+);
+CREATE INDEX items_seq ON items (seq);
+CREATE INDEX items_published ON items (published_at DESC);
+CREATE INDEX items_group ON items (group_url, published_at DESC);
+
+CREATE TABLE item_audience (
+  item_id TEXT NOT NULL REFERENCES items (id) ON DELETE CASCADE,
+  domain  TEXT NOT NULL,
+  PRIMARY KEY (item_id, domain)
+);
+
+CREATE TABLE item_refs (
+  item_id TEXT NOT NULL REFERENCES items (id) ON DELETE CASCADE,
+  rel     TEXT NOT NULL,
+  url     TEXT NOT NULL,
+  PRIMARY KEY (item_id, rel, url)
+);
+CREATE INDEX item_refs_url ON item_refs (url, rel);
+
+CREATE TABLE item_media (
+  item_id  TEXT NOT NULL REFERENCES items (id) ON DELETE CASCADE,
+  media_id TEXT NOT NULL REFERENCES media (id),
+  position INTEGER NOT NULL,
+  PRIMARY KEY (item_id, media_id)
+);
+
+CREATE TABLE follows (
+  domain     TEXT PRIMARY KEY,
+  silent     INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE followers (
+  domain   TEXT PRIMARY KEY,
+  active   INTEGER NOT NULL,
+  -- When the follow or unfollow that set this state was published; older events are ignored.
+  event_at INTEGER NOT NULL
+);
+
+-- What this instance knows about other domains.
+CREATE TABLE peers (
+  domain          TEXT PRIMARY KEY,
+  atoll           INTEGER NOT NULL DEFAULT 0,
+  name            TEXT NOT NULL DEFAULT '',
+  summary         TEXT NOT NULL DEFAULT '',
+  avatar          TEXT NOT NULL DEFAULT '',
+  doc_fetched_at  INTEGER NOT NULL DEFAULT 0,
+  keys            TEXT NOT NULL DEFAULT '',
+  keys_fetched_at INTEGER NOT NULL DEFAULT 0
+);
+
+-- One row per feed this instance pulls: a followed person (group_url = ''),
+-- or one member of a group the owner is in.
+CREATE TABLE sources (
+  id              INTEGER PRIMARY KEY,
+  domain          TEXT NOT NULL,
+  group_url       TEXT NOT NULL DEFAULT '',
+  cursor          TEXT NOT NULL DEFAULT '',
+  next_fetch_at   INTEGER NOT NULL DEFAULT 0,
+  last_fetched_at INTEGER NOT NULL DEFAULT 0,
+  failures        INTEGER NOT NULL DEFAULT 0,
+  last_error      TEXT NOT NULL DEFAULT '',
+  UNIQUE (domain, group_url)
+);
+
+-- Copies of other people's content.
+CREATE TABLE remote_items (
+  id           TEXT PRIMARY KEY,
+  domain       TEXT NOT NULL,
+  url          TEXT NOT NULL,
+  type         TEXT NOT NULL DEFAULT 'note',
+  title        TEXT NOT NULL DEFAULT '',
+  content_html TEXT NOT NULL DEFAULT '',
+  content_text TEXT NOT NULL DEFAULT '',
+  attachments  TEXT NOT NULL DEFAULT '[]',
+  refs         TEXT NOT NULL DEFAULT '[]',
+  visibility   TEXT NOT NULL DEFAULT 'public',
+  group_url    TEXT NOT NULL DEFAULT '',
+  listed       INTEGER NOT NULL DEFAULT 1,
+  -- Arrived through a followed feed or a joined group, as opposed to being
+  -- fetched to show a thread.
+  in_timeline  INTEGER NOT NULL DEFAULT 0,
+  deleted      INTEGER NOT NULL DEFAULT 0,
+  published_at INTEGER NOT NULL DEFAULT 0,
+  modified_at  INTEGER NOT NULL DEFAULT 0,
+  fetched_at   INTEGER NOT NULL
+);
+CREATE INDEX remote_items_timeline ON remote_items (in_timeline, published_at DESC);
+CREATE INDEX remote_items_group ON remote_items (group_url, published_at DESC);
+CREATE INDEX remote_items_domain ON remote_items (domain);
+
+CREATE TABLE remote_refs (
+  item_id TEXT NOT NULL REFERENCES remote_items (id) ON DELETE CASCADE,
+  rel     TEXT NOT NULL,
+  url     TEXT NOT NULL,
+  PRIMARY KEY (item_id, rel, url)
+);
+CREATE INDEX remote_refs_url ON remote_refs (url, rel);
+
+-- Groups the owner runs (mine = 1) and groups the owner has been invited to,
+-- has asked to join, or is a member of.
+CREATE TABLE groups (
+  url            TEXT PRIMARY KEY,
+  owner          TEXT NOT NULL,
+  mine           INTEGER NOT NULL DEFAULT 0,
+  slug           TEXT NOT NULL DEFAULT '',
+  name           TEXT NOT NULL DEFAULT '',
+  summary        TEXT NOT NULL DEFAULT '',
+  icon           TEXT NOT NULL DEFAULT '',
+  visibility     TEXT NOT NULL DEFAULT 'private',
+  join_mode      TEXT NOT NULL DEFAULT 'invite',
+  members_public INTEGER NOT NULL DEFAULT 0,
+  -- The owner's relation to the group: invited, requested, active, left, removed.
+  status         TEXT NOT NULL DEFAULT '',
+  fetched_at     INTEGER NOT NULL DEFAULT 0,
+  created_at     INTEGER NOT NULL
+);
+
+-- For groups the owner runs this is the authoritative list, including
+-- invited and requested people. For other groups it is a copy of the active members.
+CREATE TABLE group_members (
+  group_url TEXT NOT NULL REFERENCES groups (url) ON DELETE CASCADE,
+  domain    TEXT NOT NULL,
+  status    TEXT NOT NULL DEFAULT 'active',
+  event_at  INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (group_url, domain)
+);
+
+-- References to this instance's content, learned through Webmention.
+CREATE TABLE mentions (
+  id           INTEGER PRIMARY KEY,
+  source       TEXT NOT NULL,
+  target       TEXT NOT NULL,
+  rel          TEXT NOT NULL,
+  domain       TEXT NOT NULL,
+  external     INTEGER NOT NULL DEFAULT 0,
+  title        TEXT NOT NULL DEFAULT '',
+  -- visible, hidden (by the owner), or pending (from outside Atoll, awaiting approval).
+  status       TEXT NOT NULL DEFAULT 'visible',
+  visibility   TEXT NOT NULL DEFAULT 'public',
+  group_url    TEXT NOT NULL DEFAULT '',
+  published_at INTEGER NOT NULL DEFAULT 0,
+  created_at   INTEGER NOT NULL,
+  UNIQUE (source, target)
+);
+CREATE INDEX mentions_target ON mentions (target, status);
+
+CREATE TABLE notifications (
+  id         INTEGER PRIMARY KEY,
+  kind       TEXT NOT NULL,
+  domain     TEXT NOT NULL,
+  source     TEXT NOT NULL DEFAULT '',
+  target     TEXT NOT NULL DEFAULT '',
+  group_url  TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  read_at    INTEGER,
+  UNIQUE (kind, domain, source, target, group_url)
+);
+CREATE INDEX notifications_created ON notifications (created_at DESC);
+
+-- Webmentions waiting to be sent.
+CREATE TABLE outbox (
+  id              INTEGER PRIMARY KEY,
+  source          TEXT NOT NULL,
+  target          TEXT NOT NULL,
+  attempts        INTEGER NOT NULL DEFAULT 0,
+  next_attempt_at INTEGER NOT NULL DEFAULT 0,
+  last_error      TEXT NOT NULL DEFAULT '',
+  UNIQUE (source, target)
+);
+
+-- Webmentions received and waiting to be verified.
+CREATE TABLE inbox (
+  id              INTEGER PRIMARY KEY,
+  source          TEXT NOT NULL,
+  target          TEXT NOT NULL,
+  -- The verified signer, or '' for a Webmention from outside Atoll.
+  signer          TEXT NOT NULL DEFAULT '',
+  attempts        INTEGER NOT NULL DEFAULT 0,
+  next_attempt_at INTEGER NOT NULL DEFAULT 0,
+  UNIQUE (source, target)
+);
+
+-- The curation layer an agent writes on top of the raw timeline.
+CREATE TABLE annotations (
+  item_id    TEXT PRIMARY KEY,
+  emphasis   TEXT NOT NULL DEFAULT '',
+  tags       TEXT NOT NULL DEFAULT '[]',
+  reason     TEXT NOT NULL DEFAULT '',
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE cards (
+  id         TEXT PRIMARY KEY,
+  style      TEXT NOT NULL DEFAULT 'stack',
+  title      TEXT NOT NULL DEFAULT '',
+  summary    TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE card_items (
+  card_id  TEXT NOT NULL REFERENCES cards (id) ON DELETE CASCADE,
+  item_id  TEXT NOT NULL,
+  position INTEGER NOT NULL,
+  PRIMARY KEY (card_id, item_id)
+);
+CREATE INDEX card_items_item ON card_items (item_id);
+
+CREATE TABLE feedback (
+  id         INTEGER PRIMARY KEY,
+  item_id    TEXT NOT NULL,
+  kind       TEXT NOT NULL,
+  note       TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE passkeys (
+  id           TEXT PRIMARY KEY,
+  name         TEXT NOT NULL DEFAULT '',
+  credential   TEXT NOT NULL,
+  created_at   INTEGER NOT NULL,
+  last_used_at INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE sessions (
+  hash       TEXT PRIMARY KEY,
+  label      TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+
+-- Bearer tokens: personal access tokens the owner creates, and tokens
+-- issued to OAuth clients. Only hashes are stored.
+CREATE TABLE tokens (
+  id           TEXT PRIMARY KEY,
+  hash         TEXT NOT NULL UNIQUE,
+  kind         TEXT NOT NULL,
+  name         TEXT NOT NULL DEFAULT '',
+  client_id    TEXT NOT NULL DEFAULT '',
+  -- Links an OAuth access token and refresh token issued together.
+  grant_id     TEXT NOT NULL DEFAULT '',
+  created_at   INTEGER NOT NULL,
+  expires_at   INTEGER NOT NULL DEFAULT 0,
+  last_used_at INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE oauth_clients (
+  id            TEXT PRIMARY KEY,
+  name          TEXT NOT NULL DEFAULT '',
+  redirect_uris TEXT NOT NULL,
+  created_at    INTEGER NOT NULL
+);
+
+CREATE TABLE oauth_codes (
+  hash         TEXT PRIMARY KEY,
+  client_id    TEXT NOT NULL,
+  redirect_uri TEXT NOT NULL,
+  challenge    TEXT NOT NULL,
+  expires_at   INTEGER NOT NULL
+);
+`}
+
+func migrate(ctx context.Context, db *sql.DB) error {
+	if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)`); err != nil {
+		return err
+	}
+	var version int
+	if err := db.QueryRowContext(ctx, `SELECT COALESCE(MAX(version), 0) FROM schema_version`).Scan(&version); err != nil {
+		return err
+	}
+	for i := version; i < len(migrations); i++ {
+		tx, err := db.BeginTx(ctx, nil)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, migrations[i]); err != nil {
+			tx.Rollback()
+			return fmt.Errorf("migration %d: %w", i+1, err)
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO schema_version (version) VALUES (?)`, i+1); err != nil {
+			tx.Rollback()
+			return err
+		}
+		if err := tx.Commit(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
