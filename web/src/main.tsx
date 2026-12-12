@@ -4,12 +4,13 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-route
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import './index.css'
 import { ApiError, errorMessage, useSession } from './lib/api'
+import { SideProvider } from './lib/side'
 import { ViewerContext, type Viewer } from './lib/viewer'
 import { OwnerOnly, Panel, SiteLayout } from './components/Layout'
 import { Button, ErrorNote, Spinner, ToastProvider } from './components/ui'
 import { LoginPage, SetupPage } from './pages/Auth'
 import { GroupPage } from './pages/Group'
-import { GroupsPage } from './pages/Groups'
+import { GroupsPage, ManageGroupsPage } from './pages/Groups'
 import { HomePage } from './pages/Home'
 import { NotificationsPage } from './pages/Notifications'
 import { PeoplePage, PersonPage } from './pages/People'
@@ -67,29 +68,32 @@ function App() {
 
   return (
     <ViewerContext.Provider value={viewer}>
-      <Routes>
-        <Route path="/setup" element={<SetupPage needed={needsSetup} />} />
-        <Route path="/login" element={<LoginPage />} />
+      <SideProvider>
+        <Routes>
+          <Route path="/setup" element={<SetupPage needed={needsSetup} />} />
+          <Route path="/login" element={<LoginPage />} />
 
-        <Route element={<SiteLayout />}>
-          <Route path="/" element={<ProfilePage />} />
-          <Route path="/p/:id" element={<ThreadPage />} />
-          <Route path="/g/:slug" element={<GroupPage />} />
-        </Route>
+          <Route element={<SiteLayout />}>
+            <Route path="/" element={<ProfilePage />} />
+            <Route path="/p/:id" element={<ThreadPage />} />
+            <Route path="/g/:slug" element={<GroupPage />} />
+          </Route>
 
-        <Route element={<OwnerOnly />}>
-          <Route path="/home" element={<HomePage />} />
-          <Route path="/thread" element={<ThreadPage />} />
-          <Route path="/notifications" element={<NotificationsPage />} />
-          <Route path="/groups" element={<GroupsPage />} />
-          <Route path="/group" element={<GroupPage />} />
-          <Route path="/people" element={<PeoplePage />} />
-          <Route path="/person" element={<PersonPage />} />
-          <Route path="/settings" element={<SettingsPage />} />
-        </Route>
+          <Route element={<OwnerOnly />}>
+            <Route path="/home" element={<HomePage />} />
+            <Route path="/thread" element={<ThreadPage />} />
+            <Route path="/notifications" element={<NotificationsPage />} />
+            <Route path="/groups" element={<GroupsPage />} />
+            <Route path="/groups/manage" element={<ManageGroupsPage />} />
+            <Route path="/group" element={<GroupPage />} />
+            <Route path="/people" element={<PeoplePage />} />
+            <Route path="/person" element={<PersonPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
+          </Route>
 
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </SideProvider>
     </ViewerContext.Provider>
   )
 }

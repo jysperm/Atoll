@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"net/url"
 	"regexp"
 	"strings"
@@ -32,7 +31,7 @@ type PostInput struct {
 	To            []string   `json:"to,omitempty" jsonschema:"domains that may see it, when audience is direct"`
 	AudienceGroup string     `json:"audience_group,omitempty" jsonschema:"URL of the group whose members may see it, when audience is group. The item still appears on the owner's own timeline, not in the group."`
 	Group         string     `json:"group,omitempty" jsonschema:"URL of a group to post in. The item then appears in the group and is visible to whoever may read the group."`
-	Refs          []wire.Ref `json:"refs,omitempty" jsonschema:"what this content refers to. rel is reply (a reply to or comment on the URL), quote, repost or mention; url is an Atoll item or any web page."`
+	Refs          []wire.Ref `json:"refs,omitempty" jsonschema:"what this content refers to. rel is reply (a reply to or comment on the URL), quote or mention; url is an Atoll item or any web page."`
 	Media         []string   `json:"media,omitempty" jsonschema:"ids of uploaded media to attach, in order"`
 	PublishedAt   string     `json:"published_at,omitempty" jsonschema:"RFC 3339 time the content was originally written, for imported history. Items older than a day do not notify the people they refer to."`
 }
@@ -45,6 +44,7 @@ type itemSpec struct {
 	media                          []string
 	publishedAt                    int64
 	listed                         bool
+	disclosed                      bool
 	notify                         bool
 }
 
@@ -55,8 +55,10 @@ func (a *App) CreatePost(ctx context.Context, in PostInput) (*Post, error) {
 	}
 	var id string
 	err = a.tx(ctx, func(tx *sql.Tx) error {
-		id, err = a.insertItem(ctx, tx, spec)
-		return err
+		if id, err = a.insertItem(ctx, tx, spec); err != nil {
+			return err
+		}
+		return a.adjustReplyCounts(ctx, tx, spec.refs, 1)
 	})
 	if err != nil {
 		return nil, err
@@ -75,6 +77,9 @@ func (a *App) resolveInput(ctx context.Context, in PostInput, existing *Post) (*
 	}
 	if !typePattern.MatchString(spec.typ) {
 		return nil, invalid("type must be a short lowercase word")
+	}
+	if spec.typ == typeReaction {
+		return nil, invalid("use react to react to something")
 	}
 	if len(spec.title) > 300 {
 		return nil, invalid("the title must be at most 300 characters")
@@ -102,9 +107,9 @@ func (a *App) resolveInput(ctx context.Context, in PostInput, existing *Post) (*
 	for _, ref := range in.Refs {
 		ref.Rel, ref.URL = strings.TrimSpace(ref.Rel), strings.TrimSpace(ref.URL)
 		switch ref.Rel {
-		case wire.RelReply, wire.RelQuote, wire.RelRepost, wire.RelMention, wire.RelLike:
+		case wire.RelReply, wire.RelQuote, wire.RelMention:
 		default:
-			return nil, invalid("refs: rel must be reply, quote, repost, mention or like")
+			return nil, invalid("refs: rel must be reply, quote or mention")
 		}
 		u, err := url.Parse(ref.URL)
 		if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
@@ -154,12 +159,7 @@ func (a *App) resolveInput(ctx context.Context, in PostInput, existing *Post) (*
 		return nil, invalid("there is nothing to publish: give content, a title, media or a reference")
 	}
 
-	for _, ref := range spec.refs {
-		if ref.Rel == wire.RelLike {
-			spec.typ = typeReaction
-		}
-	}
-	spec.listed = spec.typ != typeReaction
+	spec.listed = true
 
 	// An edit keeps the item where it was posted.
 	group := strings.TrimSpace(in.Group)
@@ -222,12 +222,12 @@ func (a *App) resolveInput(ctx context.Context, in PostInput, existing *Post) (*
 	return spec, nil
 }
 
-// audienceOfTarget looks at what a new item replies to or likes, and returns
+// audienceOfTarget looks at what a new item replies to, and returns
 // the audience that keeps it in the same circle: the same group for a group
 // item, the author alone for another restricted item.
 func (a *App) audienceOfTarget(ctx context.Context, refs []wire.Ref) (group, audience string, to []string) {
 	for _, ref := range refs {
-		if ref.Rel != wire.RelReply && ref.Rel != wire.RelLike {
+		if ref.Rel != wire.RelReply {
 			continue
 		}
 		posts, err := a.postsByID(ctx, []string{ref.URL})
@@ -265,10 +265,10 @@ func (a *App) insertItem(ctx context.Context, tx *sql.Tx, spec *itemSpec) (strin
 	modified := spec.publishedAt
 	_, err := tx.ExecContext(ctx, `
 		INSERT INTO items (id, type, title, content, audience, audience_group, group_url,
-			listed, published_at, modified_at, changed_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			listed, disclosed, published_at, modified_at, changed_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		id, spec.typ, spec.title, spec.content, spec.audience, spec.audienceGroup, spec.group,
-		spec.listed, spec.publishedAt, modified, a.nowMs())
+		spec.listed, spec.disclosed, spec.publishedAt, modified, a.nowMs())
 	if err != nil {
 		return "", err
 	}
@@ -327,6 +327,9 @@ func (a *App) UpdatePost(ctx context.Context, in PostUpdate) (*Post, error) {
 	}
 	if existing.Deleted {
 		return nil, ErrNotFound
+	}
+	if existing.Type == typeReaction {
+		return nil, invalid("use react to change a reaction")
 	}
 	localID, _ := a.localItemID(existing.ID)
 
@@ -440,8 +443,14 @@ func (a *App) DeletePost(ctx context.Context, id string) error {
 				return err
 			}
 		}
+		if err := a.adjustReplyCounts(ctx, tx, existing.Refs, -1); err != nil {
+			return err
+		}
 		// References others made to it have nothing left to point at.
 		if _, err := tx.ExecContext(ctx, `DELETE FROM mentions WHERE target = ?`, existing.ID); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM notifications WHERE kind = 'reaction' AND target = ?`, existing.ID); err != nil {
 			return err
 		}
 		_, err = tx.ExecContext(ctx, `DELETE FROM annotations WHERE item_id = ?`, existing.ID)
@@ -473,15 +482,32 @@ func (a *App) OwnPost(ctx context.Context, id string) (*Post, error) {
 }
 
 type PostList struct {
-	Posts []*Post `json:"posts"`
-	Next  string  `json:"next,omitempty" jsonschema:"pass as 'before' to get the next page; absent on the last page"`
+	Posts []*ListedPost `json:"posts"`
+	Next  string        `json:"next,omitempty" jsonschema:"pass as 'before' to get the next page; absent on the last page"`
 }
 
-func (a *App) OwnPosts(ctx context.Context, before string, limit int, includeUnlisted bool) (*PostList, error) {
+const (
+	onlyPosts   = "posts"
+	onlyReplies = "replies"
+)
+
+// OwnPosts lists what the owner wrote. only narrows it to posts or replies.
+func (a *App) OwnPosts(ctx context.Context, only, before string, limit int) (*PostList, error) {
+	return a.ownPosts(ctx, `i.deleted_at IS NULL AND i.listed = 1`, only, before, limit)
+}
+
+func (a *App) ownPosts(ctx context.Context, cond, only, before string, limit int) (*PostList, error) {
 	limit = clampLimit(limit)
-	where := `WHERE i.deleted_at IS NULL`
-	if !includeUnlisted {
-		where += ` AND i.listed = 1`
+	where := `WHERE ` + cond
+	const isReply = `EXISTS (SELECT 1 FROM item_refs ir WHERE ir.item_id = i.id AND ir.rel = 'reply')`
+	switch only {
+	case "":
+	case onlyPosts:
+		where += ` AND NOT ` + isReply
+	case onlyReplies:
+		where += ` AND ` + isReply
+	default:
+		return nil, invalid("only must be posts or replies")
 	}
 	args := []any{}
 	if before != "" {
@@ -496,42 +522,14 @@ func (a *App) OwnPosts(ctx context.Context, before string, limit int, includeUnl
 	if err != nil {
 		return nil, err
 	}
-	out := &PostList{Posts: posts}
+	out := &PostList{Posts: listed(posts)}
 	if len(posts) > limit {
-		out.Posts = posts[:limit]
+		out.Posts = out.Posts[:limit]
 		last := out.Posts[limit-1]
 		localID, _ := a.localItemID(last.ID)
 		out.Next = pageCursor(last.publishedMs, localID)
 	}
-	if out.Posts == nil {
-		out.Posts = []*Post{}
-	}
-	return out, nil
-}
-
-func (a *App) React(ctx context.Context, rel, target string, on bool) error {
-	if rel != wire.RelLike && rel != wire.RelRepost {
-		return invalid("rel must be like or repost")
-	}
-	target = strings.TrimSpace(target)
-	var existing string
-	err := a.db.QueryRowContext(ctx, `
-		SELECT i.id FROM item_refs ir JOIN items i ON i.id = ir.item_id
-		WHERE ir.rel = ? AND ir.url = ? AND i.deleted_at IS NULL AND i.content = '' LIMIT 1`, rel, target).Scan(&existing)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return err
-	}
-	if !on {
-		if existing == "" {
-			return nil
-		}
-		return a.DeletePost(ctx, existing)
-	}
-	if existing != "" {
-		return nil
-	}
-	_, err = a.CreatePost(ctx, PostInput{Refs: []wire.Ref{{Rel: rel, URL: target}}})
-	return err
+	return out, a.attachParents(ctx, out.Posts)
 }
 
 func clampLimit(n int) int {

@@ -42,6 +42,10 @@ type App struct {
 	// refreshing collapses concurrent refreshes of the same peer or group.
 	refreshMu  sync.Mutex
 	refreshing map[string]time.Time
+
+	// references holds when each referenced item was last asked for; see claimReference.
+	referencesMu sync.Mutex
+	references   map[string]time.Time
 }
 
 type Options struct {
@@ -91,6 +95,7 @@ func Open(cfg *config.Config, opts Options) (*App, error) {
 		wakeOutbox: make(chan struct{}, 1),
 		wakeInbox:  make(chan struct{}, 1),
 		refreshing: map[string]time.Time{},
+		references: map[string]time.Time{},
 	}
 	if a.log == nil {
 		a.log = slog.Default()

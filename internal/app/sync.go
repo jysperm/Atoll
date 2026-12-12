@@ -59,6 +59,7 @@ func (a *App) Run(ctx context.Context) {
 	loop(20*time.Second, a.wakeOutbox, func() { a.ProcessOutbox(ctx) })
 	loop(20*time.Second, a.wakeInbox, func() { a.ProcessInbox(ctx) })
 	loop(time.Minute, nil, func() { a.refreshGroups(ctx, false) })
+	loop(10*time.Minute, nil, func() { a.fetchReferenced(ctx) })
 	loop(time.Hour, nil, func() { a.housekeeping(ctx) })
 	wg.Wait()
 }
@@ -71,10 +72,12 @@ func (a *App) housekeeping(ctx context.Context) {
 		a.log.Warn("reloading the signing key", "error", err)
 	}
 	a.db.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at < ?`, now)
-	// Copies fetched only to show a thread are not kept forever.
+	// Copies fetched only to show a thread are not kept forever. Those that
+	// something on the timeline refers to are shown there.
 	a.db.ExecContext(ctx, `
 		DELETE FROM remote_items WHERE in_timeline = 0 AND fetched_at < ?
-			AND id NOT IN (SELECT source FROM mentions)`, a.now().Add(-30*24*time.Hour).UnixMilli())
+			AND id NOT IN (SELECT source FROM mentions)
+			AND id NOT IN (SELECT rr.url FROM remote_refs rr JOIN remote_items r ON r.id = rr.item_id WHERE r.in_timeline = 1)`, a.now().Add(-30*24*time.Hour).UnixMilli())
 }
 
 func (a *App) SyncDue(ctx context.Context) int {
@@ -115,6 +118,7 @@ func (a *App) syncWhere(ctx context.Context, where string, args ...any) int {
 	}
 	close(jobs)
 	wg.Wait()
+	a.fetchReferenced(ctx)
 	return len(due)
 }
 
@@ -190,7 +194,49 @@ func (a *App) storeFeed(ctx context.Context, domain string, feed *wire.Feed, gro
 			return err
 		}
 	}
-	return nil
+	return a.storeCounts(ctx, domain, feed)
+}
+
+// fetchReferenced gets what items on the timeline reply or react to, since
+// they are shown together, and refreshes earlier copies of it.
+func (a *App) fetchReferenced(ctx context.Context) {
+	var ids []string
+	a.each(ctx, `
+		SELECT DISTINCT rr.url FROM remote_refs rr
+		JOIN remote_items r ON r.id = rr.item_id
+		LEFT JOIN remote_items t ON t.id = rr.url
+		WHERE r.in_timeline = 1 AND r.deleted = 0 AND r.published_at > ?
+			AND (rr.rel = 'reply' OR (rr.rel = 'reaction' AND r.disclosed = 1))
+			AND (t.id IS NULL OR (t.in_timeline = 0 AND t.deleted = 0 AND t.fetched_at < ?))`,
+		[]any{a.now().Add(-14 * 24 * time.Hour).UnixMilli(), a.now().Add(-6 * time.Hour).UnixMilli()}, func(s scanner) error {
+			var id string
+			if err := s.Scan(&id); err != nil {
+				return err
+			}
+			if a.claimReference(id) {
+				ids = append(ids, id)
+			}
+			return nil
+		})
+	a.fetchItems(ctx, ids)
+}
+
+// claimReference allows one attempt per hour at each id, so that what cannot
+// be fetched is not asked for at every pull.
+func (a *App) claimReference(id string) bool {
+	a.referencesMu.Lock()
+	defer a.referencesMu.Unlock()
+	now := a.now()
+	for k, t := range a.references {
+		if now.Sub(t) >= time.Hour {
+			delete(a.references, k)
+		}
+	}
+	if _, tried := a.references[id]; tried {
+		return false
+	}
+	a.references[id] = now
+	return true
 }
 
 // storeRemoteItem keeps a copy of an item received from domain. Items that
@@ -222,7 +268,7 @@ func (a *App) storeRemoteItem(ctx context.Context, domain string, item *wire.Ite
 			if _, err := tx.ExecContext(ctx, `DELETE FROM annotations WHERE item_id = ?`, item.ID); err != nil {
 				return err
 			}
-			_, err := tx.ExecContext(ctx, `DELETE FROM card_items WHERE item_id = ?`, item.ID)
+			_, err := tx.ExecContext(ctx, `DELETE FROM stack_items WHERE item_id = ?`, item.ID)
 			return err
 		})
 	}
@@ -250,7 +296,7 @@ func (a *App) storeRemoteItem(ctx context.Context, domain string, item *wire.Ite
 			continue
 		}
 		refs = append(refs, ref)
-		if wire.IsAction(ref.Rel) || ref.Rel == wire.RelLike {
+		if wire.IsAction(ref.Rel) {
 			listed = false
 		}
 	}
@@ -281,20 +327,22 @@ func (a *App) storeRemoteItem(ctx context.Context, domain string, item *wire.Ite
 		modified = published
 	}
 
+	disclosed := typ == typeReaction && meta.Disclosed && isEmoji(content)
+
 	return a.tx(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `
 			INSERT INTO remote_items (id, domain, url, type, title, content, attachments, refs,
-				visibility, group_url, listed, in_timeline, deleted, published_at, modified_at, fetched_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)
+				visibility, group_url, listed, disclosed, in_timeline, deleted, published_at, modified_at, fetched_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)
 			ON CONFLICT (id) DO UPDATE SET url = excluded.url, type = excluded.type, title = excluded.title,
 				content = excluded.content,
 				attachments = excluded.attachments, refs = excluded.refs, visibility = excluded.visibility,
-				group_url = excluded.group_url, listed = excluded.listed,
+				group_url = excluded.group_url, listed = excluded.listed, disclosed = excluded.disclosed,
 				in_timeline = MAX(remote_items.in_timeline, excluded.in_timeline), deleted = 0,
 				published_at = excluded.published_at, modified_at = excluded.modified_at, fetched_at = excluded.fetched_at
 			WHERE remote_items.domain = excluded.domain`,
 			item.ID, domain, itemURL, typ, clip(item.Title, 300), content, string(attachmentsJSON), string(refsJSON),
-			visibility, meta.Group, listed, inTimeline, published, modified, now)
+			visibility, meta.Group, listed, disclosed, inTimeline, published, modified, now)
 		if err != nil {
 			return err
 		}

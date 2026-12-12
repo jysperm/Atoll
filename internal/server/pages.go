@@ -116,9 +116,9 @@ func (s *Server) pageContent(ctx context.Context, urlPath string) (head, root st
 		meta.kind = "profile"
 		var b strings.Builder
 		b.WriteString(`<div class="h-feed">` + authorCard(profile, true))
-		if list, err := s.app.PublicTimeline(ctx, "", 20); err == nil {
+		if list, err := s.app.PublicTimeline(ctx, "posts", "", 20); err == nil {
 			for _, p := range list.Posts {
-				b.WriteString(staticPost(p, profile))
+				b.WriteString(staticPost(&p.Post, profile))
 			}
 		}
 		b.WriteString(`</div>`)
@@ -195,10 +195,10 @@ func authorCard(profile app.Profile, full bool) string {
 // refClasses maps relations to the microformats2 properties that Webmention
 // receivers outside Atoll look for.
 var refClasses = map[string]string{
-	wire.RelReply:  "u-in-reply-to",
-	wire.RelLike:   "u-like-of",
-	wire.RelRepost: "u-repost-of",
-	wire.RelQuote:  "u-quotation-of",
+	wire.RelReply: "u-in-reply-to",
+	// Outside Atoll a reaction is a reply whose content is an emoji.
+	wire.RelReaction: "u-in-reply-to",
+	wire.RelQuote:    "u-quotation-of",
 }
 
 func staticPost(p *app.Post, profile app.Profile) string {

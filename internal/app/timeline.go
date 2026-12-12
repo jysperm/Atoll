@@ -2,11 +2,16 @@ package app
 
 import (
 	"context"
+	"encoding/json"
+	"slices"
+	"sort"
 	"time"
+
+	"github.com/jysperm/Atoll/internal/wire"
 )
 
 type TimelineQuery struct {
-	View   string `json:"view,omitempty" jsonschema:"curated (default) applies the agent's cards and annotations; chronological is everything in time order with nothing merged"`
+	View   string `json:"view,omitempty" jsonschema:"curated (default) applies the agent's stacks and annotations and shows replies under what they reply to; chronological is every item in time order with nothing merged"`
 	Scope  string `json:"scope,omitempty" jsonschema:"all (default), following (only content outside groups) or groups (only group content)"`
 	Group  string `json:"group,omitempty" jsonschema:"only content posted in this group"`
 	Since  string `json:"since,omitempty" jsonschema:"only content published after this RFC 3339 time"`
@@ -15,9 +20,9 @@ type TimelineQuery struct {
 }
 
 type TimelineEntry struct {
-	Kind string `json:"kind" jsonschema:"post or card"`
-	Post *Post  `json:"post,omitempty"`
-	Card *Card  `json:"card,omitempty"`
+	Kind  string      `json:"kind" jsonschema:"post or stack"`
+	Post  *ListedPost `json:"post,omitempty"`
+	Stack *Stack      `json:"stack,omitempty"`
 }
 
 type Timeline struct {
@@ -30,40 +35,70 @@ type timelineRow struct {
 	published int64
 }
 
-// Timeline is what the owner reads: their own content and everything pulled
-// from the people they follow and the groups they are in.
-func (a *App) Timeline(ctx context.Context, q TimelineQuery) (*Timeline, error) {
-	limit := clampLimit(q.Limit)
+const (
+	viewCurated       = "curated"
+	viewChronological = "chronological"
+	// viewConversations is for groups: what belongs together is shown
+	// together, without what the agent made of the timeline.
+	viewConversations = "conversations"
+)
+
+// onTimeline returns a subquery with the id and time of every item on the
+// owner's timeline: their own, those pulled from people they follow and
+// groups they are in, and those that a public reaction of someone they follow
+// brought there. The last kind takes the time of the first such reaction, so
+// further ones do not bring it back up.
+func (a *App) onTimeline(scope, group string) (string, []any, error) {
 	own := `i.deleted_at IS NULL AND i.listed = 1`
-	// A repost of the owner's own item with nothing added would only show
-	// them their own post again; they are told about it as a notification.
-	remote := `r.in_timeline = 1 AND r.deleted = 0 AND r.listed = 1
-		AND NOT (r.content = '' AND r.title = '' AND r.attachments = '[]' AND EXISTS (
-			SELECT 1 FROM remote_refs rr WHERE rr.item_id = r.id AND rr.rel = 'repost' AND substr(rr.url, 1, length(?)) = ?))`
-	ownPrefix := a.cfg.BaseURL() + "/p/"
-	var ownArgs []any
-	remoteArgs := []any{ownPrefix, ownPrefix}
+	remote := `r.in_timeline = 1 AND r.deleted = 0 AND r.listed = 1`
+	reacted := `
+		UNION ALL
+		SELECT t.id, MIN(r.published_at) FROM remote_items r
+		JOIN remote_refs rr ON rr.item_id = r.id AND rr.rel = 'reaction'
+		JOIN remote_items t ON t.id = rr.url
+		WHERE r.disclosed = 1 AND r.in_timeline = 1 AND r.deleted = 0
+			AND t.in_timeline = 0 AND t.deleted = 0 AND t.listed = 1
+		GROUP BY t.id`
+	args := []any{a.cfg.BaseURL() + "/p/"}
 	switch {
-	case q.Group != "":
+	case group != "":
 		own += ` AND i.group_url = ?`
 		remote += ` AND r.group_url = ?`
-		ownArgs, remoteArgs = append(ownArgs, q.Group), append(remoteArgs, q.Group)
-	case q.Scope == "following":
+		reacted = ""
+		args = append(args, group, group)
+	case scope == "following":
 		own += ` AND i.group_url = ''`
 		remote += ` AND r.group_url = ''`
-	case q.Scope == "groups":
+	case scope == "groups":
 		own += ` AND i.group_url <> ''`
 		remote += ` AND r.group_url <> ''`
-	case q.Scope != "" && q.Scope != "all":
-		return nil, invalid("scope must be all, following or groups")
+		reacted = ""
+	case scope != "" && scope != "all":
+		return "", nil, invalid("scope must be all, following or groups")
 	}
-	if q.View != "" && q.View != "curated" && q.View != "chronological" {
+	return `(SELECT ? || i.id AS id, i.published_at AS published_at FROM items i WHERE ` + own + `
+		UNION ALL
+		SELECT r.id, r.published_at FROM remote_items r WHERE ` + remote + reacted + `)`, args, nil
+}
+
+// Timeline is what the owner reads.
+func (a *App) Timeline(ctx context.Context, q TimelineQuery) (*Timeline, error) {
+	if q.View == "" {
+		q.View = viewCurated
+	}
+	if q.View != viewCurated && q.View != viewChronological {
 		return nil, invalid("view must be curated or chronological")
 	}
+	return a.timeline(ctx, q)
+}
 
-	args := append([]any{a.cfg.BaseURL() + "/p/"}, ownArgs...)
-	args = append(args, remoteArgs...)
-	where := ` WHERE 1 = 1`
+func (a *App) timeline(ctx context.Context, q TimelineQuery) (*Timeline, error) {
+	limit := clampLimit(q.Limit)
+	items, itemsArgs, err := a.onTimeline(q.Scope, q.Group)
+	if err != nil {
+		return nil, err
+	}
+	where, args := ` WHERE 1 = 1`, itemsArgs[:len(itemsArgs):len(itemsArgs)]
 	if q.Since != "" {
 		t, err := time.Parse(time.RFC3339, q.Since)
 		if err != nil {
@@ -81,19 +116,15 @@ func (a *App) Timeline(ctx context.Context, q TimelineQuery) (*Timeline, error) 
 		args = append(args, t, id)
 	}
 	var rows []timelineRow
-	err := a.each(ctx, `
-		SELECT id, published_at FROM (
-			SELECT ? || i.id AS id, i.published_at AS published_at FROM items i WHERE `+own+`
-			UNION ALL
-			SELECT r.id, r.published_at FROM remote_items r WHERE `+remote+`
-		)`+where+` ORDER BY published_at DESC, id DESC LIMIT ?`, append(args, limit+1), func(s scanner) error {
-		var row timelineRow
-		if err := s.Scan(&row.id, &row.published); err != nil {
-			return err
-		}
-		rows = append(rows, row)
-		return nil
-	})
+	err = a.each(ctx, `SELECT id, published_at FROM `+items+where+` ORDER BY published_at DESC, id DESC LIMIT ?`,
+		append(args, limit+1), func(s scanner) error {
+			var row timelineRow
+			if err := s.Scan(&row.id, &row.published); err != nil {
+				return err
+			}
+			rows = append(rows, row)
+			return nil
+		})
 	if err != nil {
 		return nil, err
 	}
@@ -107,64 +138,339 @@ func (a *App) Timeline(ctx context.Context, q TimelineQuery) (*Timeline, error) 
 	for i, r := range rows {
 		ids[i] = r.id
 	}
-	posts, err := a.postsByID(ctx, ids)
-	if err != nil {
-		return nil, err
-	}
 
-	var cardOf map[string]*Card
-	if q.View != "chronological" {
-		if cardOf, err = a.cardsFor(ctx, ids); err != nil {
+	stackOf := map[string]*Stack{}
+	if q.View == viewCurated {
+		if stackOf, err = a.stacksFor(ctx, ids); err != nil {
 			return nil, err
 		}
 	}
-	for _, r := range rows {
-		post := posts[r.id]
-		if post == nil {
-			continue
+	conversations := map[string]*conversation{}
+	if q.View != viewChronological {
+		var loose []string
+		for _, id := range ids {
+			if stackOf[id] == nil {
+				loose = append(loose, id)
+			}
 		}
-		if card := cardOf[r.id]; card != nil {
-			// A card sits where its newest item would, and its other items
+		if conversations, err = a.conversations(ctx, items, itemsArgs, loose, q.View == viewCurated); err != nil {
+			return nil, err
+		}
+	}
+
+	need := ids
+	for _, c := range conversations {
+		need = append(need, c.root)
+		need = append(need, c.shown...)
+	}
+	posts, err := a.postsByID(ctx, need)
+	if err != nil {
+		return nil, err
+	}
+	var top []*ListedPost
+	for _, r := range rows {
+		if stack := stackOf[r.id]; stack != nil {
+			// A stack sits where its newest item would, and its other items
 			// do not appear on their own.
-			if card.newest == r.id {
-				out.Entries = append(out.Entries, TimelineEntry{Kind: "card", Card: card})
+			if stack.newest == r.id {
+				out.Entries = append(out.Entries, TimelineEntry{Kind: "stack", Stack: stack})
 			}
 			continue
 		}
+		var post *ListedPost
+		if p := posts[r.id]; p != nil {
+			post = &ListedPost{Post: *p}
+		}
+		if c := conversations[r.id]; c != nil {
+			// So does a conversation.
+			if c.newest != r.id || posts[c.root] == nil {
+				continue
+			}
+			post = &ListedPost{Post: *posts[c.root]}
+			for _, id := range c.shown {
+				if p := posts[id]; p != nil && !p.Deleted {
+					post.TopReplies = append(post.TopReplies, p)
+				}
+			}
+		}
+		if post == nil {
+			continue
+		}
+		top = append(top, post)
 		out.Entries = append(out.Entries, TimelineEntry{Kind: "post", Post: post})
+	}
+	if err := a.attachReactors(ctx, top); err != nil {
+		return nil, err
+	}
+	return out, a.attachParents(ctx, top)
+}
+
+// attachReactors says whose public reaction brought an item to the timeline.
+func (a *App) attachReactors(ctx context.Context, posts []*ListedPost) error {
+	byID := map[string]*ListedPost{}
+	for _, p := range posts {
+		if !p.Mine {
+			byID[p.ID] = p
+		}
+	}
+	var ids, domains []string
+	for id := range byID {
+		ids = append(ids, id)
+	}
+	err := a.each(ctx, `
+		SELECT t.id, r.domain, r.content FROM remote_items t
+		JOIN remote_refs rr ON rr.url = t.id AND rr.rel = 'reaction'
+		JOIN remote_items r ON r.id = rr.item_id
+		WHERE t.id IN (`+placeholders(len(ids))+`) AND t.in_timeline = 0 AND r.disclosed = 1 AND r.in_timeline = 1 AND r.deleted = 0
+		ORDER BY r.published_at, r.id`, anys(ids), func(s scanner) error {
+		var id string
+		var r Reactor
+		if err := s.Scan(&id, &r.Person.Domain, &r.Emoji); err != nil {
+			return err
+		}
+		byID[id].ReactedBy = append(byID[id].ReactedBy, r)
+		domains = append(domains, r.Person.Domain)
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	people, err := a.people(ctx, domains)
+	if err != nil {
+		return err
+	}
+	for _, p := range byID {
+		for i := range p.ReactedBy {
+			p.ReactedBy[i].Person = people[p.ReactedBy[i].Person.Domain]
+		}
+	}
+	return nil
+}
+
+// A conversation is an item on the timeline and the replies to it that are
+// there as well. It appears once, where the newest of the items it shows
+// would be.
+type conversation struct {
+	root   string
+	shown  []string
+	newest string
+
+	replies []timelineRow
+}
+
+const maxTopReplies = 2
+
+// conversations finds the conversation each of ids belongs to, keyed by every
+// item in it. Items in a stack take no part.
+func (a *App) conversations(ctx context.Context, items string, itemsArgs []any, ids []string, curated bool) (map[string]*conversation, error) {
+	published := map[string]int64{}
+	// present returns the ids that are on the timeline by themselves.
+	present := func(ids []string) ([]string, error) {
+		if len(ids) == 0 {
+			return nil, nil
+		}
+		cond := ``
+		if curated {
+			cond = ` AND id NOT IN (SELECT item_id FROM stack_items)`
+		}
+		var out []string
+		err := a.each(ctx, `SELECT id, published_at FROM `+items+` WHERE id IN (`+placeholders(len(ids))+`)`+cond,
+			append(itemsArgs[:len(itemsArgs):len(itemsArgs)], anys(ids)...), func(s scanner) error {
+				var id string
+				var t int64
+				if err := s.Scan(&id, &t); err != nil {
+					return err
+				}
+				published[id] = t
+				out = append(out, id)
+				return nil
+			})
+		return out, err
+	}
+
+	// Up from each item to the first one of its conversation.
+	parentOf := map[string]string{}
+	frontier, err := present(ids)
+	if err != nil {
+		return nil, err
+	}
+	starts := frontier
+	for len(frontier) > 0 {
+		links, err := a.replyLinks(ctx, "id", frontier)
+		if err != nil {
+			return nil, err
+		}
+		var parents []string
+		for _, l := range links {
+			parents = append(parents, l.parent)
+		}
+		seen := len(published)
+		found, err := present(parents)
+		if err != nil {
+			return nil, err
+		}
+		for _, l := range links {
+			if _, ok := published[l.parent]; ok && parentOf[l.id] == "" {
+				parentOf[l.id] = l.parent
+			}
+		}
+		frontier = found
+		if len(published) == seen {
+			break
+		}
+	}
+	rootOf := map[string]string{}
+	byRoot := map[string]*conversation{}
+	frontier = nil
+	for _, id := range starts {
+		root, visited := id, map[string]bool{id: true}
+		for parentOf[root] != "" && !visited[parentOf[root]] {
+			root = parentOf[root]
+			visited[root] = true
+		}
+		if byRoot[root] == nil {
+			byRoot[root] = &conversation{root: root}
+			rootOf[root] = root
+			frontier = append(frontier, root)
+		}
+	}
+	// Down again, to every reply on the timeline.
+	for len(frontier) > 0 {
+		links, err := a.replyLinks(ctx, "parent", frontier)
+		if err != nil {
+			return nil, err
+		}
+		var children []string
+		for _, l := range links {
+			children = append(children, l.id)
+		}
+		if children, err = present(children); err != nil {
+			return nil, err
+		}
+		onTimeline := map[string]bool{}
+		for _, id := range children {
+			onTimeline[id] = true
+		}
+		frontier = nil
+		for _, l := range links {
+			if !onTimeline[l.id] || rootOf[l.id] != "" {
+				continue
+			}
+			parentOf[l.id], rootOf[l.id] = l.parent, rootOf[l.parent]
+			c := byRoot[rootOf[l.id]]
+			c.replies = append(c.replies, timelineRow{id: l.id, published: published[l.id]})
+			frontier = append(frontier, l.id)
+		}
+	}
+
+	chosen := map[string][]string{}
+	if curated {
+		var roots []string
+		for id := range byRoot {
+			roots = append(roots, id)
+		}
+		err := a.each(ctx, `SELECT item_id, replies FROM annotations WHERE replies <> 'null' AND item_id IN (`+placeholders(len(roots))+`)`,
+			anys(roots), func(s scanner) error {
+				var id, replies string
+				if err := s.Scan(&id, &replies); err != nil {
+					return err
+				}
+				list := []string{}
+				json.Unmarshal([]byte(replies), &list)
+				chosen[id] = list
+				return nil
+			})
+		if err != nil {
+			return nil, err
+		}
+	}
+	out := map[string]*conversation{}
+	for id, root := range rootOf {
+		out[id] = byRoot[root]
+	}
+	for _, c := range byRoot {
+		later := func(x, y string) bool {
+			return published[x] > published[y] || (published[x] == published[y] && x > y)
+		}
+		sort.Slice(c.replies, func(i, j int) bool { return later(c.replies[i].id, c.replies[j].id) })
+		if list, ok := chosen[c.root]; ok {
+			c.shown = list
+		} else if len(c.replies) > 0 {
+			// The newest, and before it what it answers or another reply.
+			newest := c.replies[0].id
+			if parent := parentOf[newest]; parent != c.root {
+				c.shown = []string{parent, newest}
+			} else {
+				for _, r := range c.replies[1:] {
+					if parentOf[r.id] == c.root {
+						c.shown = []string{r.id}
+						break
+					}
+				}
+				c.shown = append(c.shown, newest)
+			}
+		}
+		c.newest = c.root
+		for _, id := range c.shown {
+			if rootOf[id] == c.root && later(id, c.newest) {
+				c.newest = id
+			}
+		}
 	}
 	return out, nil
 }
 
-func (a *App) cardsFor(ctx context.Context, ids []string) (map[string]*Card, error) {
-	out := map[string]*Card{}
+type replyLink struct{ id, parent string }
+
+// replyLinks returns which items reply to which, for the given ids in column
+// "id" or "parent".
+func (a *App) replyLinks(ctx context.Context, column string, ids []string) ([]replyLink, error) {
+	var links []replyLink
+	err := a.each(ctx, `
+		SELECT id, parent FROM (
+			SELECT ? || ir.item_id AS id, ir.url AS parent FROM item_refs ir WHERE ir.rel = 'reply'
+			UNION ALL
+			SELECT rr.item_id, rr.url FROM remote_refs rr WHERE rr.rel = 'reply'
+		) WHERE `+column+` IN (`+placeholders(len(ids))+`)`, append([]any{a.cfg.BaseURL() + "/p/"}, anys(ids)...), func(s scanner) error {
+		var l replyLink
+		if err := s.Scan(&l.id, &l.parent); err != nil {
+			return err
+		}
+		links = append(links, l)
+		return nil
+	})
+	return links, err
+}
+
+func (a *App) stacksFor(ctx context.Context, ids []string) (map[string]*Stack, error) {
+	out := map[string]*Stack{}
 	if len(ids) == 0 {
 		return out, nil
 	}
-	cardIDs := map[string]bool{}
-	err := a.each(ctx, `SELECT DISTINCT card_id FROM card_items WHERE item_id IN (`+placeholders(len(ids))+`)`, anys(ids),
+	stackIDs := map[string]bool{}
+	err := a.each(ctx, `SELECT DISTINCT stack_id FROM stack_items WHERE item_id IN (`+placeholders(len(ids))+`)`, anys(ids),
 		func(s scanner) error {
 			var id string
 			if err := s.Scan(&id); err != nil {
 				return err
 			}
-			cardIDs[id] = true
+			stackIDs[id] = true
 			return nil
 		})
 	if err != nil {
 		return nil, err
 	}
-	for id := range cardIDs {
-		card, err := a.card(ctx, id)
+	for id := range stackIDs {
+		stack, err := a.stack(ctx, id)
 		if err != nil {
 			return nil, err
 		}
-		// Deletions can leave a card with nothing to gather.
-		if len(card.Posts) == 0 || (len(card.Posts) == 1 && card.Summary == "") {
+		// Deletions can leave a stack with nothing to gather.
+		if len(stack.Posts) == 0 || (len(stack.Posts) == 1 && stack.Summary == "") {
 			continue
 		}
-		for _, p := range card.Posts {
-			out[p.ID] = card
+		for _, p := range stack.Posts {
+			out[p.ID] = stack
 		}
 	}
 	return out, nil
@@ -172,49 +478,62 @@ func (a *App) cardsFor(ctx context.Context, ids []string) (map[string]*Card, err
 
 // PublicTimeline is what a visitor sees on the owner's site: the owner's
 // public content outside groups.
-func (a *App) PublicTimeline(ctx context.Context, before string, limit int) (*PostList, error) {
-	limit = clampLimit(limit)
-	where := `WHERE i.deleted_at IS NULL AND i.listed = 1 AND i.audience = 'public' AND i.group_url = ''`
-	args := []any{}
-	if before != "" {
-		t, id, err := parsePageCursor(before)
-		if err != nil {
-			return nil, err
+func (a *App) PublicTimeline(ctx context.Context, only, before string, limit int) (*PostList, error) {
+	out, err := a.ownPosts(ctx, `i.deleted_at IS NULL AND i.listed = 1 AND i.audience = 'public' AND i.group_url = ''`, only, before, limit)
+	if err != nil {
+		return nil, err
+	}
+	return out, a.publicListed(ctx, out.Posts...)
+}
+
+func (a *App) publicListed(ctx context.Context, posts ...*ListedPost) error {
+	for _, p := range posts {
+		p.ReactedBy = nil
+		p.TopReplies = slices.DeleteFunc(p.TopReplies, func(r *Post) bool { return r.Visibility != wire.VisibilityPublic })
+		if p.ReplyTo != nil && p.ReplyTo.Visibility != wire.VisibilityPublic {
+			p.ReplyTo = nil
 		}
-		where += ` AND (i.published_at, i.id) < (?, ?)`
-		args = append(args, t, id)
+		around := append([]*Post{&p.Post}, p.TopReplies...)
+		if p.ReplyTo != nil {
+			around = append(around, p.ReplyTo)
+		}
+		if err := a.publicView(ctx, around...); err != nil {
+			return err
+		}
 	}
-	posts, err := a.loadOwn(ctx, where+` ORDER BY i.published_at DESC, i.id DESC LIMIT ?`, append(args, limit+1)...)
+	return nil
+}
+
+// publicView leaves in posts only what any visitor may see.
+func (a *App) publicView(ctx context.Context, posts ...*Post) error {
+	var own []string
+	for _, p := range posts {
+		p.Audience, p.Annotation, p.MyReaction = nil, nil, nil
+		if p.Mine {
+			own = append(own, p.ID)
+		}
+	}
+	cond, args := listedTo("")
+	counts, err := a.countMentions(ctx, own, cond, args)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	out := &PostList{Posts: posts}
-	if len(posts) > limit {
-		out.Posts = posts[:limit]
-		last := out.Posts[limit-1]
-		localID, _ := a.localItemID(last.ID)
-		out.Next = pageCursor(last.publishedMs, localID)
+	for _, p := range posts {
+		if c := counts[p.ID]; c != nil {
+			p.Counts = viewCounts(c.Replies, c.Reactions, 0)
+		}
 	}
-	if out.Posts == nil {
-		out.Posts = []*Post{}
-	}
-	for _, p := range out.Posts {
-		publicView(p)
-	}
-	return out, nil
+	return nil
 }
 
-func publicView(p *Post) {
-	p.Audience, p.Annotation = nil, nil
-	p.Liked, p.Reposted = false, false
-}
-
+// GroupPosts lists what was posted in one group, or in all of them when
+// groupURL is empty. Replies are shown under what they reply to.
 func (a *App) GroupPosts(ctx context.Context, groupURL, before string, limit int) (*PostList, error) {
-	tl, err := a.Timeline(ctx, TimelineQuery{View: "chronological", Group: groupURL, Before: before, Limit: limit})
+	tl, err := a.timeline(ctx, TimelineQuery{View: viewConversations, Scope: "groups", Group: groupURL, Before: before, Limit: limit})
 	if err != nil {
 		return nil, err
 	}
-	out := &PostList{Posts: []*Post{}, Next: tl.Next}
+	out := &PostList{Posts: []*ListedPost{}, Next: tl.Next}
 	for _, e := range tl.Entries {
 		out.Posts = append(out.Posts, e.Post)
 	}

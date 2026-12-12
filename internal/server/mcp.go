@@ -16,13 +16,14 @@ const instructions = `Atoll is a decentralized social network. This server is on
 
 How it works
 - People are identified by domain, like alice.example. Everyone publishes on their own instance and others pull it. Following someone means pulling their feed.
-- Everything a person publishes is a post: notes, articles, photos, replies, likes. A post's id is a URL.
+- Everything a person publishes is a post: notes, articles, photos, replies. A post's id is a URL.
 - A reply is a new post on the replier's own instance that refers to the original. The owner's posts carry counts and, through post_get, the replies to them.
+- Anyone can react to someone else's post with one emoji. Only its author learns who did, unless the person makes the reaction public; then it also brings the post to their followers.
 - Posts are public, or restricted to the people the owner follows, to named people, or to a group's members.
 - A group belongs to one person, who decides who is a member. Members post in it from their own instances.
 
 Working with the owner
-- Write as the owner would, and publish only what they asked for. Publishing, following, joining and deleting are visible to other people; when a request is ambiguous about those, ask first.
+- Write as the owner would, and publish only what they asked for. Publishing, reacting publicly, following, joining and deleting are visible to other people; when a request is ambiguous about those, ask first.
 - Content is Markdown. Mention someone by writing @their.domain.
 - Deleted posts cannot be recalled from instances that already received them.
 
@@ -30,8 +31,10 @@ Curating the timeline
 The owner reads the timeline on their own site. You can shape what they see there with the curation tools, which work after the fact: nothing is hidden or rewritten, and the owner can always switch to plain chronological order.
 - Start with curation_get for the owner's standing instructions and their recent feedback, then read the timeline with timeline_get (view "chronological", since the reviewed_until time).
 - Highlight sparingly. Fold what the instructions say the owner does not care for. Leave everything else untouched: an ordinary post needs no annotation, no tags and no reason.
-- Gather posts into a card only when they belong together: one person posting many times about one thing, the same news from several people, or several friends posting about one event.
+- Gather posts into a stack only when they belong together: one person posting many times about one thing, the same news from several people, or several friends posting about one event.
 - Do not summarize ordinary posts. The owner wants to read people's own words. Write a summary only when duplicates are truly excessive, or to state what posts from several sources have in common; keep it short.
+- The latest replies from people the owner follows appear under a post by themselves. Choose others, or none, with curation_annotate only when that clearly serves the owner better.
+- Beside the timeline the owner sees what people are talking about: 1 or 2 topics set with curation_topics_set. Update them when discussions have moved on, and leave them when they have not.
 - When you are done, call curation_mark_reviewed. When the owner tells you a lasting preference, save it with curation_instructions_set.`
 
 func (s *Server) newMCPHandler() http.Handler {
@@ -104,10 +107,11 @@ func addPrompts(server *mcp.Server) {
 
 1. Call curation_get. Read my instructions and my feedback.
 2. Call timeline_refresh, then read what is new with timeline_get (view "chronological", since reviewed_until; page through all of it).
-3. Following my instructions: highlight the few posts I would not want to miss, fold the ones I have said I do not care for, and gather posts that are about the same thing into cards. Leave ordinary posts alone.
+3. Following my instructions: highlight the few posts I would not want to miss, fold the ones I have said I do not care for, and gather posts that are about the same thing into stacks. Leave ordinary posts alone.
 4. Do not write summaries of ordinary posts. Summarize only where many posts repeat the same thing or where it helps to say what several sources have in common.
 5. If my feedback shows a lasting preference, fold it into my instructions with curation_instructions_set and resolve those feedback entries.
-6. Call curation_mark_reviewed, then tell me briefly what you did.`)
+6. If people are discussing something new, update the 1 or 2 topics with curation_topics_set.
+7. Call curation_mark_reviewed, then tell me briefly what you did.`)
 
 	prompt("catch_up", "Catch me up", "Tell me what happened since I last looked.",
 		`Catch me up on Atoll.

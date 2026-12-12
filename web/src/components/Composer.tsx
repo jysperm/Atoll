@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { AtSign, Globe, Heading, ImagePlus, Lock, UserCheck, Users, X } from 'lucide-react'
+import { AtSign, ChevronDown, Globe, Heading, ImagePlus, Lock, UserCheck, Users, X } from 'lucide-react'
 import { call, errorMessage, upload, useRefresh } from '../lib/api'
 import { cx, displayName } from '../lib/format'
 import type { AudienceKind, Group, GroupRef, Media, Post } from '../lib/types'
@@ -21,6 +21,8 @@ interface Props {
   replyTo?: Post
   // Posting in this group.
   group?: GroupRef
+  // Posting in one of these groups; the writer picks which.
+  groups?: GroupRef[]
   // Editing this post instead of writing a new one.
   edit?: Post
   placeholder?: string
@@ -50,7 +52,7 @@ function parseDomains(value: string): string[] {
     .filter(Boolean)
 }
 
-export function Composer({ replyTo, group, edit, placeholder, autoFocus, compact, onDone, onCancel }: Props) {
+export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, placeholder, autoFocus, compact, onDone, onCancel }: Props) {
   const viewer = useViewer()
   const refresh = useRefresh()
   const textarea = useRef<HTMLTextAreaElement>(null)
@@ -67,6 +69,8 @@ export function Composer({ replyTo, group, edit, placeholder, autoFocus, compact
   const [to, setTo] = useState((edit?.audience?.to ?? []).join(', '))
   const [audienceGroup, setAudienceGroup] = useState(edit?.audience?.group ?? '')
   const [picking, setPicking] = useState(false)
+  const [chosenGroup, setChosenGroup] = useState('')
+  const group = fixedGroup ?? choices?.find((g) => g.url === chosenGroup) ?? choices?.[0]
   const [describing, setDescribing] = useState<Attached | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -175,18 +179,35 @@ export function Composer({ replyTo, group, edit, placeholder, autoFocus, compact
   }
 
   const expanded = focused || !empty || !!edit
+  const groupPicker = choices && choices.length > 1 && (
+    <span className="relative inline-flex">
+      <select
+        aria-label="Group to post in"
+        value={group?.url}
+        onChange={(event) => setChosenGroup(event.target.value)}
+        className="h-8.5 max-w-44 cursor-pointer appearance-none truncate rounded-full border border-line bg-surface pr-8 pl-3.5 text-[13px] font-medium text-accent hover:bg-sunken"
+      >
+        {choices.map((g) => (
+          <option key={g.url} value={g.url}>
+            {g.name}
+          </option>
+        ))}
+      </select>
+      <ChevronDown className="pointer-events-none absolute top-2.5 right-3 size-3.5 text-accent" />
+    </span>
+  )
   const audienceGroupName = joined.find((g) => g.url === audienceGroup)?.name
 
   return (
     <div
-      className={cx('flex gap-3', compact ? 'pt-3' : 'px-4 py-3.5')}
+      className={cx('flex gap-3', compact ? 'pt-3' : replyTo ? 'px-4 py-3' : 'px-4 py-3.5', !expanded && 'items-center')}
       onDragOver={(event) => event.preventDefault()}
       onDrop={(event) => {
         event.preventDefault()
         if (event.dataTransfer.files.length) addFiles(event.dataTransfer.files)
       }}
     >
-      {!compact && !edit && <Avatar person={viewer.profile} size={40} />}
+      {!compact && !edit && <Avatar person={viewer.profile} size={replyTo ? 32 : 40} />}
       <div className="min-w-0 flex-1">
         {withTitle && (
           <input
@@ -194,14 +215,14 @@ export function Composer({ replyTo, group, edit, placeholder, autoFocus, compact
             onChange={(event) => setTitle(event.target.value)}
             placeholder="Title"
             maxLength={300}
-            className="mb-1 w-full bg-transparent text-lg font-semibold placeholder:text-muted focus:outline-none"
+            className="mb-1 w-full bg-transparent text-lg font-semibold placeholder:text-muted focus-visible:outline-none"
           />
         )}
         <textarea
           ref={textarea}
           value={content}
           rows={expanded && !compact ? 3 : 1}
-          placeholder={placeholder ?? (replyTo ? `Reply to ${displayName(replyTo.author)}` : group ? `Post in ${group.name ?? 'the group'}` : 'What’s on your mind?')}
+          placeholder={placeholder ?? (replyTo ? `Reply to ${displayName(replyTo.author)}` : choices ? 'Write to a group' : group ? `Write to ${group.name ?? 'the group'}` : 'What’s on your mind?')}
           onChange={(event) => setContent(event.target.value)}
           onFocus={() => setFocused(true)}
           onPaste={(event) => {
@@ -217,7 +238,10 @@ export function Composer({ replyTo, group, edit, placeholder, autoFocus, compact
               submit()
             }
           }}
-          className="block w-full resize-none bg-transparent py-1.5 text-[16px] leading-relaxed placeholder:text-muted focus:outline-none"
+          className={cx(
+            'block w-full resize-none bg-transparent text-[16px] leading-relaxed placeholder:text-muted focus-visible:outline-none',
+            replyTo && !expanded ? 'rounded-full border border-line px-4 py-1.5' : 'py-1.5',
+          )}
         />
 
         {attached.length > 0 && (
@@ -297,7 +321,7 @@ export function Composer({ replyTo, group, edit, placeholder, autoFocus, compact
                       <Lock className="size-3.5" /> Seen by the same people as the original
                     </>
                   )
-                ) : (
+                ) : choices ? null : (
                   <>
                     <Users className="size-3.5" /> {group?.name ?? edit?.group?.name ?? 'Group'}
                   </>
@@ -315,6 +339,7 @@ export function Composer({ replyTo, group, edit, placeholder, autoFocus, compact
             )}
 
             <div className="ml-auto flex items-center gap-2">
+              {groupPicker}
               {onCancel && (
                 <Button size="sm" variant="ghost" onClick={onCancel}>
                   Cancel
@@ -327,6 +352,14 @@ export function Composer({ replyTo, group, edit, placeholder, autoFocus, compact
           </div>
         )}
       </div>
+      {!expanded && !compact && (
+        <div className="flex shrink-0 items-center gap-2">
+          {groupPicker && <span className="flex max-sm:hidden">{groupPicker}</span>}
+          <Button variant="primary" onClick={() => textarea.current?.focus()}>
+            {replyTo ? 'Reply' : 'Post'}
+          </Button>
+        </div>
+      )}
 
       <Dialog open={picking} onClose={() => setPicking(false)} title="Who can see this?">
         <Choices<AudienceKind>
@@ -395,7 +428,7 @@ function DescribeDialog({ item, onClose, onSave }: { item: Attached; onClose: ()
           rows={3}
           maxLength={1000}
           autoFocus
-          className="w-full resize-none rounded-xl border border-line bg-surface px-3.5 py-2 text-[15px] focus:border-accent focus:outline-none"
+          className="w-full resize-none rounded-xl border border-line bg-surface px-3.5 py-2 text-[15px] focus:border-accent focus-visible:outline-none"
         />
       </Field>
       <div className="mt-5 flex justify-end gap-2">

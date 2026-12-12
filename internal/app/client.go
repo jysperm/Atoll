@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"sync"
 	"syscall"
 	"time"
 
@@ -311,6 +312,48 @@ func (a *App) Authenticate(r *http.Request, body []byte) (string, error) {
 		return "", err
 	}
 	return domain, nil
+}
+
+// parallel runs fn for each value, a few at a time.
+func (a *App) parallel(values []string, fn func(string)) {
+	var wg sync.WaitGroup
+	limit := make(chan struct{}, 6)
+	for _, v := range values {
+		wg.Add(1)
+		limit <- struct{}{}
+		go func() {
+			defer wg.Done()
+			defer func() { <-limit }()
+			fn(v)
+		}()
+	}
+	wg.Wait()
+}
+
+// fetchItems gets the current version of other people's items, keyed by id.
+// Those that cannot be fetched are absent.
+func (a *App) fetchItems(ctx context.Context, ids []string) map[string]*wire.Item {
+	out := map[string]*wire.Item{}
+	var mu sync.Mutex
+	a.parallel(ids, func(id string) {
+		domain := a.hostOf(id)
+		if domain == "" || a.isSelf(domain) {
+			return
+		}
+		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		if peer, err := a.peer(ctx, domain, peerDocMaxAge); err != nil || !peer.Atoll {
+			return
+		}
+		item, err := a.fetchItem(ctx, domain, id)
+		if err != nil {
+			return
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		out[id] = item
+	})
+	return out
 }
 
 func clip(s string, n int) string {

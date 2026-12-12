@@ -32,6 +32,26 @@ export interface Annotation {
   emphasis?: 'highlight' | 'fold' | ''
   tags?: string[]
   reason?: string
+  // The replies an agent chose to show under the post.
+  replies?: string[]
+}
+
+export interface Reaction {
+  emoji: string
+  public: boolean
+}
+
+export interface Counts {
+  replies: number
+  reactions?: { emoji: string; count: number }[]
+  // Own posts only: reactions nobody else can see.
+  private?: number
+}
+
+export interface Reactor {
+  person: Person
+  emoji: string
+  private?: boolean
 }
 
 export type AudienceKind = 'public' | 'following' | 'direct' | 'group'
@@ -65,10 +85,13 @@ export interface Post {
   published_at: string
   modified_at?: string
   deleted?: boolean
-  counts?: { replies: number; likes: number; reposts: number }
-  liked?: boolean
-  reposted?: boolean
+  counts?: Counts
+  my_reaction?: Reaction
   annotation?: Annotation
+  // What lists show around the post.
+  reply_to?: Post
+  top_replies?: Post[]
+  reacted_by?: Reactor[]
 }
 
 export interface PostList {
@@ -76,7 +99,7 @@ export interface PostList {
   next?: string
 }
 
-export interface Card {
+export interface Stack {
   id: string
   title: string
   summary?: string
@@ -85,9 +108,9 @@ export interface Card {
 }
 
 export interface TimelineEntry {
-  kind: 'post' | 'card'
+  kind: 'post' | 'stack'
   post?: Post
-  card?: Card
+  stack?: Stack
 }
 
 export interface Timeline {
@@ -103,6 +126,14 @@ export interface ThreadReply {
   mention_id?: number
   status?: 'visible' | 'hidden' | 'pending'
   outside?: boolean
+  // The first replies to this reply, and how many more there are.
+  replies?: Post[]
+  more?: number
+}
+
+export interface Topics {
+  topics: { summary: string; posts: Post[] }[]
+  updated_at?: string
 }
 
 export interface Thread {
@@ -127,6 +158,7 @@ export interface Group {
   members_public: boolean
   status?: 'invited' | 'requested' | 'active' | 'left' | 'removed' | ''
   members?: GroupMember[]
+  member_count?: number
 }
 
 export interface Connection extends Person {
@@ -142,6 +174,7 @@ export interface Notification {
   id: number
   kind: string
   actor: Person
+  reactors?: Reactor[]
   post?: Post
   target?: Post
   url?: string
@@ -153,7 +186,7 @@ export interface Notification {
 export interface NotificationList {
   notifications: Notification[]
   unread: number
-  next?: number
+  next?: string
 }
 
 export interface Feedback {

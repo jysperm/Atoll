@@ -1,73 +1,83 @@
 import { useCallback, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
-import { AtSign, Bell, Heart, Link2, MessageCircle, Quote, Repeat2, UserPlus, UsersRound } from 'lucide-react'
+import { AtSign, Bell, Link2, MessageCircle, Quote, SmilePlus, UserPlus, UsersRound } from 'lucide-react'
 import { call, errorMessage } from '../lib/api'
-import { cx, displayName, groupPath, hostOf, personPath, plainText, postPath, timeAgo } from '../lib/format'
+import { cx, displayName, groupPath, hostOf, names, personPath, plainText, timeAgo } from '../lib/format'
 import type { Notification, NotificationList } from '../lib/types'
+import { PostLink, useSidePost } from '../lib/side'
 import { useViewer } from '../lib/viewer'
 import { LoadMore } from '../components/Layout'
+import { ReactorLine } from '../components/Reactions'
 import { Avatar, Empty, ErrorNote, Loading, PageHeader } from '../components/ui'
 
 interface Shape {
   icon: React.ReactNode
   text: React.ReactNode
   excerpt?: string
-  to: string
+  // An address in the interface, or the id of a post.
+  to?: string
 }
 
 function describe(n: Notification, baseURL: string): Shape {
   const who = <b className="font-semibold">{displayName(n.actor)}</b>
   const group = n.group ? <b className="font-semibold">{n.group.name || hostOf(n.group.url)}</b> : 'a group'
-  const postTo = n.post ? postPath(n.post, baseURL) : n.target ? postPath(n.target, baseURL) : '/home'
-  const targetTo = n.target ? postPath(n.target, baseURL) : postTo
+  const postTo = (n.post ?? n.target)?.id
   const groupTo = n.group ? groupPath(n.group.url, baseURL) : '/groups'
   switch (n.kind) {
     case 'reply':
-      return { icon: <MessageCircle className="text-accent" />, text: <>{who} replied to you</>, excerpt: n.post && (n.post.title || plainText(n.post)), to: postTo }
+      return { icon: <MessageCircle />, text: <>{who} replied to you</>, excerpt: n.post && (n.post.title || plainText(n.post)), to: postTo }
     case 'mention':
-      return { icon: <AtSign className="text-accent" />, text: <>{who} mentioned you</>, excerpt: n.post && (n.post.title || plainText(n.post)), to: postTo }
+      return { icon: <AtSign />, text: <>{who} mentioned you</>, excerpt: n.post && (n.post.title || plainText(n.post)), to: postTo }
     case 'quote':
-      return { icon: <Quote className="text-accent" />, text: <>{who} quoted your post</>, excerpt: n.post && (n.post.title || plainText(n.post)), to: postTo }
-    case 'like':
-      return { icon: <Heart className="fill-current text-like" />, text: <>{who} liked your post</>, excerpt: n.target && (n.target.title || plainText(n.target)), to: targetTo }
-    case 'repost':
-      return { icon: <Repeat2 className="text-repost" />, text: <>{who} reposted your post</>, excerpt: n.target && (n.target.title || plainText(n.target)), to: targetTo }
+      return { icon: <Quote />, text: <>{who} quoted your post</>, excerpt: n.post && (n.post.title || plainText(n.post)), to: postTo }
+    case 'reaction':
+      return {
+        icon: <SmilePlus />,
+        text: (
+          <>
+            <b className="font-semibold">{names((n.reactors ?? []).map((r) => r.person))}</b> reacted to your post
+          </>
+        ),
+        excerpt: n.target && (n.target.title || plainText(n.target)),
+        to: n.target?.id,
+      }
     case 'follow':
-      return { icon: <UserPlus className="text-accent" />, text: <>{who} followed you</>, to: personPath(n.actor.domain) }
+      return { icon: <UserPlus />, text: <>{who} followed you</>, to: personPath(n.actor.domain) }
     case 'invite':
-      return { icon: <UsersRound className="text-accent" />, text: <>{who} invited you to {group}</>, to: groupTo }
+      return { icon: <UsersRound />, text: <>{who} invited you to {group}</>, to: groupTo }
     case 'join_request':
-      return { icon: <UsersRound className="text-accent" />, text: <>{who} asked to join {group}</>, to: groupTo }
+      return { icon: <UsersRound />, text: <>{who} asked to join {group}</>, to: groupTo }
     case 'member_joined':
-      return { icon: <UsersRound className="text-accent" />, text: <>{who} joined {group}</>, to: groupTo }
+      return { icon: <UsersRound />, text: <>{who} joined {group}</>, to: groupTo }
     case 'member_left':
-      return { icon: <UsersRound className="text-muted" />, text: <>{who} left {group}</>, to: groupTo }
+      return { icon: <UsersRound />, text: <>{who} left {group}</>, to: groupTo }
     case 'group_joined':
-      return { icon: <UsersRound className="text-accent" />, text: <>You are now a member of {group}</>, to: groupTo }
+      return { icon: <UsersRound />, text: <>You are now a member of {group}</>, to: groupTo }
     case 'outside_mention':
       return {
-        icon: <Link2 className="text-accent" />,
+        icon: <Link2 />,
         text: (
           <>
             <b className="font-semibold">{n.url ? hostOf(n.url) : 'A page'}</b> linked to your post. It is waiting for your approval.
           </>
         ),
         excerpt: n.target && (n.target.title || plainText(n.target)),
-        to: targetTo,
+        to: n.target?.id,
       }
     default:
-      return { icon: <Bell className="text-muted" />, text: <>{who}: {n.kind}</>, to: postTo }
+      return { icon: <Bell />, text: <>{who}: {n.kind}</>, to: postTo }
   }
 }
 
 export function NotificationsPage() {
   const viewer = useViewer()
   const client = useQueryClient()
+  const { id: openID } = useSidePost()
   const list = useInfiniteQuery({
     queryKey: ['notifications'],
     queryFn: ({ pageParam }) => call<NotificationList>('notifications_list', { before: pageParam || undefined }),
-    initialPageParam: 0,
+    initialPageParam: '',
     getNextPageParam: (last) => last.next || undefined,
   })
   const { fetchNextPage, hasNextPage, isFetchingNextPage } = list
@@ -91,31 +101,40 @@ export function NotificationsPage() {
         <ErrorNote className="m-4">{errorMessage(list.error)}</ErrorNote>
       ) : items.length === 0 ? (
         <Empty title="All quiet" icon={<Bell className="size-5" />}>
-          Replies, likes, mentions, new followers and group invitations show up here.
+          Replies, reactions, mentions, new followers and group invitations show up here.
         </Empty>
       ) : (
         <>
           {items.map((n) => {
             const shape = describe(n, viewer.baseURL)
-            return (
-              <Link
-                key={n.id}
-                to={shape.to}
-                className={cx('flex gap-3 border-b border-line px-4 py-3.5 transition-colors hover:bg-sunken/60', !n.read && 'bg-accent-soft/45')}
-              >
-                <span className="relative size-10 shrink-0 self-start">
-                  <Avatar person={n.actor} size={40} />
-                  <span className="absolute -right-1.5 -bottom-1 flex size-5.5 items-center justify-center rounded-full bg-surface shadow-sm ring-1 ring-line [&>svg]:size-3.5">
-                    {shape.icon}
-                  </span>
-                </span>
+            const row = cx(
+              'flex gap-3 border-b border-line px-4 py-3.5 transition-colors hover:bg-sunken/60',
+              openID && openID === shape.to ? 'bg-sunken' : !n.read && 'bg-accent-soft/50',
+            )
+            const content = (
+              <>
+                <span className="flex w-10 shrink-0 justify-center pt-1 text-accent [&>svg]:size-[18px]">{shape.icon}</span>
                 <span className="min-w-0 flex-1">
-                  <span className="block">
+                  {n.reactors ? <ReactorLine reactors={n.reactors} /> : <Avatar person={n.actor} size={30} />}
+                  <span className="mt-1.5 block">
                     {shape.text} <span className="text-[13px] text-muted">· {timeAgo(n.created_at)}</span>
                   </span>
-                  {shape.excerpt && <span className="mt-0.5 line-clamp-2 text-sm text-muted">{shape.excerpt}</span>}
+                  {shape.excerpt && <span className="line-clamp-2 text-sm text-muted">{shape.excerpt}</span>}
                 </span>
+              </>
+            )
+            return shape.to?.startsWith('/') ? (
+              <Link key={n.id} to={shape.to} className={row}>
+                {content}
               </Link>
+            ) : shape.to ? (
+              <PostLink key={n.id} id={shape.to} className={row}>
+                {content}
+              </PostLink>
+            ) : (
+              <div key={n.id} className={row}>
+                {content}
+              </div>
             )
           })}
           <LoadMore hasMore={!!hasNextPage} loading={isFetchingNextPage} onLoad={loadMore} />

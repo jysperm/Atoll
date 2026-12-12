@@ -35,7 +35,7 @@ func TestPrivateGroup(t *testing.T) {
 	if len(bobGroups) != 1 || bobGroups[0].Status != "invited" || bobGroups[0].Name != "Reef Divers" {
 		t.Fatalf("bob's groups = %+v, want one invitation", bobGroups)
 	}
-	notes := must[*app.NotificationList](t)(bob.app.Notifications(ctx, 0, 0))
+	notes := must[*app.NotificationList](t)(bob.app.Notifications(ctx, "", 0))
 	if len(notes.Notifications) != 1 || notes.Notifications[0].Kind != "invite" {
 		t.Errorf("bob's notifications = %+v, want one invite", notes.Notifications)
 	}

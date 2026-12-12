@@ -70,7 +70,7 @@ func TestFollowAndVisibility(t *testing.T) {
 	if len(followers) != 1 || followers[0].Domain != "bob.test" {
 		t.Errorf("followers = %+v, want only bob", followers)
 	}
-	notes := must[*app.NotificationList](t)(alice.app.Notifications(ctx, 0, 0))
+	notes := must[*app.NotificationList](t)(alice.app.Notifications(ctx, "", 0))
 	if len(notes.Notifications) != 1 || notes.Notifications[0].Kind != "follow" {
 		t.Errorf("notifications = %+v, want one follow", notes.Notifications)
 	}
@@ -117,7 +117,7 @@ func TestEditAndDeletePropagate(t *testing.T) {
 	}
 }
 
-func TestReplyLikeAndModeration(t *testing.T) {
+func TestReplyReactionAndModeration(t *testing.T) {
 	w := newWorld(t, "alice", "bob", "carol")
 	alice, bob, carol := w.get("alice"), w.get("bob"), w.get("carol")
 	must[*app.Connection](t)(bob.app.Follow(ctx, "alice.test", false))
@@ -127,13 +127,13 @@ func TestReplyLikeAndModeration(t *testing.T) {
 
 	reply := must[*app.Post](t)(bob.app.CreatePost(ctx, app.PostInput{
 		Content: "it really is", Refs: []wire.Ref{{Rel: "reply", URL: post.ID}}}))
-	check(t, bob.app.React(ctx, "like", post.ID, true))
-	check(t, bob.app.React(ctx, "like", post.ID, true)) // liking twice is liking once
+	react(t, bob, post.ID, "❤️", true)
+	react(t, bob, post.ID, "🔥", true) // there is one reaction per person
 	w.settle()
 
 	thread := must[*app.Thread](t)(alice.app.Thread(ctx, post.ID))
-	if thread.Post.Counts == nil || thread.Post.Counts.Replies != 1 || thread.Post.Counts.Likes != 1 {
-		t.Errorf("counts = %+v, want 1 reply and 1 like", thread.Post.Counts)
+	if thread.Post.Counts == nil || thread.Post.Counts.Replies != 1 || reactionText(thread.Post) != "🔥1" {
+		t.Errorf("counts = %+v, want 1 reply and one 🔥", thread.Post.Counts)
 	}
 	var replyEntry *app.ThreadReply
 	for i := range thread.Replies {
@@ -145,11 +145,11 @@ func TestReplyLikeAndModeration(t *testing.T) {
 		t.Fatalf("alice's thread does not show bob's reply: %+v", thread.Replies)
 	}
 	kinds := map[string]bool{}
-	for _, n := range must[*app.NotificationList](t)(alice.app.Notifications(ctx, 0, 0)).Notifications {
+	for _, n := range must[*app.NotificationList](t)(alice.app.Notifications(ctx, "", 0)).Notifications {
 		kinds[n.Kind] = true
 	}
-	if !kinds["reply"] || !kinds["like"] {
-		t.Errorf("alice was notified of %v, want reply and like", kinds)
+	if !kinds["reply"] || !kinds["reaction"] {
+		t.Errorf("alice was notified of %v, want reply and reaction", kinds)
 	}
 
 	// A third party sees the reply list as links, and reads the reply from Bob.
@@ -184,13 +184,21 @@ func TestReplyLikeAndModeration(t *testing.T) {
 	}
 	check(t, alice.app.ModerateMention(ctx, replyEntry.MentionID, "show"))
 
-	// Bob takes back the like and deletes the reply; Alice's side follows.
-	check(t, bob.app.React(ctx, "like", post.ID, false))
+	// Bob takes back the reaction and deletes the reply; Alice's side follows.
+	react(t, bob, post.ID, "", false)
 	check(t, bob.app.DeletePost(ctx, reply.ID))
 	w.settle()
 	thread = must[*app.Thread](t)(alice.app.Thread(ctx, post.ID))
 	if len(thread.Replies) != 0 {
 		t.Errorf("replies after bob deleted his = %+v", thread.Replies)
+	}
+	if thread.Post.Counts != nil {
+		t.Errorf("counts after bob took everything back = %+v", thread.Post.Counts)
+	}
+	for _, n := range must[*app.NotificationList](t)(alice.app.Notifications(ctx, "", 0)).Notifications {
+		if n.Kind == "reaction" {
+			t.Error("the notification about reactions outlived them")
+		}
 	}
 }
 
@@ -349,35 +357,5 @@ func TestSignaturesAreEnforced(t *testing.T) {
 		url.Values{"source": {"https://bob.test/p/x"}, "target": {"https://alice.test/p/nope"}}.Encode())
 	if res.StatusCode != http.StatusBadRequest {
 		t.Errorf("a webmention for a missing target answered %d, want 400", res.StatusCode)
-	}
-}
-
-func TestReposts(t *testing.T) {
-	w := newWorld(t, "alice", "bob", "carol")
-	alice, bob, carol := w.get("alice"), w.get("bob"), w.get("carol")
-	must[*app.Connection](t)(alice.app.Follow(ctx, "bob.test", true))
-	must[*app.Connection](t)(carol.app.Follow(ctx, "bob.test", true))
-
-	post := must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "worth passing on"}))
-	check(t, bob.app.React(ctx, "repost", post.ID, true))
-	w.settle()
-
-	// Bob's followers get the repost as an entry that points at the original.
-	tl := must[*app.Timeline](t)(carol.app.Timeline(ctx, app.TimelineQuery{View: "chronological"}))
-	if len(tl.Entries) != 1 || len(tl.Entries[0].Post.Refs) != 1 || tl.Entries[0].Post.Refs[0] != (wire.Ref{Rel: "repost", URL: post.ID}) {
-		t.Fatalf("carol's timeline = %+v, want bob's repost", tl.Entries)
-	}
-	original := must[*app.Thread](t)(carol.app.Thread(ctx, post.ID))
-	if original.Post.Content != "worth passing on" {
-		t.Errorf("carol cannot read the reposted item: %+v", original.Post)
-	}
-
-	// Alice is told, and is not shown her own post a second time.
-	if texts := timelineTexts(t, alice, app.TimelineQuery{}); len(texts) != 1 {
-		t.Errorf("alice's timeline has %d entries, want only her own post: %q", len(texts), texts)
-	}
-	thread := must[*app.Thread](t)(alice.app.Thread(ctx, post.ID))
-	if thread.Post.Counts == nil || thread.Post.Counts.Reposts != 1 {
-		t.Errorf("counts = %+v, want one repost", thread.Post.Counts)
 	}
 }

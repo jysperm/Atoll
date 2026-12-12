@@ -69,6 +69,9 @@ func (a *App) Feed(ctx context.Context, q FeedQuery) (*wire.Feed, error) {
 				return nil, err
 			}
 			item.Atoll.Replies = replies
+			if err := a.addCounts(ctx, feed, []string{posts[0].ID}, q.Requester); err != nil {
+				return nil, err
+			}
 		}
 		feed.Items = append(feed.Items, item)
 		return feed, nil
@@ -97,12 +100,29 @@ func (a *App) Feed(ctx context.Context, q FeedQuery) (*wire.Feed, error) {
 	}
 
 	where := `WHERE ` + scope + ` AND ` + visible
+	var counted []string
 	if q.Since != "" {
 		since, err := time.Parse(time.RFC3339, q.Since)
 		if err != nil {
 			return nil, invalid("since must be an RFC 3339 time, such as 2026-12-12T09:30:00Z")
 		}
 		query.Set("since", q.Since)
+		// New replies and reactions do not change an item, so the numbers of
+		// older items are reported separately.
+		if q.Before == "" {
+			err := a.each(ctx, `SELECT i.id FROM items i `+where+` AND i.deleted_at IS NULL AND i.counts_changed_at >= ?
+				ORDER BY i.counts_changed_at DESC LIMIT 1000`, append(args[:len(args):len(args)], since.UnixMilli()), func(s scanner) error {
+				var id string
+				if err := s.Scan(&id); err != nil {
+					return err
+				}
+				counted = append(counted, a.itemURL(id))
+				return nil
+			})
+			if err != nil {
+				return nil, err
+			}
+		}
 		cond, condArgs := newSince(q.Requester, since.UnixMilli())
 		where += ` AND ` + cond
 		args = append(args, condArgs...)
@@ -132,8 +152,11 @@ func (a *App) Feed(ctx context.Context, q FeedQuery) (*wire.Feed, error) {
 	}
 	for _, p := range posts {
 		feed.Items = append(feed.Items, a.wireItem(p))
+		if !p.Deleted && p.Type != typeReaction {
+			counted = append(counted, p.ID)
+		}
 	}
-	return feed, nil
+	return feed, a.addCounts(ctx, feed, counted, q.Requester)
 }
 
 func (a *App) wireItem(p *Post) wire.Item {
@@ -174,20 +197,38 @@ func (a *App) wireItem(p *Post) wire.Item {
 		item.Atoll.Group = p.Group.URL
 	}
 	item.Atoll.Refs = p.Refs
+	item.Atoll.Disclosed = p.disclosed
 	return item
+}
+
+func (a *App) addCounts(ctx context.Context, feed *wire.Feed, ids []string, requester string) error {
+	cond, args := listedTo(requester)
+	counts, err := a.countMentions(ctx, ids, cond, args)
+	if err != nil || len(counts) == 0 {
+		return err
+	}
+	feed.Atoll = &wire.FeedMeta{}
+	for _, id := range ids {
+		// An id can be there twice: changed, and with changed numbers.
+		if c := counts[id]; c != nil {
+			feed.Atoll.Counts = append(feed.Atoll.Counts, *c)
+			delete(counts, id)
+		}
+	}
+	return nil
 }
 
 func (a *App) replyList(ctx context.Context, target, requester string) ([]wire.Reply, error) {
 	var replies []wire.Reply
+	listed, args := listedTo(requester)
 	err := a.each(ctx, `
-		SELECT m.source, m.rel, m.external, m.title, m.published_at FROM mentions m
-		WHERE m.target = ? AND m.status = 'visible' AND (m.visibility = 'public' OR (m.group_url <> '' AND EXISTS (
-			SELECT 1 FROM group_members gm WHERE gm.group_url = m.group_url AND gm.domain = ? AND gm.status = 'active')))
-		ORDER BY m.published_at ASC, m.id ASC LIMIT 500`, []any{target, requester}, func(s scanner) error {
+		SELECT m.source, m.rel, m.emoji, m.external, m.title, m.published_at FROM mentions m
+		WHERE m.target = ? AND `+listed+`
+		ORDER BY m.rel = 'reaction', m.published_at ASC, m.id ASC LIMIT 1000`, append([]any{target}, args...), func(s scanner) error {
 		var r wire.Reply
 		var external bool
 		var published int64
-		if err := s.Scan(&r.URL, &r.Rel, &external, &r.Title, &published); err != nil {
+		if err := s.Scan(&r.URL, &r.Rel, &r.Emoji, &external, &r.Title, &published); err != nil {
 			return err
 		}
 		if !external {

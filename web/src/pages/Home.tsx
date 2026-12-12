@@ -1,18 +1,17 @@
 import { useCallback, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { Bot, RefreshCw, Sparkles, X } from 'lucide-react'
+import { Bot, RefreshCw, Sparkle, X } from 'lucide-react'
 import { call, errorMessage, useRefresh } from '../lib/api'
 import { cx } from '../lib/format'
 import type { CurationState, Timeline } from '../lib/types'
-import { CardView } from '../components/CardView'
 import { Composer } from '../components/Composer'
 import { LoadMore } from '../components/Layout'
 import { PostCard } from '../components/PostCard'
+import { StackView } from '../components/StackView'
 import { Empty, ErrorNote, IconButton, Loading, PageHeader, Segmented, useToast } from '../components/ui'
 
 type View = 'curated' | 'chronological'
-type Scope = 'all' | 'following' | 'groups'
 
 function stored<T extends string>(key: string, fallback: T): T {
   try {
@@ -26,7 +25,6 @@ export function HomePage() {
   const refresh = useRefresh()
   const toast = useToast()
   const [view, setViewState] = useState<View>(() => stored('atoll.view', 'curated'))
-  const [scope, setScope] = useState<Scope>('all')
   const [pulling, setPulling] = useState(false)
   const [hintDismissed, setHintDismissed] = useState(() => stored<string>('atoll.agent-hint', '') === 'dismissed')
 
@@ -40,8 +38,8 @@ export function HomePage() {
   }
 
   const timeline = useInfiniteQuery({
-    queryKey: ['timeline', view, scope],
-    queryFn: ({ pageParam }) => call<Timeline>('timeline_get', { view, scope, before: pageParam || undefined }),
+    queryKey: ['timeline', view],
+    queryFn: ({ pageParam }) => call<Timeline>('timeline_get', { view, before: pageParam || undefined }),
     initialPageParam: '',
     getNextPageParam: (last) => last.next || undefined,
   })
@@ -51,7 +49,7 @@ export function HomePage() {
     setPulling(true)
     try {
       await call('timeline_refresh')
-      await refresh('timeline', 'notifications', 'session')
+      await refresh('timeline', 'notifications', 'session', 'topics')
     } catch (err) {
       toast(errorMessage(err))
     } finally {
@@ -75,7 +73,7 @@ export function HomePage() {
               value: 'curated',
               label: (
                 <>
-                  <Sparkles className="size-3.5" /> For you
+                  <Sparkle className="size-3.5" /> For you
                 </>
               ),
             },
@@ -89,22 +87,6 @@ export function HomePage() {
 
       <div className="border-b border-line">
         <Composer />
-      </div>
-
-      <div className="flex items-center gap-1.5 border-b border-line px-4 py-2">
-        {(['all', 'following', 'groups'] as Scope[]).map((value) => (
-          <button
-            key={value}
-            type="button"
-            onClick={() => setScope(value)}
-            className={cx(
-              'h-7.5 rounded-full px-3 text-[13px] font-medium transition-colors',
-              scope === value ? 'bg-ink text-canvas' : 'text-muted hover:bg-sunken hover:text-ink',
-            )}
-          >
-            {value === 'all' ? 'Everything' : value === 'following' ? 'People' : 'Groups'}
-          </button>
-        ))}
       </div>
 
       {view === 'curated' && neverCurated && !hintDismissed && entries.length > 0 && (
@@ -137,21 +119,13 @@ export function HomePage() {
         <ErrorNote className="m-4">{errorMessage(timeline.error)}</ErrorNote>
       ) : entries.length === 0 ? (
         <Empty title="Nothing here yet">
-          {scope === 'groups' ? (
-            <>
-              Posts from your groups show up here. <Link to="/groups" className="text-accent hover:underline">Find or start a group</Link>.
-            </>
-          ) : (
-            <>
-              Write something above, or <Link to="/people" className="text-accent hover:underline">follow someone</Link> by their domain.
-            </>
-          )}
+          Write something above, or <Link to="/people" className="text-accent hover:underline">follow someone</Link> by their domain.
         </Empty>
       ) : (
         <>
           {entries.map((entry) =>
-            entry.kind === 'card' && entry.card ? (
-              <CardView key={'card:' + entry.card.id} card={entry.card} />
+            entry.kind === 'stack' && entry.stack ? (
+              <StackView key={'stack:' + entry.stack.id} stack={entry.stack} />
             ) : entry.post ? (
               <PostCard key={entry.post.id} post={entry.post} curated={view === 'curated'} />
             ) : null,

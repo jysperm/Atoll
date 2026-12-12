@@ -63,20 +63,32 @@ To import history from elsewhere, set published_at to when it was originally wri
 		Before string `json:"before,omitempty" jsonschema:"the 'next' value of the previous page"`
 		Limit  int    `json:"limit,omitempty" jsonschema:"page size, 30 by default, at most 100"`
 	}
+	type ownListInput struct {
+		Only string `json:"only,omitempty" jsonschema:"posts (leaving out replies) or replies; both when left out"`
+		listInput
+	}
 	add(r, "post_list", "List the owner's own posts, newest first.",
-		func(ctx context.Context, in listInput) (*app.PostList, error) {
-			return a.OwnPosts(ctx, in.Before, in.Limit, false)
+		func(ctx context.Context, in ownListInput) (*app.PostList, error) {
+			return a.OwnPosts(ctx, in.Only, in.Before, in.Limit)
 		}, readOnly())
 
-	type reactInput struct {
-		Rel string `json:"rel" jsonschema:"like or repost"`
-		URL string `json:"url" jsonschema:"id of the post, or any web page"`
-		On  *bool  `json:"on,omitempty" jsonschema:"true (default) to like or repost, false to take it back"`
+	type reaction struct {
+		Reaction *app.OwnReaction `json:"reaction,omitempty"`
 	}
-	add(r, "react", "Like or repost something as the owner, or take a like or repost back. The author is told.",
-		func(ctx context.Context, in reactInput) (OK, error) {
-			return ok, a.React(ctx, in.Rel, in.URL, in.On == nil || *in.On)
+	add(r, "react", "React to a post with an emoji as the owner, change that reaction, or take it back. The owner has one reaction per post and cannot react to their own. The author sees who reacted; nobody else does unless the reaction is made public.",
+		func(ctx context.Context, in app.ReactInput) (reaction, error) {
+			own, err := a.React(ctx, in)
+			return reaction{Reaction: own}, err
 		})
+
+	type reactors struct {
+		Reactors []app.Reactor `json:"reactors"`
+	}
+	add(r, "reactions_list", "List who reacted to a post and with what. On the owner's own posts this includes the reactions only the owner can see.",
+		func(ctx context.Context, in postID) (reactors, error) {
+			list, err := a.Reactors(ctx, in.ID)
+			return reactors{Reactors: list}, err
+		}, readOnly())
 
 	type mediaInput struct {
 		URL  string `json:"url,omitempty" jsonschema:"web address to fetch the file from"`
@@ -102,7 +114,7 @@ To import history from elsewhere, set published_at to when it was originally wri
 
 	add(r, "timeline_get", `Read the owner's timeline: their own posts and everything from the people they follow and the groups they are in, newest first.
 
-Each entry is either a single post, or a card in which an agent gathered posts under a heading. Posts may carry an annotation an agent left (highlight, fold, tags, a reason).`,
+Each entry is either a single post, or a stack in which an agent gathered posts under a heading. Posts may carry an annotation an agent left (highlight, fold, tags, a reason).`,
 		func(ctx context.Context, in app.TimelineQuery) (*app.Timeline, error) {
 			return a.Timeline(ctx, in)
 		}, readOnly())
@@ -181,11 +193,11 @@ Each entry is either a single post, or a card in which an agent gathered posts u
 		}, readOnly())
 
 	type groupPostsInput struct {
-		URL    string `json:"url"`
+		URL    string `json:"url,omitempty" jsonschema:"the group's URL; every group the owner is in when left out"`
 		Before string `json:"before,omitempty"`
 		Limit  int    `json:"limit,omitempty"`
 	}
-	add(r, "group_posts", "List what has been posted in a group the owner is in, newest first.",
+	add(r, "group_posts", "List what has been posted in one or all of the groups the owner is in, newest first. Replies appear under what they reply to.",
 		func(ctx context.Context, in groupPostsInput) (*app.PostList, error) {
 			return a.GroupPosts(ctx, in.URL, in.Before, in.Limit)
 		}, readOnly())
@@ -237,10 +249,10 @@ Each entry is either a single post, or a card in which an agent gathered posts u
 	// --- Notifications ---
 
 	type notificationsInput struct {
-		Before int64 `json:"before,omitempty" jsonschema:"the 'next' value of the previous page"`
-		Limit  int   `json:"limit,omitempty"`
+		Before string `json:"before,omitempty" jsonschema:"the 'next' value of the previous page"`
+		Limit  int    `json:"limit,omitempty"`
 	}
-	add(r, "notifications_list", "List what others have done that concerns the owner: replies, likes, mentions, new followers, group invitations and requests.",
+	add(r, "notifications_list", "List what others have done that concerns the owner: replies, reactions, mentions, new followers, group invitations and requests.",
 		func(ctx context.Context, in notificationsInput) (*app.NotificationList, error) {
 			return a.Notifications(ctx, in.Before, in.Limit)
 		}, readOnly())
@@ -269,38 +281,53 @@ Each entry is either a single post, or a card in which an agent gathered posts u
 	type annotateInput struct {
 		Items []app.AnnotationInput `json:"items"`
 	}
-	add(r, "curation_annotate", `Mark individual timeline posts for the owner: highlight what matters to them, fold what does not, add topic tags, and say why in a few words.
+	add(r, "curation_annotate", `Mark individual timeline posts for the owner: highlight what matters to them, fold what does not, add topic tags, say why in a few words, or choose which replies appear under a post.
 
 Fold instead of hiding: the owner can always expand a folded post. Leave ordinary posts alone; most of a timeline needs no annotation.`,
 		func(ctx context.Context, in annotateInput) (OK, error) {
 			return ok, a.Annotate(ctx, in.Items)
 		})
 
-	add(r, "curation_card_save", `Gather timeline posts into one card under a heading, or replace an existing card. The first post is shown; the others fold away under it.
+	add(r, "curation_stack_save", `Gather timeline posts into one stack under a heading, or replace an existing stack. The first post is shown; the others fold away under it.
 
-Use a card when posts truly belong together: one person posting many times about the same thing, several people posting the same news, or friends posting about one event. A card can also hold a single post that is too involved to take in at a glance, with a short summary of it. Write a summary only when it tells the owner something the posts do not show at a glance; the owner prefers reading people's own words, and most cards need only a title.`,
-		func(ctx context.Context, in app.CardInput) (*app.Card, error) {
-			return a.SaveCard(ctx, in)
+Use a stack when posts truly belong together: one person posting many times about the same thing, several people posting the same news, or friends posting about one event. A stack can also hold a single post that is too involved to take in at a glance, with a short summary of it. Write a summary only when it tells the owner something the posts do not show at a glance; the owner prefers reading people's own words, and most stacks need only a title.`,
+		func(ctx context.Context, in app.StackInput) (*app.Stack, error) {
+			return a.SaveStack(ctx, in)
 		})
 
-	type cardID struct {
+	type stackID struct {
 		ID string `json:"id"`
 	}
-	add(r, "curation_card_delete", "Remove a card. Its posts go back to appearing on their own.",
-		func(ctx context.Context, in cardID) (OK, error) {
-			return ok, a.DeleteCard(ctx, in.ID)
+	add(r, "curation_stack_delete", "Remove a stack. Its posts go back to appearing on their own.",
+		func(ctx context.Context, in stackID) (OK, error) {
+			return ok, a.DeleteStack(ctx, in.ID)
 		}, destructive())
 
-	type cards struct {
-		Cards []*app.Card `json:"cards"`
+	type stacks struct {
+		Stacks []*app.Stack `json:"stacks"`
 	}
-	add(r, "curation_card_list", "List the cards on the timeline, newest first.",
-		func(ctx context.Context, _ none) (cards, error) {
-			list, err := a.Cards(ctx)
-			return cards{Cards: list}, err
+	add(r, "curation_stack_list", "List the stacks on the timeline, newest first.",
+		func(ctx context.Context, _ none) (stacks, error) {
+			list, err := a.Stacks(ctx)
+			return stacks{Stacks: list}, err
 		}, readOnly())
 
-	add(r, "curation_clear", "Remove every card and annotation, returning the timeline to plain chronological order.",
+	type topicsInput struct {
+		Topics []app.TopicInput `json:"topics" jsonschema:"1 or 2 topics, or none to remove them"`
+	}
+	add(r, "curation_topics_set", `Set what is shown beside the timeline as what people are talking about, replacing what was there: 1 or 2 topics, each one sentence and the posts that show the discussion best.
+
+Choose what several people are discussing with each other, or what one discussion under a post is about. When nothing new is worth showing, leave the earlier topics in place; the owner sees when they were last updated.`,
+		func(ctx context.Context, in topicsInput) (*app.Topics, error) {
+			return a.SetTopics(ctx, in.Topics)
+		})
+
+	add(r, "curation_topics_get", "Get the topics shown beside the timeline and when they were last updated.",
+		func(ctx context.Context, _ none) (*app.Topics, error) {
+			return a.Topics(ctx)
+		}, readOnly())
+
+	add(r, "curation_clear", "Remove every stack, annotation and topic, returning the timeline to plain chronological order.",
 		func(ctx context.Context, _ none) (OK, error) {
 			return ok, a.ClearCuration(ctx)
 		}, destructive())
@@ -356,8 +383,14 @@ Use a card when posts truly belong together: one person posting many times about
 		}, public())
 
 	add(r, "public_timeline", "",
-		func(ctx context.Context, in listInput) (*app.PostList, error) {
-			return a.PublicTimeline(ctx, in.Before, in.Limit)
+		func(ctx context.Context, in ownListInput) (*app.PostList, error) {
+			return a.PublicTimeline(ctx, in.Only, in.Before, in.Limit)
+		}, public())
+
+	add(r, "public_reactions", "",
+		func(ctx context.Context, in postID) (reactors, error) {
+			list, err := a.PublicReactors(ctx, in.ID)
+			return reactors{Reactors: list}, err
 		}, public())
 
 	add(r, "public_thread", "",

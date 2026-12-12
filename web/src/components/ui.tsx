@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ButtonHTMLAttributes,
@@ -11,8 +12,9 @@ import {
   type TextareaHTMLAttributes,
 } from 'react'
 import { createPortal } from 'react-dom'
-import { LoaderCircle, X } from 'lucide-react'
-import { cx, displayName, initials, tint } from '../lib/format'
+import { LoaderCircle, PanelRight, X } from 'lucide-react'
+import { cx, defaultAvatar, displayName } from '../lib/format'
+import { useSide } from '../lib/side'
 import type { Person } from '../lib/types'
 
 // --- Buttons ---
@@ -172,13 +174,7 @@ export function Avatar({ person, size = 40, className }: { person: Person; size?
     )
   }
   return (
-    <span
-      aria-hidden
-      style={{ ...style, background: tint(person.domain), fontSize: size * 0.42 }}
-      className={cx('inline-flex shrink-0 items-center justify-center rounded-full font-semibold text-white select-none', className)}
-    >
-      {initials(person)}
-    </span>
+    <span aria-hidden style={{ ...style, background: defaultAvatar(person.domain) }} className={cx('inline-block shrink-0 rounded-full align-top', className)} />
   )
 }
 
@@ -369,6 +365,93 @@ export function Menu({ items, label, children }: { items: (MenuItem | false | nu
   )
 }
 
+// Popover is anchored to an element but drawn above everything, so that
+// columns that scroll and boxes with rounded corners do not cut it off.
+export function Popover(props: { anchor: HTMLElement; onClose?: () => void; children: ReactNode; className?: string; align?: 'start' | 'center'; label?: string }) {
+  const { anchor, onClose, align = 'start' } = props
+  const ref = useRef<HTMLDivElement>(null)
+  const [place, setPlace] = useState<{ left: number; top: number } | null>(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const measure = () => {
+      const at = anchor.getBoundingClientRect()
+      const width = el.offsetWidth
+      const height = el.offsetHeight
+      const below = at.bottom + 6
+      const left = align === 'center' ? at.left + at.width / 2 - width / 2 : at.left
+      setPlace({
+        left: Math.max(8, Math.min(left, window.innerWidth - width - 8)),
+        top: below + height > window.innerHeight - 8 ? Math.max(8, at.top - height - 6) : below,
+      })
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    window.addEventListener('scroll', measure, true)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('scroll', measure, true)
+    }
+  }, [anchor, align])
+  useEffect(() => {
+    if (!onClose) return
+    const onPointer = (event: Event) => {
+      const target = event.target as Node
+      if (!ref.current?.contains(target) && !anchor.contains(target)) onClose()
+    }
+    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose()
+    const onScroll = () => {
+      const at = anchor.getBoundingClientRect()
+      if (at.bottom < 0 || at.top > window.innerHeight) onClose()
+    }
+    document.addEventListener('pointerdown', onPointer)
+    document.addEventListener('keydown', onKey)
+    window.addEventListener('scroll', onScroll, true)
+    return () => {
+      document.removeEventListener('pointerdown', onPointer)
+      document.removeEventListener('keydown', onKey)
+      window.removeEventListener('scroll', onScroll, true)
+    }
+  }, [anchor, onClose])
+  return createPortal(
+    <div
+      ref={ref}
+      data-stop
+      role={onClose ? 'dialog' : 'tooltip'}
+      aria-label={props.label}
+      style={{ left: place?.left ?? 0, top: place?.top ?? 0, visibility: place ? 'visible' : 'hidden' }}
+      className={cx('fixed z-50 rounded-2xl border border-line bg-surface shadow-xl', !onClose && 'pointer-events-none', props.className)}
+      onClick={(event) => event.stopPropagation()}
+    >
+      {props.children}
+    </div>,
+    document.body,
+  )
+}
+
+export function Tabs<T extends string>(props: { value: T; onChange: (value: T) => void; options: { value: T; label: string }[] }) {
+  return (
+    <div className="flex border-b border-line" role="tablist">
+      {props.options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          role="tab"
+          aria-selected={option.value === props.value}
+          onClick={() => props.onChange(option.value)}
+          className={cx(
+            '-mb-px h-12 flex-1 border-b-2 text-[15px] font-semibold transition-colors',
+            option.value === props.value ? 'border-ink text-ink' : 'border-transparent text-muted hover:text-ink',
+          )}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 export function Confirm(props: {
   open: boolean
   onClose: () => void
@@ -417,11 +500,22 @@ export function useTitle(title: string | undefined) {
 
 export function PageHeader({ title, back, children }: { title: string; back?: ReactNode; children?: ReactNode }) {
   useTitle(`${title} · Atoll`)
+  const { wide, enabled, setEnabled } = useSide()
   return (
     <header className="sticky top-0 z-20 flex h-13 items-center gap-2 border-b border-line bg-surface/85 px-4 backdrop-blur-md">
       {back}
       <h1 className="min-w-0 flex-1 truncate text-[17px] font-semibold">{title}</h1>
       {children}
+      {wide && (
+        <IconButton
+          label={enabled ? 'Open posts on their own page' : 'Open posts on the side'}
+          aria-pressed={enabled}
+          onClick={() => setEnabled(!enabled)}
+          className={cx('-mr-1.5', enabled && 'bg-accent-soft text-accent hover:bg-accent-soft hover:text-accent')}
+        >
+          <PanelRight className="size-4.5" />
+        </IconButton>
+      )}
     </header>
   )
 }

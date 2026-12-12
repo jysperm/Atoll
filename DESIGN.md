@@ -34,7 +34,7 @@ The project owner set out to build a social network with no central service, use
 
 - A user has full control over what they publish. Data is stored on their own instance and published through their own domain, which is the authority for it. It can be edited or deleted at any time.
 - Almost all access control is based on domain identity. Individual pieces of content are not signed or encrypted.
-- Content received from a third party therefore cannot be verified, so content is always fetched from its author's domain. Quotes and reposts are references.
+- Content received from a third party therefore cannot be verified, so content is always fetched from its author's domain. Quotes and reactions are references.
 - Deletion and editing are best-effort: copies already cached by other instances cannot be recalled.
 - Deleted content stays as a marker with its content erased, so other instances can track the deletion by its id. The marker is part of what the author has published, so it is kept for good. The owner wants the deletion mechanism kept simple; this outweighs covering more cases. Accordingly, narrowing who can see something is not propagated to those who lose access: to withdraw content, the author deletes it and publishes it again.
 - An instance should later be able to move to a new domain through a redirect declaration. Content ids are therefore treated as plain identifiers that stay as they were.
@@ -44,10 +44,12 @@ The project owner set out to build a social network with no central service, use
 - Content is free-form. Short text, long blog posts, images, comments on something (other Atoll content or an external link) and personal status changes such as a new place of residence all count as content.
 - Text is Markdown. It is stored and exchanged as Markdown, and agents read and write it as such; it becomes HTML only when it is finally shown. A post with a title is an article, and `@domain` in the text mentions that person.
 - Attachments are images, video and audio, kept as uploaded.
-- An interaction such as a reply is a new piece of content published by the replier that references the original. The original author is notified through Webmention. Light interactions such as likes are content too.
+- An interaction such as a reply is a new piece of content published by the replier that references the original. The original author is notified through Webmention. Light interactions are content too.
 - The author's instance compiles the Webmentions it receives into a reply list for each piece of content. The list holds links only; the replies themselves are fetched from the repliers' domains. The author can hide replies in the list.
-- Counts of replies and likes on other people's content cover only what the reader's instance knows of, and are shown as lower bounds ("10+").
-- A repost with nothing added is shown as the original post.
+- The light interaction is a reaction: one emoji per person on each item of someone else's, picked from a short set that also covers disagreement, anger and fear.
+- A reaction is anonymous by default: only the item's author sees it and who it came from. The person who reacted can then make it public. Only public reactions are counted and shown to others; the names appear on hover. Public never reaches further than the item itself: in a private group it means the group's members.
+- There are no reposts. Making a reaction public takes their place: it brings the item to the people who follow whoever reacted, whichever emoji it is.
+- The author's instance collects every reply and reaction, so the numbers are shown as they are, not as lower bounds. When a reader's instance pulls a feed, the answer also carries the numbers that changed since the last pull, for older items too.
 - Following someone notifies them by default. A user can also follow silently, pulling the feed without telling the other side.
 - A change of state is new content, not the deletion of earlier content, because deletion is not reliable. Leaving a group or unfollowing someone is a new message.
 - Atoll interoperates with ordinary Webmention on sites outside Atoll, for public content, as long as this stays simple. A mention from outside appears as a plain link and needs the owner's approval before it is shown, since unsigned Webmention is a known spam channel.
@@ -83,9 +85,10 @@ The reader's agent can influence which items appear on the timeline and how they
 
 - Atoll provides the capabilities for an agent to shape the timeline. The judgment belongs to the user's own agent, which works through MCP and is not always online, so curation is asynchronous. No agent runs on the server for this.
 - The timeline has two layers. The raw layer is fetched content in chronological order, readable when no agent has run. The curation layer is written back to the instance by the agent and rendered by the web and mobile interfaces. The interface shows both: "For you" with the curation applied, "Latest" without it.
-- The curation layer holds two kinds of data: annotations on single items (highlight, fold, tags, a short reason), and cards.
+- The curation layer holds annotations on single items (highlight, fold, tags, a short reason), stacks, and the topics shown beside the timeline.
 - A few items carry one or two replies right below them on the timeline. By default these are replies from people the reader follows; the agent can choose others or drop them. A reply shown this way does not appear again as an item of its own.
-- A card gathers items under a heading the agent writes. There is one kind of card: in the owner's view, one person posting many times on one topic, several people posting the same news, and a single post too involved to skim all come to the same thing. The first item is shown and the rest fold under it; a summary is added only when it says something the items do not.
+- A reply that reaches the timeline is shown together with what it replies to. This is done when the timeline is displayed; feeds carry only the reply, not the original.
+- A stack gathers items under a heading the agent writes. There is one kind of stack: in the owner's view, one person posting many times on one topic, several people posting the same news, and a single post too involved to skim all come to the same thing. The first item is shown and the rest fold under it, opening in place; each item opens on its own, the stack does not. The sign for AI content marks the stack, without further explanation. A summary is added only when it says something the items do not.
 - AI-written summaries should be rare. They appear only when duplicates are truly excessive, or when describing what items from several sources have in common. Ordinary items are shown as they are. This guidance reaches agents through the prompts delivered with the MCP.
 - The user's preferences are natural-language timeline instructions stored on the instance. Feedback given in the interface, such as "less of this", is recorded for the agent to read next time.
 - Arbitrary agent-generated HTML for rendering is left for later.
@@ -103,8 +106,13 @@ The reader's agent can influence which items appear on the timeline and how they
 ## The Interface
 
 - The interface is simple and modern, and function comes first. It should look good and refined without the design drawing attention to itself. Threads and Mastodon are close to the intended style.
-- On a phone there is a single column, and opening an item goes to its own page. Items do not expand in place, because the page would shift under the reader.
-- On a large screen a right column sits beside the timeline. It is meant for recommendations once discovery exists; until then it can hold something else.
+- On a phone there is a single column, and opening an item goes to its own page. Timeline items do not expand in place, because the page would shift under the reader; the folded items of a stack are the exception. Since a mobile client will come later, the web interface only needs an ordinary responsive layout on phones, not one designed for them.
+- An item's page shows replies in two levels, as Threads does: replies, and the replies to them. Further replies expand in place there.
+- The timeline has one choice of view, "For you" or "Latest", and no filters by source. Opening Groups shows the posts of all the reader's groups; managing groups lives one step deeper.
+- The owner's own page is what visitors see of the instance, so it differs from the pages of other people.
+- Someone without an avatar gets one generated from their domain: a gradient of two colours with a pale spot. The same colours make the banner of the owner's page.
+- In notifications, all reactions to one item are shown as one entry, which tells apart the emoji and which reactions are public. Each reply has an entry of its own.
+- On a large screen a right column sits beside the timeline. It shows what people are talking about lately: one or two topics the reader's agent picks from the posts it can see, each a sentence of summary and a few related posts. They stay until the agent replaces them, with the time of the last update next to them. Recommendations can join it once discovery exists. On the Groups page it lists the reader's groups instead.
 - A switch sets where an item opens on a large screen: on its own page, with the timeline as the main column in proportions like Twitter's, or in the right column, with the two columns about equally wide. Closing the item brings back what the right column showed before.
 - The layout changes only when this switch is changed, never while browsing.
 

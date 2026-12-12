@@ -34,6 +34,7 @@ type Group struct {
 	MembersPublic bool          `json:"members_public" jsonschema:"whether non-members can see the member list"`
 	Status        string        `json:"status,omitempty" jsonschema:"the owner's relation to the group: invited, requested, active, left or removed; empty for a group the owner has no relation to"`
 	Members       []GroupMember `json:"members,omitempty"`
+	MemberCount   int           `json:"member_count,omitempty" jsonschema:"in group_list, how many active members the group has"`
 }
 
 type GroupMember struct {
@@ -303,6 +304,11 @@ func (a *App) Groups(ctx context.Context) ([]*Group, error) {
 		if err != nil {
 			return nil, err
 		}
+		members, err := a.activeMembers(ctx, u)
+		if err != nil {
+			return nil, err
+		}
+		g.MemberCount = len(members)
 		groups = append(groups, g)
 	}
 	return groups, nil
@@ -728,7 +734,29 @@ func (a *App) JoinGroup(ctx context.Context, groupURL string) (*Group, error) {
 		return nil, err
 	}
 	wake(a.wakeOutbox)
+	if invitedHere {
+		a.awaitMembership(ctx, groupURL)
+	}
 	return a.GroupDetail(ctx, groupURL)
+}
+
+// awaitMembership gives the group's owner a few seconds to put someone who
+// accepted an invitation on the member list, which happens without anyone
+// having to approve it. When it takes longer, refreshGroups notices.
+func (a *App) awaitMembership(ctx context.Context, groupURL string) {
+	for range 6 {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(500 * time.Millisecond):
+		}
+		if err := a.refreshGroup(ctx, groupURL, 0); err != nil {
+			return
+		}
+		if g, err := a.group(ctx, groupURL); err != nil || g.Status == statusActive {
+			return
+		}
+	}
 }
 
 // LeaveGroup leaves a group, declines an invitation or withdraws a request.
@@ -799,9 +827,9 @@ func (a *App) refreshGroups(ctx context.Context, force bool) {
 }
 
 type PublicGroup struct {
-	Group *Group  `json:"group"`
-	Posts []*Post `json:"posts"`
-	Next  string  `json:"next,omitempty"`
+	Group *Group        `json:"group"`
+	Posts []*ListedPost `json:"posts"`
+	Next  string        `json:"next,omitempty"`
 }
 
 func (a *App) PublicGroup(ctx context.Context, slug, before string) (*PublicGroup, error) {
@@ -822,7 +850,7 @@ func (a *App) PublicGroup(ctx context.Context, slug, before string) (*PublicGrou
 			}
 		}
 	}
-	out := &PublicGroup{Group: g, Posts: []*Post{}}
+	out := &PublicGroup{Group: g, Posts: []*ListedPost{}}
 	if g.Visibility != "public" {
 		return out, nil
 	}
@@ -832,7 +860,9 @@ func (a *App) PublicGroup(ctx context.Context, slug, before string) (*PublicGrou
 	}
 	for _, p := range list.Posts {
 		if p.Visibility == wire.VisibilityPublic {
-			publicView(p)
+			if err := a.publicListed(ctx, p); err != nil {
+				return nil, err
+			}
 			out.Posts = append(out.Posts, p)
 		}
 	}

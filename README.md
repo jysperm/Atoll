@@ -2,7 +2,7 @@
 
 Atoll is a decentralized social network. Each person runs their own instance under their own domain: the domain is who they are, the instance holds their data, and instances read each other's feeds. There is no central service.
 
-- Posts, articles, media, replies, likes and reposts, each visible to everyone, to the people you follow, to specific people or to a group.
+- Posts, articles, media, replies and emoji reactions, each visible to everyone, to the people you follow, to specific people or to a group.
 - Groups, public or private, with no server of their own: members post from their own instances.
 - Built for agents: everything you can do in the web interface, your agent can do over MCP, including arranging your timeline to your instructions.
 

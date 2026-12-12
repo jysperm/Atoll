@@ -340,9 +340,14 @@ func (a *App) ProcessInbox(ctx context.Context) int {
 }
 
 func (a *App) dropMention(ctx context.Context, source, target string) error {
+	if err := a.touchCounts(ctx, source, target); err != nil {
+		return err
+	}
 	_, err := a.db.ExecContext(ctx, `DELETE FROM mentions WHERE source = ? AND target = ?`, source, target)
 	if err == nil {
-		_, err = a.db.ExecContext(ctx, `DELETE FROM notifications WHERE source = ? AND target = ?`, source, target)
+		_, err = a.db.ExecContext(ctx, `
+			DELETE FROM notifications WHERE target = ? AND (source = ? OR (kind = 'reaction'
+				AND NOT EXISTS (SELECT 1 FROM mentions m WHERE m.target = notifications.target AND m.rel = 'reaction')))`, target, source)
 	}
 	return err
 }
@@ -360,7 +365,7 @@ func (a *App) sameTarget(ref, target string) bool {
 
 // relRank orders relations so that an item referring to a target in several
 // ways is recorded under the most specific one.
-var relRank = map[string]int{wire.RelReply: 5, wire.RelQuote: 4, wire.RelRepost: 3, wire.RelLike: 2, wire.RelMention: 1}
+var relRank = map[string]int{wire.RelReply: 4, wire.RelQuote: 3, wire.RelReaction: 2, wire.RelMention: 1}
 
 // verifyMention fetches the source item from the signer's instance and
 // records what it says about the target.
@@ -403,7 +408,7 @@ func (a *App) verifyMention(ctx context.Context, signer, source, target string) 
 					return err
 				}
 			}
-		case wire.RelReply, wire.RelQuote, wire.RelRepost, wire.RelLike:
+		case wire.RelReply, wire.RelQuote, wire.RelReaction:
 			if kind == "item" && relRank[ref.Rel] > relRank[best] {
 				best = ref.Rel
 			}
@@ -435,13 +440,28 @@ func (a *App) verifyMention(ctx context.Context, signer, source, target string) 
 	if meta.Visibility == wire.VisibilityRestricted {
 		visibility = wire.VisibilityRestricted
 	}
+	emoji, private := "", false
+	if best == wire.RelReaction {
+		if item.ContentText != nil {
+			emoji = *item.ContentText
+		}
+		if !isEmoji(emoji) {
+			return a.dropMention(ctx, source, target)
+		}
+		private = !meta.Disclosed
+	}
+	var known bool
+	a.db.QueryRowContext(ctx, `SELECT 1 FROM mentions WHERE source = ? AND target = ?`, source, target).Scan(&known)
 	_, err = a.db.ExecContext(ctx, `
-		INSERT INTO mentions (source, target, rel, domain, visibility, group_url, published_at, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO mentions (source, target, rel, domain, visibility, group_url, emoji, private, published_at, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (source, target) DO UPDATE SET rel = excluded.rel, visibility = excluded.visibility,
-			group_url = excluded.group_url, published_at = excluded.published_at`,
-		source, target, best, signer, visibility, meta.Group, eventAt, a.nowMs())
+			group_url = excluded.group_url, emoji = excluded.emoji, private = excluded.private, published_at = excluded.published_at`,
+		source, target, best, signer, visibility, meta.Group, emoji, private, eventAt, a.nowMs())
 	if err != nil {
+		return err
+	}
+	if err := a.touchCounts(ctx, source, target); err != nil {
 		return err
 	}
 	if a.isSelf(signer) {
@@ -454,6 +474,14 @@ func (a *App) verifyMention(ctx context.Context, signer, source, target string) 
 				return nil
 			}
 		}
+	}
+	a.peer(ctx, signer, peerDocMaxAge)
+	if best == wire.RelReaction {
+		// Reactions to one item share a notification, which a new one brings back.
+		if !known {
+			a.notifyAgain(ctx, best, "", "", target, "")
+		}
+		return nil
 	}
 	a.notify(ctx, best, signer, source, target, "")
 	return nil
@@ -489,7 +517,7 @@ func (a *App) fetchItem(ctx context.Context, domain, id string) (*wire.Item, err
 	if err := a.storeRemoteItem(ctx, domain, item, false, nil); err != nil {
 		return nil, err
 	}
-	return item, nil
+	return item, a.storeCounts(ctx, domain, &feed)
 }
 
 func (a *App) followerEvent(ctx context.Context, domain string, follows bool, eventAt int64) error {

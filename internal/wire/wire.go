@@ -23,8 +23,7 @@ const (
 
 const (
 	RelReply    = "reply"
-	RelLike     = "like"
-	RelRepost   = "repost"
+	RelReaction = "reaction"
 	RelQuote    = "quote"
 	RelMention  = "mention"
 	RelFollow   = "follow"
@@ -58,15 +57,26 @@ type Instance struct {
 }
 
 type Feed struct {
-	Version     string   `json:"version"`
-	Title       string   `json:"title"`
-	HomePageURL string   `json:"home_page_url,omitempty"`
-	FeedURL     string   `json:"feed_url,omitempty"`
-	Description string   `json:"description,omitempty"`
-	Icon        string   `json:"icon,omitempty"`
-	NextURL     string   `json:"next_url,omitempty"`
-	Authors     []Author `json:"authors,omitempty"`
-	Items       []Item   `json:"items"`
+	Version     string    `json:"version"`
+	Title       string    `json:"title"`
+	HomePageURL string    `json:"home_page_url,omitempty"`
+	FeedURL     string    `json:"feed_url,omitempty"`
+	Description string    `json:"description,omitempty"`
+	Icon        string    `json:"icon,omitempty"`
+	NextURL     string    `json:"next_url,omitempty"`
+	Authors     []Author  `json:"authors,omitempty"`
+	Items       []Item    `json:"items"`
+	Atoll       *FeedMeta `json:"_atoll,omitempty"`
+}
+
+type FeedMeta struct {
+	Counts []Counts `json:"counts,omitempty"`
+}
+
+type Counts struct {
+	ID        string         `json:"id"`
+	Replies   int            `json:"replies"`
+	Reactions map[string]int `json:"reactions,omitempty"`
 }
 
 type Author struct {
@@ -102,6 +112,7 @@ type ItemMeta struct {
 	Group      string  `json:"group,omitempty"`
 	Refs       []Ref   `json:"refs,omitempty"`
 	Deleted    bool    `json:"deleted,omitempty"`
+	Disclosed  bool    `json:"disclosed,omitempty"`
 	Replies    []Reply `json:"replies,omitempty"`
 }
 
@@ -114,6 +125,7 @@ type Reply struct {
 	URL   string `json:"url"`
 	Rel   string `json:"rel"`
 	Date  string `json:"date,omitempty"`
+	Emoji string `json:"emoji,omitempty"`
 	Title string `json:"title,omitempty"`
 }
 

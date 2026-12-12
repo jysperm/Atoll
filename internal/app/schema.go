@@ -47,14 +47,19 @@ CREATE TABLE items (
   group_url      TEXT NOT NULL DEFAULT '',
   -- Not listed: reactions and items that only carry a follow, join and the like.
   listed         INTEGER NOT NULL DEFAULT 1,
+  -- Reactions only: whether anyone but the author of the target may know.
+  disclosed      INTEGER NOT NULL DEFAULT 0,
   published_at   INTEGER NOT NULL,
   modified_at    INTEGER NOT NULL,
   deleted_at     INTEGER,
   -- When the item last changed here. Unlike published_at and modified_at,
   -- which imported history sets to the past, it answers "what is new since".
-  changed_at     INTEGER NOT NULL
+  changed_at     INTEGER NOT NULL,
+  -- When the number of replies or reactions others can see last changed.
+  counts_changed_at INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX items_changed ON items (changed_at);
+CREATE INDEX items_counts_changed ON items (counts_changed_at);
 CREATE INDEX items_published ON items (published_at DESC);
 CREATE INDEX items_group ON items (group_url, published_at DESC);
 
@@ -131,13 +136,17 @@ CREATE TABLE remote_items (
   visibility   TEXT NOT NULL DEFAULT 'public',
   group_url    TEXT NOT NULL DEFAULT '',
   listed       INTEGER NOT NULL DEFAULT 1,
+  disclosed    INTEGER NOT NULL DEFAULT 0,
   -- Arrived through a followed feed or a joined group, as opposed to being
   -- fetched to show a thread.
   in_timeline  INTEGER NOT NULL DEFAULT 0,
   deleted      INTEGER NOT NULL DEFAULT 0,
   published_at INTEGER NOT NULL DEFAULT 0,
   modified_at  INTEGER NOT NULL DEFAULT 0,
-  fetched_at   INTEGER NOT NULL
+  fetched_at   INTEGER NOT NULL,
+  -- As last reported by the author's instance; reactions is a JSON object of counts by emoji.
+  replies      INTEGER NOT NULL DEFAULT 0,
+  reactions    TEXT NOT NULL DEFAULT '{}'
 );
 CREATE INDEX remote_items_timeline ON remote_items (in_timeline, published_at DESC);
 CREATE INDEX remote_items_group ON remote_items (group_url, published_at DESC);
@@ -196,12 +205,16 @@ CREATE TABLE mentions (
   status       TEXT NOT NULL DEFAULT 'visible',
   visibility   TEXT NOT NULL DEFAULT 'public',
   group_url    TEXT NOT NULL DEFAULT '',
+  -- Reactions only. Nobody but the owner may learn of a private one.
+  emoji        TEXT NOT NULL DEFAULT '',
+  private      INTEGER NOT NULL DEFAULT 0,
   published_at INTEGER NOT NULL DEFAULT 0,
   created_at   INTEGER NOT NULL,
   UNIQUE (source, target)
 );
 CREATE INDEX mentions_target ON mentions (target, status);
 
+-- All reactions to one item share a notification, which names only the target.
 CREATE TABLE notifications (
   id         INTEGER PRIMARY KEY,
   kind       TEXT NOT NULL,
@@ -244,10 +257,12 @@ CREATE TABLE annotations (
   emphasis   TEXT NOT NULL DEFAULT '',
   tags       TEXT NOT NULL DEFAULT '[]',
   reason     TEXT NOT NULL DEFAULT '',
+  -- JSON list of the replies to show under the item; null leaves it to the default.
+  replies    TEXT NOT NULL DEFAULT 'null',
   updated_at INTEGER NOT NULL
 );
 
-CREATE TABLE cards (
+CREATE TABLE stacks (
   id         TEXT PRIMARY KEY,
   title      TEXT NOT NULL DEFAULT '',
   summary    TEXT NOT NULL DEFAULT '',
@@ -255,13 +270,13 @@ CREATE TABLE cards (
   updated_at INTEGER NOT NULL
 );
 
-CREATE TABLE card_items (
-  card_id  TEXT NOT NULL REFERENCES cards (id) ON DELETE CASCADE,
+CREATE TABLE stack_items (
+  stack_id TEXT NOT NULL REFERENCES stacks (id) ON DELETE CASCADE,
   item_id  TEXT NOT NULL,
   position INTEGER NOT NULL,
-  PRIMARY KEY (card_id, item_id)
+  PRIMARY KEY (stack_id, item_id)
 );
-CREATE INDEX card_items_item ON card_items (item_id);
+CREATE INDEX stack_items_item ON stack_items (item_id);
 
 CREATE TABLE feedback (
   id         INTEGER PRIMARY KEY,

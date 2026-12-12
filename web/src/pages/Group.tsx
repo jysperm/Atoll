@@ -1,16 +1,16 @@
-import { useCallback, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { ArrowLeft, Ellipsis, Globe, ImagePlus, Link2, Lock, Pencil, Trash2, UserPlus } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
+import { ArrowLeft, Ellipsis, Globe, ImagePlus, Link2, Lock, Pencil, Settings, Trash2, UserPlus } from 'lucide-react'
 import { ApiError, call, errorMessage, upload, useRefresh } from '../lib/api'
-import { displayName, personPath, plural } from '../lib/format'
+import { displayName, groupPath, personPath, plural } from '../lib/format'
 import type { Group, GroupMember, PostList } from '../lib/types'
 import { useViewer } from '../lib/viewer'
 import { Composer } from '../components/Composer'
-import { LoadMore } from '../components/Layout'
+import { GroupIcon } from '../components/GroupIcon'
 import { PostCard } from '../components/PostCard'
-import { Badge, Button, Confirm, Dialog, Empty, ErrorNote, Field, IconButton, Input, Loading, Menu, PageHeader, PersonLine, Segmented, useToast } from '../components/ui'
-import { GroupForm, GroupIcon } from './Groups'
+import { Badge, Button, Confirm, Dialog, Empty, ErrorNote, Field, IconButton, Input, Loading, Menu, PageHeader, PersonLine, useToast } from '../components/ui'
+import { describeGroup, GroupForm, useGroupPosts } from './Groups'
 
 interface PublicGroup {
   group: Group
@@ -26,14 +26,15 @@ export function GroupPage() {
   const url = params.slug ? `${viewer.baseURL}/g/${params.slug}` : (search.get('url') ?? '')
 
   const back = (
-    <IconButton label="Back" className="-ml-2" onClick={() => navigate(viewer.owner ? '/groups' : '/')}>
+    <IconButton label="Back" className="-ml-2" onClick={() => (window.history.length > 1 ? navigate(-1) : navigate(viewer.owner ? '/groups' : '/'))}>
       <ArrowLeft className="size-5" />
     </IconButton>
   )
-  return viewer.owner ? <OwnerGroup url={url} back={back} /> : <VisitorGroup slug={params.slug ?? ''} back={back} />
+  return viewer.owner ? <OwnerGroup key={url} url={url} about={search.has('about')} back={back} /> : <VisitorGroup slug={params.slug ?? ''} back={back} />
 }
 
 function GroupHeader({ group, children }: { group: Group; children?: React.ReactNode }) {
+  const viewer = useViewer()
   const members = (group.members ?? []).filter((m) => m.status === 'active').length
   return (
     <div className="border-b border-line px-4 py-5">
@@ -42,7 +43,7 @@ function GroupHeader({ group, children }: { group: Group; children?: React.React
         <div className="min-w-0 flex-1">
           <h2 className="text-xl leading-tight font-bold tracking-tight">{group.name}</h2>
           <div className="mt-0.5 text-sm text-muted">
-            Run by {group.mine ? 'you' : displayName(group.owner)}
+            Run by {group.mine && viewer.owner ? 'you' : displayName(group.owner)}
             {members > 0 && <> · {plural(members, 'member')}</>}
           </div>
           <div className="mt-2 flex flex-wrap gap-1.5">
@@ -93,12 +94,12 @@ function VisitorGroup({ slug, back }: { slug: string; back: React.ReactNode }) {
   )
 }
 
-function OwnerGroup({ url, back }: { url: string; back: React.ReactNode }) {
+function OwnerGroup({ url, about, back }: { url: string; about: boolean; back: React.ReactNode }) {
+  const viewer = useViewer()
   const navigate = useNavigate()
   const refresh = useRefresh()
   const toast = useToast()
   const fileInput = useRef<HTMLInputElement>(null)
-  const [tab, setTab] = useState<'posts' | 'members'>('posts')
   const [inviting, setInviting] = useState(false)
   const [editing, setEditing] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -109,15 +110,7 @@ function OwnerGroup({ url, back }: { url: string; back: React.ReactNode }) {
   const group = detail.data
   const inside = !!group && (group.mine || group.status === 'active')
 
-  const posts = useInfiniteQuery({
-    queryKey: ['timeline', 'group', url],
-    queryFn: ({ pageParam }) => call<PostList>('group_posts', { url, before: pageParam || undefined }),
-    initialPageParam: '',
-    getNextPageParam: (last) => last.next || undefined,
-    enabled: inside,
-  })
-  const { fetchNextPage, hasNextPage, isFetchingNextPage } = posts
-  const loadMore = useCallback(() => void fetchNextPage(), [fetchNextPage])
+  const posts = useGroupPosts(url, inside && !about)
 
   if (detail.isLoading) {
     return (
@@ -160,9 +153,46 @@ function OwnerGroup({ url, back }: { url: string; back: React.ReactNode }) {
     }
   }
 
-  const list = posts.data?.pages.flatMap((page) => page.posts) ?? []
   const members = group.members ?? []
   const waiting = members.filter((m) => m.status === 'requested').length
+
+  // Someone who is not a member has nothing to read here, so they see what
+  // the group is and how to join.
+  if (inside && !about) {
+    return (
+      <>
+        <PageHeader title={group.name} back={back}>
+          <Link
+            to={groupPath(url, viewer.baseURL, true)}
+            aria-label={group.mine ? 'Group settings and members' : 'About this group'}
+            title={group.mine ? 'Group settings and members' : 'About this group'}
+            className="relative inline-flex size-8.5 items-center justify-center rounded-full text-muted transition-colors hover:bg-sunken hover:text-ink"
+          >
+            <Settings className="size-4.5" />
+            {group.mine && waiting > 0 && <span className="absolute top-1 right-1 size-2 rounded-full bg-accent" />}
+          </Link>
+        </PageHeader>
+        <p className="border-b border-line px-4 py-2.5 text-sm text-muted">{describeGroup(group)}</p>
+        <div className="border-b border-line">
+          <Composer group={{ url: group.url, name: group.name }} />
+        </div>
+        {posts.isLoading ? (
+          <Loading />
+        ) : posts.isError ? (
+          <ErrorNote className="m-4">{errorMessage(posts.error)}</ErrorNote>
+        ) : posts.list.length === 0 ? (
+          <Empty title="Nothing posted yet">Be the first to post in {group.name}.</Empty>
+        ) : (
+          <>
+            {posts.list.map((post) => (
+              <PostCard key={post.id} post={{ ...post, group: undefined }} />
+            ))}
+            {posts.more}
+          </>
+        )}
+      </>
+    )
+  }
 
   return (
     <>
@@ -229,49 +259,7 @@ function OwnerGroup({ url, back }: { url: string; back: React.ReactNode }) {
         )}
       </GroupHeader>
 
-      {inside ? (
-        <>
-          <div className="flex items-center border-b border-line px-4 py-2">
-            <Segmented
-              value={tab}
-              onChange={setTab}
-              options={[
-                { value: 'posts', label: 'Posts' },
-                {
-                  value: 'members',
-                  label: (
-                    <>
-                      Members
-                      {group.mine && waiting > 0 && <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-bold text-on-accent">{waiting}</span>}
-                    </>
-                  ),
-                },
-              ]}
-            />
-          </div>
-          {tab === 'posts' ? (
-            <>
-              <div className="border-b border-line">
-                <Composer group={{ url: group.url, name: group.name }} />
-              </div>
-              {posts.isLoading ? (
-                <Loading />
-              ) : list.length === 0 ? (
-                <Empty title="Nothing posted yet">Be the first to post in {group.name}.</Empty>
-              ) : (
-                <>
-                  {list.map((post) => (
-                    <PostCard key={post.id} post={{ ...post, group: undefined }} />
-                  ))}
-                  <LoadMore hasMore={!!hasNextPage} loading={isFetchingNextPage} onLoad={loadMore} />
-                </>
-              )}
-            </>
-          ) : (
-            <Members group={group} />
-          )}
-        </>
-      ) : members.length > 0 ? (
+      {inside || members.length > 0 ? (
         <Members group={group} />
       ) : (
         <Empty title={group.visibility === 'private' ? 'Members only' : 'Join to take part'} icon={<Lock className="size-5" />}>

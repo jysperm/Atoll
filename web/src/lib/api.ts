@@ -73,7 +73,7 @@ export function useSession() {
 export function useRefresh() {
   const client = useQueryClient()
   return (...keys: string[]) => {
-    const all = keys.length ? keys : ['timeline', 'thread', 'posts', 'public', 'person', 'group', 'notifications']
+    const all = keys.length ? keys : ['timeline', 'thread', 'posts', 'public', 'person', 'group', 'notifications', 'reactors', 'topics']
     return Promise.all(all.map((key) => client.invalidateQueries({ queryKey: [key] })))
   }
 }

@@ -21,15 +21,6 @@ type GroupRef struct {
 	Name string `json:"name,omitempty"`
 }
 
-// Counts of the owner's own items are complete. Of other people's items the
-// instance knows only the references made by the owner and by people the
-// owner reads, so those counts are a lower bound.
-type Counts struct {
-	Replies int `json:"replies"`
-	Likes   int `json:"likes"`
-	Reposts int `json:"reposts"`
-}
-
 type Audience struct {
 	Kind  string   `json:"kind" jsonschema:"public, following, direct or group"`
 	To    []string `json:"to,omitempty" jsonschema:"domains, when kind is direct"`
@@ -39,28 +30,37 @@ type Audience struct {
 // Post is a piece of content as the owner's clients see it, whether the
 // owner wrote it or it came from someone else.
 type Post struct {
-	ID          string      `json:"id" jsonschema:"the item's permanent identifier, a URL"`
-	URL         string      `json:"url"`
-	Author      Person      `json:"author"`
-	Mine        bool        `json:"mine"`
-	Type        string      `json:"type"`
-	Title       string      `json:"title,omitempty"`
-	Content     string      `json:"content" jsonschema:"the body, in Markdown"`
-	HTML        string      `json:"html,omitempty"`
-	Media       []Media     `json:"media,omitempty"`
-	Refs        []wire.Ref  `json:"refs,omitempty"`
-	Visibility  string      `json:"visibility" jsonschema:"public or restricted"`
-	Audience    *Audience   `json:"audience,omitempty" jsonschema:"own items only"`
-	Group       *GroupRef   `json:"group,omitempty" jsonschema:"the group the item is posted in"`
-	PublishedAt string      `json:"published_at"`
-	ModifiedAt  string      `json:"modified_at,omitempty"`
-	Deleted     bool        `json:"deleted,omitempty"`
-	Counts      *Counts     `json:"counts,omitempty" jsonschema:"on other people's posts, only what this instance knows of: a lower bound"`
-	Liked       bool        `json:"liked,omitempty" jsonschema:"the owner has liked this item"`
-	Reposted    bool        `json:"reposted,omitempty" jsonschema:"the owner has reposted this item"`
-	Annotation  *Annotation `json:"annotation,omitempty" jsonschema:"what the owner's agent noted about this item"`
+	ID          string       `json:"id" jsonschema:"the item's permanent identifier, a URL"`
+	URL         string       `json:"url"`
+	Author      Person       `json:"author"`
+	Mine        bool         `json:"mine"`
+	Type        string       `json:"type"`
+	Title       string       `json:"title,omitempty"`
+	Content     string       `json:"content" jsonschema:"the body, in Markdown"`
+	HTML        string       `json:"html,omitempty"`
+	Media       []Media      `json:"media,omitempty"`
+	Refs        []wire.Ref   `json:"refs,omitempty"`
+	Visibility  string       `json:"visibility" jsonschema:"public or restricted"`
+	Audience    *Audience    `json:"audience,omitempty" jsonschema:"own items only"`
+	Group       *GroupRef    `json:"group,omitempty" jsonschema:"the group the item is posted in"`
+	PublishedAt string       `json:"published_at"`
+	ModifiedAt  string       `json:"modified_at,omitempty"`
+	Deleted     bool         `json:"deleted,omitempty"`
+	Counts      *Counts      `json:"counts,omitempty" jsonschema:"replies and public reactions"`
+	MyReaction  *OwnReaction `json:"my_reaction,omitempty"`
+	Annotation  *Annotation  `json:"annotation,omitempty" jsonschema:"what the owner's agent noted about this item"`
 
 	publishedMs int64
+	disclosed   bool
+}
+
+// ListedPost is a post with what lists show around it.
+type ListedPost struct {
+	Post
+
+	ReplyTo    *Post     `json:"reply_to,omitempty" jsonschema:"in lists: the item this one replies to"`
+	TopReplies []*Post   `json:"top_replies,omitempty" jsonschema:"in the curated timeline: a few replies shown under the item, which do not appear on their own"`
+	ReactedBy  []Reactor `json:"reacted_by,omitempty" jsonschema:"in the timeline: people the owner follows whose public reaction brought the item here"`
 }
 
 type markdownOnlyKey struct{}
@@ -87,7 +87,7 @@ func anys[T any](in []T) []any {
 }
 
 const ownColumns = `i.id, i.type, i.title, i.content, i.audience, i.audience_group,
-	i.group_url, i.published_at, i.modified_at, i.deleted_at IS NOT NULL`
+	i.group_url, i.published_at, i.modified_at, i.deleted_at IS NOT NULL, i.disclosed`
 
 // loadOwn loads the owner's items matching a condition on "items i".
 func (a *App) loadOwn(ctx context.Context, tail string, args ...any) ([]*Post, error) {
@@ -106,7 +106,7 @@ func (a *App) loadOwn(ctx context.Context, tail string, args ...any) ([]*Post, e
 		var modified int64
 		p := &Post{Author: author, Mine: true}
 		if err := rows.Scan(&localID, &p.Type, &p.Title, &p.Content, &audience, &audienceGroup,
-			&groupURL, &p.publishedMs, &modified, &p.Deleted); err != nil {
+			&groupURL, &p.publishedMs, &modified, &p.Deleted, &p.disclosed); err != nil {
 			return nil, err
 		}
 		p.ID = a.itemURL(localID)
@@ -175,7 +175,7 @@ func (a *App) loadOwn(ctx context.Context, tail string, args ...any) ([]*Post, e
 }
 
 const remoteColumns = `r.id, r.domain, r.url, r.type, r.title, r.content, r.attachments, r.refs,
-	r.visibility, r.group_url, r.published_at, r.modified_at, r.deleted,
+	r.visibility, r.group_url, r.published_at, r.modified_at, r.deleted, r.replies, r.reactions,
 	COALESCE(p.name, ''), COALESCE(p.avatar, '')`
 
 // loadRemote loads cached items from other instances matching a condition on "remote_items r".
@@ -188,11 +188,12 @@ func (a *App) loadRemote(ctx context.Context, tail string, args ...any) ([]*Post
 	defer rows.Close()
 	var posts []*Post
 	for rows.Next() {
-		var attachments, refs, groupURL string
+		var attachments, refs, groupURL, reactionsJSON string
 		var modified int64
+		var replies int
 		p := &Post{}
 		if err := rows.Scan(&p.ID, &p.Author.Domain, &p.URL, &p.Type, &p.Title, &p.Content, &attachments, &refs,
-			&p.Visibility, &groupURL, &p.publishedMs, &modified, &p.Deleted, &p.Author.Name, &p.Author.Avatar); err != nil {
+			&p.Visibility, &groupURL, &p.publishedMs, &modified, &p.Deleted, &replies, &reactionsJSON, &p.Author.Name, &p.Author.Avatar); err != nil {
 			return nil, err
 		}
 		p.PublishedAt = wire.FormatTime(p.publishedMs)
@@ -200,6 +201,9 @@ func (a *App) loadRemote(ctx context.Context, tail string, args ...any) ([]*Post
 			p.ModifiedAt = wire.FormatTime(modified)
 		}
 		json.Unmarshal([]byte(refs), &p.Refs)
+		var reactions map[string]int
+		json.Unmarshal([]byte(reactionsJSON), &reactions)
+		p.Counts = viewCounts(replies, reactions, 0)
 		var files []wire.Attachment
 		json.Unmarshal([]byte(attachments), &files)
 		for _, f := range files {
@@ -255,15 +259,19 @@ func (a *App) postsByID(ctx context.Context, ids []string) (map[string]*Post, er
 }
 
 // decorate fills in the rendered HTML and what depends on other tables:
-// group names, counts, the owner's own likes and reposts, and the agent's annotations.
+// group names, counts of own items, the owner's reactions, and the agent's annotations.
 func (a *App) decorate(ctx context.Context, posts []*Post) error {
 	byID := map[string]*Post{}
 	ids := make([]string, 0, len(posts))
+	var own []string
 	groups := map[string]string{}
 	withHTML := ctx.Value(markdownOnlyKey{}) == nil
 	for _, p := range posts {
 		byID[p.ID] = p
 		ids = append(ids, p.ID)
+		if p.Mine {
+			own = append(own, p.ID)
+		}
 		if p.Group != nil {
 			groups[p.Group.URL] = ""
 		}
@@ -296,86 +304,88 @@ func (a *App) decorate(ctx context.Context, posts []*Post) error {
 		}
 	}
 
-	count := func(id, rel string, n int) {
-		p := byID[id]
-		if p == nil {
-			return
-		}
-		if p.Counts == nil {
-			p.Counts = &Counts{}
-		}
-		switch rel {
-		case wire.RelReply:
-			p.Counts.Replies += n
-		case wire.RelLike:
-			p.Counts.Likes += n
-		case wire.RelRepost:
-			p.Counts.Reposts += n
-		}
-	}
-	err := a.each(ctx, `
-		SELECT target, rel, COUNT(*) FROM mentions
-		WHERE target IN (`+in+`) AND status = 'visible' GROUP BY target, rel`, args, func(s scanner) error {
-		var id, rel string
-		var n int
-		if err := s.Scan(&id, &rel, &n); err != nil {
-			return err
-		}
-		count(id, rel, n)
-		return nil
-	})
+	counts, err := a.countMentions(ctx, own, `m.status = 'visible' AND m.private = 0`, nil)
 	if err != nil {
 		return err
 	}
-	err = a.each(ctx, `
-		SELECT rr.url, rr.rel, COUNT(*) FROM remote_refs rr JOIN remote_items r ON r.id = rr.item_id
-		WHERE rr.url IN (`+in+`) AND r.deleted = 0 AND r.in_timeline = 1 GROUP BY rr.url, rr.rel`, args, func(s scanner) error {
-		var id, rel string
-		var n int
-		if err := s.Scan(&id, &rel, &n); err != nil {
-			return err
-		}
-		if !byID[id].Mine {
-			count(id, rel, n)
-		}
-		return nil
-	})
+	private, err := a.countMentions(ctx, own, `m.status = 'visible' AND m.private = 1`, nil)
 	if err != nil {
 		return err
 	}
+	for _, id := range own {
+		hidden := 0
+		for _, n := range private[id].Reactions {
+			hidden += n
+		}
+		byID[id].Counts = viewCounts(counts[id].Replies, counts[id].Reactions, hidden)
+	}
 	err = a.each(ctx, `
-		SELECT ir.url, ir.rel FROM item_refs ir JOIN items i ON i.id = ir.item_id
-		WHERE ir.url IN (`+in+`) AND i.deleted_at IS NULL`, args, func(s scanner) error {
-		var id, rel string
-		if err := s.Scan(&id, &rel); err != nil {
+		SELECT ir.url, i.content, i.disclosed FROM item_refs ir JOIN items i ON i.id = ir.item_id
+		WHERE ir.url IN (`+in+`) AND ir.rel = 'reaction' AND i.deleted_at IS NULL`, args, func(s scanner) error {
+		var id string
+		r := &OwnReaction{}
+		if err := s.Scan(&id, &r.Emoji, &r.Public); err != nil {
 			return err
 		}
-		p := byID[id]
-		switch rel {
-		case wire.RelLike:
-			p.Liked = true
-		case wire.RelRepost:
-			p.Reposted = true
-		}
-		if !p.Mine {
-			count(id, rel, 1)
-		}
+		byID[id].MyReaction = r
 		return nil
 	})
 	if err != nil {
 		return err
 	}
 
-	return a.each(ctx, `SELECT item_id, emphasis, tags, reason FROM annotations WHERE item_id IN (`+in+`)`, args, func(s scanner) error {
-		var id, tags string
+	return a.each(ctx, `SELECT item_id, emphasis, tags, reason, replies FROM annotations WHERE item_id IN (`+in+`)`, args, func(s scanner) error {
+		var id, tags, replies string
 		an := &Annotation{}
-		if err := s.Scan(&id, &an.Emphasis, &tags, &an.Reason); err != nil {
+		if err := s.Scan(&id, &an.Emphasis, &tags, &an.Reason, &replies); err != nil {
 			return err
 		}
 		json.Unmarshal([]byte(tags), &an.Tags)
+		json.Unmarshal([]byte(replies), &an.Replies)
 		byID[id].Annotation = an
 		return nil
 	})
+}
+
+func listed(posts []*Post) []*ListedPost {
+	out := make([]*ListedPost, len(posts))
+	for i, p := range posts {
+		out[i] = &ListedPost{Post: *p}
+	}
+	return out
+}
+
+// attachParents puts what each post replies to next to it, as far as this
+// instance has it.
+func (a *App) attachParents(ctx context.Context, posts []*ListedPost) error {
+	var ids []string
+	for _, p := range posts {
+		if parent := p.replyTo(); parent != "" {
+			ids = append(ids, parent)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	parents, err := a.postsByID(ctx, ids)
+	if err != nil {
+		return err
+	}
+	for _, p := range posts {
+		if parent := parents[p.replyTo()]; parent != nil && !parent.Deleted {
+			p.ReplyTo = parent
+		}
+	}
+	return nil
+}
+
+func (p *Post) replyTo() string {
+	for _, ref := range p.Refs {
+		if ref.Rel == wire.RelReply {
+			return ref.URL
+		}
+	}
+	return ""
 }
 
 type scanner interface{ Scan(dest ...any) error }

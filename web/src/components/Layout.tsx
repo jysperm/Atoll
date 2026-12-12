@@ -1,8 +1,10 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { Link, NavLink, Navigate, Outlet, useLocation } from 'react-router-dom'
-import { Bell, House, Settings, User, Users, UsersRound } from 'lucide-react'
+import { Bell, House, Settings, Users, UsersRound } from 'lucide-react'
 import { cx, displayName } from '../lib/format'
+import { useSide } from '../lib/side'
 import { useViewer } from '../lib/viewer'
+import { SideColumn } from './SideColumn'
 import { Avatar, Button, Spinner } from './ui'
 
 // public/icon-*.png are scaled-down copies of Atoll.png at the repository root.
@@ -14,9 +16,10 @@ export function Mark({ size = 28 }: { size?: number }) {
 const nav = [
   { to: '/home', label: 'Home', icon: House, also: [] as string[] },
   { to: '/notifications', label: 'Notifications', icon: Bell, also: [] },
-  { to: '/groups', label: 'Groups', icon: UsersRound, also: ['/group', '/g/'] },
+  { to: '/groups', label: 'Groups', icon: UsersRound, also: ['/group', '/groups/', '/g/'] },
   { to: '/people', label: 'People', icon: Users, also: ['/person'] },
-  { to: '/', label: 'Profile', icon: User, also: [] },
+  // The owner's own page, shown with their avatar and name.
+  { to: '/', label: undefined, icon: undefined, also: [] },
   { to: '/settings', label: 'Settings', icon: Settings, also: [] },
 ]
 
@@ -26,56 +29,65 @@ function useActive() {
     item.to === '/' ? pathname === '/' : pathname === item.to || item.also.some((prefix) => pathname.startsWith(prefix))
 }
 
+function NavIcon({ item, size }: { item: (typeof nav)[number]; size: number }) {
+  const viewer = useViewer()
+  if (!item.icon) return <Avatar person={viewer.profile} size={size + 5} className="-mx-[2.5px]" />
+  return <item.icon style={{ width: size, height: size }} strokeWidth={1.9} />
+}
+
 export function OwnerLayout() {
   const viewer = useViewer()
   const location = useLocation()
   const active = useActive()
+  const { wide, enabled } = useSide()
+  const split = wide && enabled
   useEffect(() => {
     window.scrollTo(0, 0)
   }, [location.pathname, location.search])
 
+  const unread = viewer.unread > 99 ? '99+' : viewer.unread
   return (
-    <div className="mx-auto flex max-w-[940px]">
-      <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col px-3 py-4 md:flex">
-        <Link to="/home" className="mb-4 flex items-center gap-2.5 px-3 py-1.5">
+    <div className={cx('mx-auto flex justify-center', split && 'max-w-[1760px]')}>
+      <aside className="sticky top-0 hidden h-dvh w-18 shrink-0 flex-col px-3 py-4 md:flex full:w-57">
+        <Link to="/home" aria-label="Atoll" className="mb-3 flex items-center justify-center gap-2.5 py-1.5 full:justify-start full:px-2.5">
           <Mark />
-          <span className="text-lg font-semibold tracking-tight">Atoll</span>
+          <span className="hidden text-lg font-semibold tracking-tight full:inline">Atoll</span>
         </Link>
         <nav className="flex flex-col gap-0.5">
-          {nav.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.to === '/'}
-              className={cx(
-                'flex h-11 items-center gap-3.5 rounded-full px-3.5 text-[15.5px] transition-colors',
-                active(item) ? 'bg-accent-soft font-semibold text-accent' : 'text-ink hover:bg-sunken',
-              )}
-            >
-              <span className="relative">
-                <item.icon className="size-5" strokeWidth={1.9} />
-                {item.to === '/notifications' && viewer.unread > 0 && (
-                  <span className="absolute -top-1.5 -right-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-bold text-on-accent">
-                    {viewer.unread > 99 ? '99+' : viewer.unread}
-                  </span>
+          {nav.map((item) => {
+            const label = item.label ?? displayName(viewer.profile)
+            return (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.to === '/'}
+                title={label}
+                className={cx(
+                  'flex h-11 items-center justify-center gap-3.5 rounded-full text-[15.5px] transition-colors full:justify-start full:px-3.5',
+                  active(item) ? 'bg-accent-soft font-medium text-accent' : 'text-ink hover:bg-sunken',
                 )}
-              </span>
-              {item.label}
-            </NavLink>
-          ))}
+              >
+                <span className="relative flex shrink-0">
+                  <NavIcon item={item} size={20} />
+                  {item.to === '/notifications' && viewer.unread > 0 && <span className="absolute -top-0.5 -right-1 size-2 rounded-full bg-accent full:hidden" />}
+                </span>
+                <span className="hidden min-w-0 flex-1 truncate full:inline">{label}</span>
+                {item.to === '/notifications' && viewer.unread > 0 && <span className="hidden text-[13px] font-semibold text-accent full:inline">{unread}</span>}
+              </NavLink>
+            )
+          })}
         </nav>
-        <Link to="/" className="mt-auto flex items-center gap-2.5 rounded-full px-2.5 py-2 transition-colors hover:bg-sunken">
-          <Avatar person={viewer.profile} size={36} />
-          <span className="min-w-0">
-            <span className="block truncate text-sm font-semibold">{displayName(viewer.profile)}</span>
-            <span className="block truncate text-[13px] text-muted">@{viewer.domain}</span>
-          </span>
-        </Link>
       </aside>
 
-      <main className="min-h-dvh w-full min-w-0 border-line bg-surface pb-20 md:max-w-[640px] md:border-x md:pb-10">
+      <main className={cx('min-h-dvh w-full min-w-0 border-line bg-surface pb-20 md:border-x md:pb-10', split ? 'flex-1 basis-0' : 'md:max-w-150')}>
         <Outlet />
       </main>
+
+      {wide && (
+        <aside className={cx('sticky top-0 h-dvh shrink-0 overflow-y-auto', split ? 'min-w-0 flex-1 basis-0 border-r border-line' : 'w-85')}>
+          <SideColumn />
+        </aside>
+      )}
 
       <nav className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-surface/92 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden">
         {nav.map((item) => (
@@ -83,11 +95,11 @@ export function OwnerLayout() {
             key={item.to}
             to={item.to}
             end={item.to === '/'}
-            aria-label={item.label}
+            aria-label={item.label ?? displayName(viewer.profile)}
             className={cx('flex h-13 flex-1 items-center justify-center', active(item) ? 'text-accent' : 'text-muted')}
           >
-            <span className="relative">
-              <item.icon className="size-[22px]" strokeWidth={1.9} />
+            <span className={cx('relative flex', !item.icon && active(item) && 'rounded-full ring-2 ring-accent ring-offset-2 ring-offset-surface')}>
+              <NavIcon item={item} size={22} />
               {item.to === '/notifications' && viewer.unread > 0 && <span className="absolute -top-0.5 -right-1 size-2 rounded-full bg-accent" />}
             </span>
           </NavLink>

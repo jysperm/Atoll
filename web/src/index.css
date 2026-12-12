@@ -10,19 +10,26 @@
   --color-line: #e6e5e0;
   --color-ink: #1b1d1e;
   --color-soft: #4a4f52;
-  --color-muted: #7b8185;
+  --color-muted: #666c70;
   --color-accent: #0b79a3;
   --color-accent-strong: #086083;
   --color-accent-soft: #e1f2f9;
   --color-on-accent: #ffffff;
   --color-danger: #c2410c;
   --color-danger-soft: #fdeee6;
-  --color-like: #e11d48;
-  --color-repost: #15803d;
+
+  /* Where the right column appears, and where the menu gets its labels. */
+  --breakpoint-wide: 1080px;
+  --breakpoint-full: 1240px;
 
   --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
   --font-serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+:root {
+  --banner-from: 80%;
+  --banner-to: 90%;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -33,15 +40,15 @@
     --color-line: #252b2e;
     --color-ink: #eceeee;
     --color-soft: #b9bfc2;
-    --color-muted: #868e92;
+    --color-muted: #949ca0;
     --color-accent: #4cc4ec;
     --color-accent-strong: #7ed6f3;
     --color-accent-soft: #0f2c3a;
     --color-on-accent: #04212d;
     --color-danger: #fb923c;
     --color-danger-soft: #3a1f10;
-    --color-like: #fb7185;
-    --color-repost: #4ade80;
+    --banner-from: 20%;
+    --banner-to: 26%;
   }
 }
 
@@ -70,10 +77,12 @@ button:disabled {
   cursor: default;
 }
 
-:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
-  border-radius: 6px;
+/* In the base layer, so that a field with its own focus style can opt out. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
 }
 
 ::selection {

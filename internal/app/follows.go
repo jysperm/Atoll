@@ -167,7 +167,7 @@ func (a *App) PersonPosts(ctx context.Context, domain, before string, limit int)
 		return nil, err
 	}
 	if a.isSelf(domain) {
-		return a.OwnPosts(ctx, before, limit, false)
+		return a.OwnPosts(ctx, "", before, limit)
 	}
 	limit = clampLimit(limit)
 	var following int
@@ -194,14 +194,11 @@ func (a *App) PersonPosts(ctx context.Context, domain, before string, limit int)
 	if err != nil {
 		return nil, err
 	}
-	out := &PostList{Posts: posts}
+	out := &PostList{Posts: listed(posts)}
 	if len(posts) > limit {
-		out.Posts = posts[:limit]
+		out.Posts = out.Posts[:limit]
 		last := out.Posts[limit-1]
 		out.Next = pageCursor(last.publishedMs, last.ID)
 	}
-	if out.Posts == nil {
-		out.Posts = []*Post{}
-	}
-	return out, nil
+	return out, a.attachParents(ctx, out.Posts)
 }

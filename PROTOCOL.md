@@ -12,7 +12,7 @@ The protocol has three building blocks:
 2. **Feed**: an instance publishes its content as a JSON Feed that others pull. The same feed returns more items to a signed requester who is allowed to see them.
 3. **Notification**: when content refers to something on another instance, the author's instance tells the other side with a Webmention. The receiver fetches the content to verify it.
 
-Everything else is built from these. Replies, likes, follows, and group invitations, joins and leaves are all items that reference a URL, announced by Webmention. A group is a document on its owner's domain plus a member list.
+Everything else is built from these. Replies, reactions, follows, and group invitations, joins and leaves are all items that reference a URL, announced by Webmention. A group is a document on its owner's domain plus a member list.
 
 Existing specifications used:
 
@@ -130,8 +130,7 @@ Defined `rel` values:
 | `rel` | Meaning | `url` is |
 |---|---|---|
 | `reply` | A reply to, or comment on, something | An item, or any web page |
-| `like` | A like | An item, or any web page |
-| `repost` | A repost | An item |
+| `reaction` | A reaction. See Reactions | An item |
 | `quote` | The item quotes something | An item, or any web page |
 | `mention` | The item is addressed to a person | `https://{domain}/` |
 | `follow` | The author follows a person | `https://{domain}/` |
@@ -145,6 +144,28 @@ Unknown `rel` values are ignored. A referenced item is never copied into the ref
 An item that exists only to carry a `follow`, `unfollow`, `invite`, `join` or `leave` reference has empty content. Its audience is normally just the party concerned, so it is not served to anyone else, and clients need not display it.
 
 A change of state is always a new item, never the deletion of an earlier one: leaving a group is a `leave` item, not the removal of the `join` item. For one author and one target, the most recent of `join` and `leave`, or of `follow` and `unfollow`, is the one in effect.
+
+### Reactions
+
+A reaction is an item whose `type` is `reaction`, whose `content_text` is a single emoji, and whose `refs` hold one `reaction` reference:
+
+```json
+{
+  "id": "https://bob.example/p/9",
+  "content_text": "💯",
+  "_atoll": {
+    "type": "reaction",
+    "disclosed": true,
+    "refs": [{ "rel": "reaction", "url": "https://alice.example/p/40" }]
+  }
+}
+```
+
+- An author has at most one reaction per target, and none on their own items. Changing the emoji or its visibility edits the item; taking the reaction back deletes it.
+- Without `disclosed`, a reaction is private: its audience is the target's author alone, who does not pass on that it exists.
+- `disclosed: true` makes it public, within the target's own audience. For a public target the reaction is a public item, and for a target in a group it is posted in that group. When the target is restricted in another way, only its author knows who may see it: the reaction's audience stays the author, whose instance passes it on through the reply list and the counts.
+- A subscriber that finds a public reaction in a feed can fetch the target from its author and show it to its owner. This takes the place of a repost.
+- Other emoji than the ones an implementation offers are valid.
 
 ### Fetching One Item
 
@@ -218,6 +239,22 @@ A subscriber first fetches the feed without `since`, as far back as it wants to 
 
 Subscribers should poll every few minutes.
 
+### Counts
+
+A feed response carries the number of replies and public reactions of the author's items, in an `_atoll` object next to `items`:
+
+```json
+"_atoll": {
+  "counts": [
+    { "id": "https://alice.example/p/40", "replies": 3, "reactions": { "💯": 2, "😂": 1 } }
+  ]
+}
+```
+
+- It covers the items in the response. With `since`, it also covers items whose numbers changed at or after that time, whether or not they are in `items`: a new reply or reaction is not a change to the item.
+- The numbers are what the requester may know of. Private reactions and hidden replies are not included, and nothing indicates that there are any to others than the author.
+- An entry replaces what the subscriber had for that item.
+
 ## Notification
 
 ### Sending
@@ -239,8 +276,8 @@ The sender sends the Webmention again whenever the source item is edited or dele
 
 A Webmention carries only the two URLs. It says that `source` refers to `target`, not how. The receiver fetches `source` as an item, with a signed request, checks that its `refs` contain `target`, and reads the kind of interaction from that entry's `rel`. A new kind of interaction is therefore a new `rel` value, with no change to the endpoint. For this to work on a restricted item, the item's audience must include the receiver.
 
-- If the check passes, the receiver records the reference: a reply or like under the target item, a mention for its owner, a follow or unfollow, an invitation, or a join or leave.
-- If the item is deleted, or no longer refers to `target`, the receiver removes the reply, like or mention it recorded.
+- If the check passes, the receiver records the reference: a reply or reaction under the target item, a mention for its owner, a follow or unfollow, an invitation, or a join or leave.
+- If the item is deleted, or no longer refers to `target`, the receiver removes the reply, reaction or mention it recorded.
 
 ### Outside Atoll
 
@@ -270,10 +307,10 @@ There is no separate request for replies. When an item is fetched by `id`, its `
 }
 ```
 
-- The list holds links only. Readers fetch each reply from its own domain.
+- The list holds links only, except that a public reaction also has its `emoji`. Readers fetch each reply from its own domain.
 - It is left out when the item appears in a feed listing, so a new reply does not count as a change to the item.
 - The author can hide entries.
-- A restricted reply is listed only to members of the group it was posted in.
+- A restricted reply is listed only to members of the group it was posted in and to its own author. A public reaction is listed to everyone who may see the item, and a private one to nobody.
 - An entry from outside Atoll has `rel` set to `mention` and carries a `title`.
 
 ## Groups

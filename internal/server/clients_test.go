@@ -161,7 +161,7 @@ func TestMCP(t *testing.T) {
 			t.Errorf("tool %s has no description", tool.Name)
 		}
 	}
-	for _, want := range []string{"post_create", "timeline_get", "follow", "group_create", "curation_annotate", "curation_card_save"} {
+	for _, want := range []string{"post_create", "timeline_get", "follow", "group_create", "curation_annotate", "curation_stack_save"} {
 		if !names[want] {
 			t.Errorf("tool %s is not offered", want)
 		}
@@ -207,21 +207,21 @@ func TestMCP(t *testing.T) {
 
 	callTool("curation_annotate", map[string]any{"items": []any{
 		map[string]any{"id": ids[0], "emphasis": "fold", "reason": "repeats the earlier post"}}})
-	callTool("curation_card_save", map[string]any{"title": "Bob on the tide", "items": ids})
+	callTool("curation_stack_save", map[string]any{"title": "Bob on the tide", "items": ids})
 	curated := must[*app.Timeline](t)(alice.app.Timeline(ctx, app.TimelineQuery{}))
-	cards, posts := 0, 0
+	stacks, posts := 0, 0
 	for _, e := range curated.Entries {
-		if e.Kind == "card" {
-			cards++
-			if len(e.Card.Posts) != 2 {
-				t.Errorf("the card holds %d posts, want 2", len(e.Card.Posts))
+		if e.Kind == "stack" {
+			stacks++
+			if len(e.Stack.Posts) != 2 {
+				t.Errorf("the stack holds %d posts, want 2", len(e.Stack.Posts))
 			}
 		} else {
 			posts++
 		}
 	}
-	if cards != 1 || posts != 1 {
-		t.Errorf("the curated timeline has %d cards and %d posts, want 1 and 1", cards, posts)
+	if stacks != 1 || posts != 1 {
+		t.Errorf("the curated timeline has %d stacks and %d posts, want 1 and 1", stacks, posts)
 	}
 	// The raw view is always there underneath.
 	if raw := timelineTexts(t, alice, app.TimelineQuery{}); len(raw) != 3 {
@@ -238,7 +238,7 @@ func TestMCP(t *testing.T) {
 	// The mention reached Bob.
 	w.settle()
 	kinds := map[string]bool{}
-	for _, n := range must[*app.NotificationList](t)(bob.app.Notifications(ctx, 0, 0)).Notifications {
+	for _, n := range must[*app.NotificationList](t)(bob.app.Notifications(ctx, "", 0)).Notifications {
 		kinds[n.Kind] = true
 	}
 	if !kinds["mention"] || !kinds["follow"] {

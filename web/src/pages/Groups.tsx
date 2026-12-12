@@ -1,49 +1,116 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
-import { Globe, Lock, Plus, UsersRound } from 'lucide-react'
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { ArrowLeft, Plus, UsersRound } from 'lucide-react'
 import { call, errorMessage, useRefresh } from '../lib/api'
-import { displayName, groupPath, tint } from '../lib/format'
-import type { Group } from '../lib/types'
+import { cx, displayName, groupPath, plural } from '../lib/format'
+import type { Group, PostList } from '../lib/types'
 import { useViewer } from '../lib/viewer'
-import { Badge, Button, Choices, Dialog, Empty, ErrorNote, Field, Input, Loading, PageHeader, Textarea, useToast } from '../components/ui'
+import { Composer } from '../components/Composer'
+import { GroupIcon } from '../components/GroupIcon'
+import { LoadMore } from '../components/Layout'
+import { PostCard } from '../components/PostCard'
+import { Button, Choices, Dialog, Empty, ErrorNote, Field, IconButton, Input, Loading, PageHeader, Textarea, useToast } from '../components/ui'
 
-export function GroupIcon({ group, size = 44 }: { group: Pick<Group, 'name' | 'icon' | 'url'>; size?: number }) {
-  if (group.icon) {
-    return <img src={group.icon} alt="" style={{ width: size, height: size }} className="shrink-0 rounded-2xl bg-sunken object-cover" />
+const inside = (group: Group) => group.mine || group.status === 'active'
+
+function useGroups() {
+  return useQuery({ queryKey: ['group', 'list'], queryFn: () => call<{ groups: Group[] }>('group_list') })
+}
+
+export function useGroupPosts(url: string | undefined, enabled = true) {
+  const posts = useInfiniteQuery({
+    queryKey: ['timeline', 'group', url ?? ''],
+    queryFn: ({ pageParam }) => call<PostList>('group_posts', { url, before: pageParam || undefined }),
+    initialPageParam: '',
+    getNextPageParam: (last) => last.next || undefined,
+    enabled,
+  })
+  const { fetchNextPage, hasNextPage, isFetchingNextPage } = posts
+  const loadMore = useCallback(() => void fetchNextPage(), [fetchNextPage])
+  return {
+    ...posts,
+    list: posts.data?.pages.flatMap((page) => page.posts) ?? [],
+    more: <LoadMore hasMore={!!hasNextPage} loading={isFetchingNextPage} onLoad={loadMore} />,
   }
+}
+
+// describeGroup is the line under a group's name.
+export function describeGroup(group: Group): string {
+  const members = group.member_count ?? group.members?.filter((m) => m.status === 'active').length ?? 0
+  return [group.visibility === 'private' ? 'Private group' : 'Public group', members > 0 && plural(members, 'member'), `run by ${group.mine ? 'you' : displayName(group.owner)}`]
+    .filter(Boolean)
+    .join(', ')
+}
+
+// What was posted in all of the owner's groups.
+export function GroupsPage() {
+  const groups = useGroups()
+  const joined = (groups.data?.groups ?? []).filter(inside)
+  const invited = (groups.data?.groups ?? []).filter((g) => g.status === 'invited').length
+  const posts = useGroupPosts(undefined, joined.length > 0)
+  // Writing starts in the group with the latest post.
+  const latest = posts.list[0]?.group?.url
+  const choices = [...joined].sort((a, b) => Number(b.url === latest) - Number(a.url === latest))
+
   return (
-    <span
-      aria-hidden
-      style={{ width: size, height: size, background: tint(group.url), fontSize: size * 0.42 }}
-      className="inline-flex shrink-0 items-center justify-center rounded-2xl font-semibold text-white"
-    >
-      {(group.name.match(/\p{L}|\p{N}/u)?.[0] ?? '#').toUpperCase()}
-    </span>
+    <>
+      <PageHeader title="Groups">
+        <Link to="/groups/manage" className="inline-flex h-8.5 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-accent transition-colors hover:bg-accent-soft">
+          Manage
+          {invited > 0 && <span className="flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-accent px-1 text-[11px] font-semibold text-on-accent">{invited}</span>}
+        </Link>
+      </PageHeader>
+      {groups.isLoading || posts.isLoading ? (
+        <Loading />
+      ) : groups.isError || posts.isError ? (
+        <ErrorNote className="m-4">{errorMessage(groups.error ?? posts.error)}</ErrorNote>
+      ) : joined.length === 0 ? (
+        <Empty title="You are not in a group yet" icon={<UsersRound className="size-5" />}>
+          A group is a shared space run by one person. <Link to="/groups/manage" className="text-accent hover:underline">Start or join one</Link>, and what its members post shows up here.
+        </Empty>
+      ) : (
+        <>
+          <div className="border-b border-line">
+            <Composer groups={choices} />
+          </div>
+          {posts.list.length === 0 && <Empty title="Nothing posted yet">Be the first to write to a group.</Empty>}
+          {posts.list.map((post) => (
+            <PostCard key={post.id} post={post} />
+          ))}
+          {posts.more}
+        </>
+      )}
+    </>
   )
 }
 
-export function GroupsPage() {
+export function ManageGroupsPage() {
   const viewer = useViewer()
   const navigate = useNavigate()
   const refresh = useRefresh()
   const toast = useToast()
   const [creating, setCreating] = useState(false)
+  const [answering, setAnswering] = useState('')
   const [address, setAddress] = useState('')
-  const groups = useQuery({ queryKey: ['group', 'list'], queryFn: () => call<{ groups: Group[] }>('group_list') })
+  const groups = useGroups()
 
   const all = groups.data?.groups ?? []
   const invitations = all.filter((g) => g.status === 'invited')
   const requested = all.filter((g) => g.status === 'requested')
-  const joined = all.filter((g) => g.mine || g.status === 'active')
+  const joined = all.filter(inside)
 
   const answer = async (group: Group, accept: boolean) => {
+    setAnswering(group.url)
     try {
-      await call(accept ? 'group_join' : 'group_leave', { url: group.url })
-      await refresh('group', 'session', 'notifications')
-      toast(accept ? `You joined ${group.name}` : 'Invitation declined')
+      const result = await call<Group | null>(accept ? 'group_join' : 'group_leave', { url: group.url })
+      await refresh('group', 'session', 'notifications', 'timeline')
+      if (!accept) toast(group.status === 'requested' ? 'Request withdrawn' : 'Invitation declined')
+      else toast(result?.status === 'active' ? `You joined ${group.name}` : `Waiting for ${displayName(group.owner)} to let you in`)
     } catch (err) {
       toast(errorMessage(err))
+    } finally {
+      setAnswering('')
     }
   }
 
@@ -54,7 +121,14 @@ export function GroupsPage() {
 
   return (
     <>
-      <PageHeader title="Groups">
+      <PageHeader
+        title="Manage groups"
+        back={
+          <IconButton label="Back" className="-ml-2" onClick={() => navigate('/groups')}>
+            <ArrowLeft className="size-5" />
+          </IconButton>
+        }
+      >
         <Button size="sm" variant="primary" onClick={() => setCreating(true)}>
           <Plus className="size-4" /> New group
         </Button>
@@ -66,45 +140,37 @@ export function GroupsPage() {
         <ErrorNote className="m-4">{errorMessage(groups.error)}</ErrorNote>
       ) : (
         <>
-          {invitations.length > 0 && (
-            <section className="border-b border-line bg-accent-soft/40">
-              <h2 className="px-4 pt-3.5 text-[13px] font-semibold tracking-wide text-accent uppercase">Invitations</h2>
-              {invitations.map((group) => (
-                <div key={group.url} className="flex items-center gap-3 px-4 py-3">
-                  <GroupIcon group={group} />
-                  <Link to={groupPath(group.url, viewer.baseURL)} className="min-w-0 flex-1">
-                    <div className="truncate font-medium">{group.name}</div>
-                    <div className="truncate text-[13px] text-muted">Invited by {displayName(group.owner)}</div>
-                  </Link>
-                  <Button size="sm" variant="ghost" onClick={() => answer(group, false)}>
-                    Decline
-                  </Button>
-                  <Button size="sm" variant="primary" onClick={() => answer(group, true)}>
-                    Join
-                  </Button>
-                </div>
-              ))}
-            </section>
-          )}
-
-          {joined.length === 0 && invitations.length === 0 && requested.length === 0 ? (
-            <Empty title="No groups yet" icon={<UsersRound className="size-5" />}>
-              A group is a shared space run by one person. Start one, or open a group by its address below.
-            </Empty>
-          ) : (
-            [...joined, ...requested].map((group) => (
-              <Link key={group.url} to={groupPath(group.url, viewer.baseURL)} className="flex items-center gap-3 border-b border-line px-4 py-3.5 transition-colors hover:bg-sunken/60">
-                <GroupIcon group={group} />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <span className="truncate font-medium">{group.name}</span>
-                    {group.visibility === 'private' ? <Lock className="size-3.5 shrink-0 text-muted" /> : <Globe className="size-3.5 shrink-0 text-muted" />}
-                  </div>
-                  <div className="truncate text-[13px] text-muted">{group.mine ? 'Run by you' : `Run by ${displayName(group.owner)}`}</div>
-                </div>
-                {group.status === 'requested' && <Badge>Request sent</Badge>}
+          {invitations.map((group) => (
+            <GroupRow key={group.url} group={group} note={`${displayName(group.owner)} invited you`} highlight>
+              <Button size="sm" onClick={() => answer(group, false)}>
+                Decline
+              </Button>
+              <Button size="sm" variant="primary" busy={answering === group.url} onClick={() => answer(group, true)}>
+                Join
+              </Button>
+            </GroupRow>
+          ))}
+          {joined.map((group) => (
+            <GroupRow key={group.url} group={group} note={describeGroup(group)}>
+              <Link
+                to={groupPath(group.url, viewer.baseURL, true)}
+                className="inline-flex h-8 items-center rounded-full border border-line px-3.5 text-[13px] font-medium transition-colors hover:bg-sunken"
+              >
+                {group.mine ? 'Settings' : 'About'}
               </Link>
-            ))
+            </GroupRow>
+          ))}
+          {requested.map((group) => (
+            <GroupRow key={group.url} group={group} note="You asked to join">
+              <Button size="sm" onClick={() => answer(group, false)}>
+                Withdraw
+              </Button>
+            </GroupRow>
+          ))}
+          {all.length === 0 && (
+            <Empty title="No groups yet" icon={<UsersRound className="size-5" />}>
+              Start a group of your own, or open one by its address below.
+            </Empty>
           )}
 
           <div className="px-4 py-5">
@@ -126,8 +192,24 @@ export function GroupsPage() {
         </>
       )}
 
-      {creating && <GroupForm onClose={() => setCreating(false)} onSaved={(group) => navigate(groupPath(group.url, viewer.baseURL))} />}
+      {creating && <GroupForm onClose={() => setCreating(false)} onSaved={(group) => navigate(groupPath(group.url, viewer.baseURL, true))} />}
     </>
+  )
+}
+
+function GroupRow({ group, note, highlight, children }: { group: Group; note: string; highlight?: boolean; children: React.ReactNode }) {
+  const viewer = useViewer()
+  return (
+    <div className={cx('flex items-center gap-3 border-b border-line px-4 py-3.5', highlight && 'bg-accent-soft/50')}>
+      <Link to={groupPath(group.url, viewer.baseURL)} className="group flex min-w-0 flex-1 items-center gap-3">
+        <GroupIcon group={group} />
+        <span className="min-w-0 flex-1 leading-[21px]">
+          <span className="block truncate font-semibold group-hover:underline">{group.name}</span>
+          <span className="block truncate text-sm text-muted">{note}</span>
+        </span>
+      </Link>
+      <span className="flex shrink-0 gap-2">{children}</span>
+    </div>
   )
 }
 

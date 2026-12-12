@@ -2,14 +2,17 @@ package app
 
 import (
 	"context"
+	"strconv"
 
 	"github.com/jysperm/Atoll/internal/wire"
 )
 
 type Notification struct {
-	ID        int64     `json:"id"`
-	Kind      string    `json:"kind" jsonschema:"reply, like, repost, quote, mention, follow, invite (to a group), join_request, member_joined, member_left, group_joined (the owner was admitted) or outside_mention (a page outside Atoll, awaiting approval)"`
-	Actor     Person    `json:"actor"`
+	ID    int64  `json:"id"`
+	Kind  string `json:"kind" jsonschema:"reply, reaction, quote, mention, follow, invite (to a group), join_request, member_joined, member_left, group_joined (the owner was admitted) or outside_mention (a page outside Atoll, awaiting approval)"`
+	Actor Person `json:"actor" jsonschema:"who did it; on reactions, the first of reactors"`
+	// All reactions to one item are told together.
+	Reactors  []Reactor `json:"reactors,omitempty" jsonschema:"who reacted to the target, public reactions first"`
 	Post      *Post     `json:"post,omitempty" jsonschema:"what the actor wrote"`
 	Target    *Post     `json:"target,omitempty" jsonschema:"the owner's item it refers to"`
 	URL       string    `json:"url,omitempty" jsonschema:"the page, for a mention from outside Atoll"`
@@ -30,7 +33,7 @@ func (a *App) notify(ctx context.Context, kind, domain, source, target, group st
 }
 
 // notifyAgain is for events that can truly happen more than once, such as
-// someone following again: it brings the notification back as unread.
+// someone following again, and for reactions, which share a notification: it brings the notification back as unread.
 func (a *App) notifyAgain(ctx context.Context, kind, domain, source, target, group string) {
 	_, err := a.db.ExecContext(ctx, `
 		INSERT INTO notifications (kind, domain, source, target, group_url, created_at) VALUES (?, ?, ?, ?, ?, ?)
@@ -44,30 +47,35 @@ func (a *App) notifyAgain(ctx context.Context, kind, domain, source, target, gro
 type NotificationList struct {
 	Notifications []Notification `json:"notifications"`
 	Unread        int            `json:"unread"`
-	Next          int64          `json:"next,omitempty" jsonschema:"pass as 'before' to get the next page; absent on the last page"`
+	Next          string         `json:"next,omitempty" jsonschema:"pass as 'before' to get the next page; absent on the last page"`
 }
 
-func (a *App) Notifications(ctx context.Context, before int64, limit int) (*NotificationList, error) {
+func (a *App) Notifications(ctx context.Context, before string, limit int) (*NotificationList, error) {
 	limit = clampLimit(limit)
 	where, args := ``, []any{}
-	if before > 0 {
-		where = `WHERE id < ?`
-		args = append(args, before)
+	if before != "" {
+		t, id, err := parsePageCursor(before)
+		if err != nil {
+			return nil, err
+		}
+		n, _ := strconv.ParseInt(id, 10, 64)
+		where = `WHERE (created_at, id) < (?, ?)`
+		args = append(args, t, n)
 	}
 	type row struct {
 		n                     Notification
 		source, target, group string
+		created               int64
 	}
 	var rows []row
 	err := a.each(ctx, `
 		SELECT id, kind, domain, source, target, group_url, created_at, read_at IS NOT NULL
 		FROM notifications `+where+` ORDER BY created_at DESC, id DESC LIMIT ?`, append(args, limit+1), func(s scanner) error {
 		var r row
-		var created int64
-		if err := s.Scan(&r.n.ID, &r.n.Kind, &r.n.Actor.Domain, &r.source, &r.target, &r.group, &created, &r.n.Read); err != nil {
+		if err := s.Scan(&r.n.ID, &r.n.Kind, &r.n.Actor.Domain, &r.source, &r.target, &r.group, &r.created, &r.n.Read); err != nil {
 			return err
 		}
-		r.n.CreatedAt = wire.FormatTime(created)
+		r.n.CreatedAt = wire.FormatTime(r.created)
 		rows = append(rows, r)
 		return nil
 	})
@@ -77,7 +85,8 @@ func (a *App) Notifications(ctx context.Context, before int64, limit int) (*Noti
 	out := &NotificationList{Notifications: []Notification{}}
 	if len(rows) > limit {
 		rows = rows[:limit]
-		out.Next = rows[limit-1].n.ID
+		last := rows[limit-1]
+		out.Next = pageCursor(last.created, strconv.FormatInt(last.n.ID, 10))
 	}
 
 	var postIDs, domains []string
@@ -100,6 +109,15 @@ func (a *App) Notifications(ctx context.Context, before int64, limit int) (*Noti
 	for _, r := range rows {
 		n := r.n
 		n.Actor = people[n.Actor.Domain]
+		if n.Kind == wire.RelReaction {
+			if n.Reactors, err = a.Reactors(ctx, r.target); err != nil {
+				return nil, err
+			}
+			if len(n.Reactors) == 0 {
+				continue
+			}
+			n.Actor = n.Reactors[0].Person
+		}
 		if n.Kind == "outside_mention" {
 			n.URL = r.source
 		} else {

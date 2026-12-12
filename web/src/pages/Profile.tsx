@@ -3,25 +3,26 @@ import { Link } from 'react-router-dom'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { Copy, Rss } from 'lucide-react'
 import { call, errorMessage } from '../lib/api'
-import { displayName } from '../lib/format'
+import { banner, displayName } from '../lib/format'
 import type { PostList, PublicProfile } from '../lib/types'
 import { useViewer } from '../lib/viewer'
 import { LoadMore } from '../components/Layout'
 import { PostCard } from '../components/PostCard'
-import { Avatar, Button, Dialog, Empty, ErrorNote, Loading, useTitle, useToast } from '../components/ui'
+import { Avatar, Button, Dialog, Empty, ErrorNote, Loading, Tabs, useTitle, useToast } from '../components/ui'
 
 export function ProfilePage() {
   const viewer = useViewer()
   const toast = useToast()
   const [following, setFollowing] = useState(false)
+  const [tab, setTab] = useState<'posts' | 'replies'>('posts')
 
   const profile = useQuery({ queryKey: ['public', 'profile'], queryFn: () => call<PublicProfile>('public_profile') })
   // The owner sees everything they posted, restricted items included;
   // visitors see what is public.
   const op = viewer.owner ? 'post_list' : 'public_timeline'
   const posts = useInfiniteQuery({
-    queryKey: [viewer.owner ? 'posts' : 'public', 'timeline'],
-    queryFn: ({ pageParam }) => call<PostList>(op, { before: pageParam || undefined }),
+    queryKey: [viewer.owner ? 'posts' : 'public', 'timeline', tab],
+    queryFn: ({ pageParam }) => call<PostList>(op, { only: tab, before: pageParam || undefined }),
     initialPageParam: '',
     getNextPageParam: (last) => last.next || undefined,
   })
@@ -34,11 +35,11 @@ export function ProfilePage() {
 
   return (
     <>
-      <div className="h-28 bg-linear-to-br from-accent-soft via-sunken to-accent-soft sm:h-36" />
-      <div className="border-b border-line px-4 pb-5">
-        <div className="-mt-11 flex items-end justify-between">
-          <Avatar person={person} size={88} className="ring-4 ring-surface" />
-          <div className="flex gap-2 pb-1">
+      <div className="h-28 sm:h-33" style={{ background: banner(person.domain) }} />
+      <div className="px-5 pb-4">
+        <div className="flex items-start justify-between">
+          <Avatar person={person} size={88} className="-mt-11 ring-4 ring-surface" />
+          <div className="flex gap-2.5 pt-4">
             {profile.data && (
               <a
                 href={profile.data.feed_url}
@@ -75,12 +76,25 @@ export function ProfilePage() {
         )}
       </div>
 
+      <Tabs
+        value={tab}
+        onChange={setTab}
+        options={[
+          { value: 'posts', label: 'Posts' },
+          { value: 'replies', label: 'Replies' },
+        ]}
+      />
+
       {posts.isLoading ? (
         <Loading />
       ) : posts.isError ? (
         <ErrorNote className="m-4">{errorMessage(posts.error)}</ErrorNote>
       ) : list.length === 0 ? (
-        <Empty title="No posts yet">{viewer.owner ? 'What you publish appears here, for anyone who visits.' : `${displayName(person)} has not published anything public.`}</Empty>
+        tab === 'replies' ? (
+          <Empty title="No replies yet" />
+        ) : (
+          <Empty title="No posts yet">{viewer.owner ? 'What you publish appears here, for anyone who visits.' : `${displayName(person)} has not published anything public.`}</Empty>
+        )
       ) : (
         <>
           {list.map((post) => (

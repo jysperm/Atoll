@@ -20,9 +20,10 @@ const (
 )
 
 type Annotation struct {
-	Emphasis string   `json:"emphasis,omitempty" jsonschema:"highlight, fold, or empty"`
-	Tags     []string `json:"tags,omitempty"`
-	Reason   string   `json:"reason,omitempty"`
+	Emphasis string    `json:"emphasis,omitempty" jsonschema:"highlight, fold, or empty"`
+	Tags     []string  `json:"tags,omitempty"`
+	Reason   string    `json:"reason,omitempty"`
+	Replies  *[]string `json:"replies,omitempty" jsonschema:"the replies chosen to appear under the item, when an agent chose them"`
 }
 
 type AnnotationInput struct {
@@ -30,6 +31,7 @@ type AnnotationInput struct {
 	Emphasis *string   `json:"emphasis,omitempty" jsonschema:"highlight to make the item stand out, fold to collapse it to one line, or an empty string for neither"`
 	Tags     *[]string `json:"tags,omitempty" jsonschema:"a few short topic labels shown on the item"`
 	Reason   *string   `json:"reason,omitempty" jsonschema:"one short sentence, shown to the owner, saying why the item is highlighted or folded"`
+	Replies  *[]string `json:"replies,omitempty" jsonschema:"ids of at most 2 replies to show under the item, when others than the default (the latest from people the owner follows) are more worth reading. An empty list shows none."`
 }
 
 // Annotate sets what the agent says about individual timeline items. Fields
@@ -41,13 +43,14 @@ func (a *App) Annotate(ctx context.Context, items []AnnotationInput) error {
 	return a.tx(ctx, func(tx *sql.Tx) error {
 		for _, in := range items {
 			var an Annotation
-			var tags string
-			err := tx.QueryRowContext(ctx, `SELECT emphasis, tags, reason FROM annotations WHERE item_id = ?`, in.ID).
-				Scan(&an.Emphasis, &tags, &an.Reason)
+			var tags, replies string
+			err := tx.QueryRowContext(ctx, `SELECT emphasis, tags, reason, replies FROM annotations WHERE item_id = ?`, in.ID).
+				Scan(&an.Emphasis, &tags, &an.Reason, &replies)
 			if err != nil && !errors.Is(err, sql.ErrNoRows) {
 				return err
 			}
 			json.Unmarshal([]byte(tags), &an.Tags)
+			json.Unmarshal([]byte(replies), &an.Replies)
 			if in.Emphasis != nil {
 				switch *in.Emphasis {
 				case "", emphasisHighlight, emphasisFold:
@@ -67,7 +70,18 @@ func (a *App) Annotate(ctx context.Context, items []AnnotationInput) error {
 			if in.Reason != nil {
 				an.Reason = clip(strings.TrimSpace(*in.Reason), 300)
 			}
-			if an.Emphasis == "" && len(an.Tags) == 0 && an.Reason == "" {
+			if in.Replies != nil {
+				if len(*in.Replies) > maxTopReplies {
+					return invalid("at most %d replies can be shown under an item", maxTopReplies)
+				}
+				for _, id := range *in.Replies {
+					if !a.itemExists(ctx, tx, id) {
+						return invalid("no item %q; load it with post_get first", id)
+					}
+				}
+				an.Replies = in.Replies
+			}
+			if an.Emphasis == "" && len(an.Tags) == 0 && an.Reason == "" && an.Replies == nil {
 				if _, err := tx.ExecContext(ctx, `DELETE FROM annotations WHERE item_id = ?`, in.ID); err != nil {
 					return err
 				}
@@ -80,11 +94,12 @@ func (a *App) Annotate(ctx context.Context, items []AnnotationInput) error {
 			if an.Tags == nil {
 				encoded = []byte("[]")
 			}
+			chosen, _ := json.Marshal(an.Replies)
 			_, err = tx.ExecContext(ctx, `
-				INSERT INTO annotations (item_id, emphasis, tags, reason, updated_at) VALUES (?, ?, ?, ?, ?)
+				INSERT INTO annotations (item_id, emphasis, tags, reason, replies, updated_at) VALUES (?, ?, ?, ?, ?, ?)
 				ON CONFLICT (item_id) DO UPDATE SET emphasis = excluded.emphasis, tags = excluded.tags,
-					reason = excluded.reason, updated_at = excluded.updated_at`,
-				in.ID, an.Emphasis, string(encoded), an.Reason, a.nowMs())
+					reason = excluded.reason, replies = excluded.replies, updated_at = excluded.updated_at`,
+				in.ID, an.Emphasis, string(encoded), an.Reason, string(chosen), a.nowMs())
 			if err != nil {
 				return err
 			}
@@ -101,39 +116,39 @@ func (a *App) itemExists(ctx context.Context, tx *sql.Tx, id string) bool {
 	return tx.QueryRowContext(ctx, `SELECT 1 FROM remote_items WHERE id = ? AND deleted = 0`, id).Scan(&one) == nil
 }
 
-// A card gathers timeline items under a heading the agent writes. Every use
+// A stack gathers timeline items under a heading the agent writes. Every use
 // (one person posting many times about one thing, several people posting the
 // same news, a post too involved to take in at a glance) has the same shape:
 // the first item is shown, the others fold away under it, and the summary
 // is there only when it says something the items do not.
-type Card struct {
-	ID        string  `json:"id"`
-	Title     string  `json:"title"`
-	Summary   string  `json:"summary,omitempty"`
-	Posts     []*Post `json:"posts" jsonschema:"the items, in the order the agent gave; the first is the one shown"`
-	CreatedAt string  `json:"created_at"`
+type Stack struct {
+	ID        string        `json:"id"`
+	Title     string        `json:"title"`
+	Summary   string        `json:"summary,omitempty"`
+	Posts     []*ListedPost `json:"posts" jsonschema:"the items, in the order the agent gave; the first is the one shown"`
+	CreatedAt string        `json:"created_at"`
 
-	// newest is the id of the most recent item, which decides where the card sits.
+	// newest is the id of the most recent item, which decides where the stack sits.
 	newest string
 }
 
-type CardInput struct {
-	ID      string   `json:"id,omitempty" jsonschema:"id of an existing card to replace; leave out to create one"`
+type StackInput struct {
+	ID      string   `json:"id,omitempty" jsonschema:"id of an existing stack to replace; leave out to create one"`
 	Title   string   `json:"title" jsonschema:"a short heading saying what the items are about"`
 	Summary string   `json:"summary,omitempty" jsonschema:"only when it tells the owner something the items do not show at a glance: what many repetitive posts amount to, or the gist of one post too involved to skim. Keep it short; the owner prefers reading people's own words."`
-	Items   []string `json:"items" jsonschema:"ids of the timeline items, the one to show first. The others fold away under it. An item belongs to one card at a time."`
+	Items   []string `json:"items" jsonschema:"ids of the timeline items, the one to show first. The others fold away under it. An item belongs to one stack at a time."`
 }
 
-func (a *App) SaveCard(ctx context.Context, in CardInput) (*Card, error) {
+func (a *App) SaveStack(ctx context.Context, in StackInput) (*Stack, error) {
 	title, summary := strings.TrimSpace(in.Title), strings.TrimSpace(in.Summary)
 	if title == "" {
-		return nil, invalid("the card needs a title")
+		return nil, invalid("the stack needs a title")
 	}
 	if len(title) > 150 {
 		return nil, invalid("the title must be at most 150 characters")
 	}
 	if len(summary) > 1200 {
-		return nil, invalid("the summary must be at most 1200 characters; a card is not the place for a long text")
+		return nil, invalid("the summary must be at most 1200 characters; a stack is not the place for a long text")
 	}
 	seen := map[string]bool{}
 	var items []string
@@ -144,13 +159,13 @@ func (a *App) SaveCard(ctx context.Context, in CardInput) (*Card, error) {
 		}
 	}
 	if len(items) == 0 {
-		return nil, invalid("a card needs at least one item")
+		return nil, invalid("a stack needs at least one item")
 	}
 	if len(items) == 1 && summary == "" {
-		return nil, invalid("a card with a single item needs a summary; otherwise annotate the item instead")
+		return nil, invalid("a stack with a single item needs a summary; otherwise annotate the item instead")
 	}
 	if len(items) > 100 {
-		return nil, invalid("a card merges at most 100 items")
+		return nil, invalid("a stack merges at most 100 items")
 	}
 
 	id := in.ID
@@ -163,12 +178,12 @@ func (a *App) SaveCard(ctx context.Context, in CardInput) (*Card, error) {
 		}
 		if id == "" {
 			id = NewID(10)
-			if _, err := tx.ExecContext(ctx, `INSERT INTO cards (id, title, summary, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`,
+			if _, err := tx.ExecContext(ctx, `INSERT INTO stacks (id, title, summary, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`,
 				id, title, summary, now, now); err != nil {
 				return err
 			}
 		} else {
-			res, err := tx.ExecContext(ctx, `UPDATE cards SET title = ?, summary = ?, updated_at = ? WHERE id = ?`,
+			res, err := tx.ExecContext(ctx, `UPDATE stacks SET title = ?, summary = ?, updated_at = ? WHERE id = ?`,
 				title, summary, now, id)
 			if err != nil {
 				return err
@@ -176,32 +191,32 @@ func (a *App) SaveCard(ctx context.Context, in CardInput) (*Card, error) {
 			if n, _ := res.RowsAffected(); n == 0 {
 				return ErrNotFound
 			}
-			if _, err := tx.ExecContext(ctx, `DELETE FROM card_items WHERE card_id = ?`, id); err != nil {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM stack_items WHERE stack_id = ?`, id); err != nil {
 				return err
 			}
 		}
 		for i, item := range items {
-			if _, err := tx.ExecContext(ctx, `DELETE FROM card_items WHERE item_id = ?`, item); err != nil {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM stack_items WHERE item_id = ?`, item); err != nil {
 				return err
 			}
-			if _, err := tx.ExecContext(ctx, `INSERT INTO card_items (card_id, item_id, position) VALUES (?, ?, ?)`, id, item, i); err != nil {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO stack_items (stack_id, item_id, position) VALUES (?, ?, ?)`, id, item, i); err != nil {
 				return err
 			}
 		}
-		// Cards emptied by the move above have nothing left to show.
-		_, err := tx.ExecContext(ctx, `DELETE FROM cards WHERE id NOT IN (SELECT card_id FROM card_items)`)
+		// Stacks emptied by the move above have nothing left to show.
+		_, err := tx.ExecContext(ctx, `DELETE FROM stacks WHERE id NOT IN (SELECT stack_id FROM stack_items)`)
 		return err
 	})
 	if err != nil {
 		return nil, err
 	}
-	return a.card(ctx, id)
+	return a.stack(ctx, id)
 }
 
-func (a *App) card(ctx context.Context, id string) (*Card, error) {
-	c := &Card{ID: id}
+func (a *App) stack(ctx context.Context, id string) (*Stack, error) {
+	c := &Stack{ID: id}
 	var created int64
-	err := a.db.QueryRowContext(ctx, `SELECT title, summary, created_at FROM cards WHERE id = ?`, id).
+	err := a.db.QueryRowContext(ctx, `SELECT title, summary, created_at FROM stacks WHERE id = ?`, id).
 		Scan(&c.Title, &c.Summary, &created)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
@@ -211,7 +226,7 @@ func (a *App) card(ctx context.Context, id string) (*Card, error) {
 	}
 	c.CreatedAt = wire.FormatTime(created)
 	var ids []string
-	err = a.each(ctx, `SELECT item_id FROM card_items WHERE card_id = ? ORDER BY position`, []any{id}, func(s scanner) error {
+	err = a.each(ctx, `SELECT item_id FROM stack_items WHERE stack_id = ? ORDER BY position`, []any{id}, func(s scanner) error {
 		var item string
 		if err := s.Scan(&item); err != nil {
 			return err
@@ -226,22 +241,23 @@ func (a *App) card(ctx context.Context, id string) (*Card, error) {
 	if err != nil {
 		return nil, err
 	}
-	c.Posts = []*Post{}
+	found := []*Post{}
 	for _, item := range ids {
 		if p := posts[item]; p != nil && !p.Deleted {
-			c.Posts = append(c.Posts, p)
+			found = append(found, p)
 		}
 	}
+	c.Posts = listed(found)
 	for _, p := range c.Posts {
 		if c.newest == "" || p.publishedMs >= posts[c.newest].publishedMs {
 			c.newest = p.ID
 		}
 	}
-	return c, nil
+	return c, a.attachParents(ctx, c.Posts)
 }
 
-func (a *App) DeleteCard(ctx context.Context, id string) error {
-	res, err := a.db.ExecContext(ctx, `DELETE FROM cards WHERE id = ?`, id)
+func (a *App) DeleteStack(ctx context.Context, id string) error {
+	res, err := a.db.ExecContext(ctx, `DELETE FROM stacks WHERE id = ?`, id)
 	if err != nil {
 		return err
 	}
@@ -251,9 +267,9 @@ func (a *App) DeleteCard(ctx context.Context, id string) error {
 	return nil
 }
 
-func (a *App) Cards(ctx context.Context) ([]*Card, error) {
+func (a *App) Stacks(ctx context.Context) ([]*Stack, error) {
 	var ids []string
-	err := a.each(ctx, `SELECT id FROM cards ORDER BY created_at DESC LIMIT 100`, nil, func(s scanner) error {
+	err := a.each(ctx, `SELECT id FROM stacks ORDER BY created_at DESC LIMIT 100`, nil, func(s scanner) error {
 		var id string
 		if err := s.Scan(&id); err != nil {
 			return err
@@ -264,26 +280,102 @@ func (a *App) Cards(ctx context.Context) ([]*Card, error) {
 	if err != nil {
 		return nil, err
 	}
-	cards := make([]*Card, 0, len(ids))
+	stacks := make([]*Stack, 0, len(ids))
 	for _, id := range ids {
-		c, err := a.card(ctx, id)
+		c, err := a.stack(ctx, id)
 		if err != nil {
 			return nil, err
 		}
-		cards = append(cards, c)
+		stacks = append(stacks, c)
 	}
-	return cards, nil
+	return stacks, nil
 }
 
 func (a *App) ClearCuration(ctx context.Context) error {
 	return a.tx(ctx, func(tx *sql.Tx) error {
-		for _, stmt := range []string{`DELETE FROM cards`, `DELETE FROM card_items`, `DELETE FROM annotations`} {
+		for _, stmt := range []string{`DELETE FROM stacks`, `DELETE FROM stack_items`, `DELETE FROM annotations`,
+			`DELETE FROM settings WHERE key = 'topics'`} {
 			if _, err := tx.ExecContext(ctx, stmt); err != nil {
 				return err
 			}
 		}
 		return nil
 	})
+}
+
+// Topics are what people have been talking about lately, shown beside the
+// timeline. They stay until the agent replaces them.
+type Topics struct {
+	Topics    []Topic `json:"topics"`
+	UpdatedAt string  `json:"updated_at,omitempty"`
+}
+
+type Topic struct {
+	Summary string  `json:"summary"`
+	Posts   []*Post `json:"posts"`
+}
+
+type TopicInput struct {
+	Summary string   `json:"summary" jsonschema:"one sentence saying what people are discussing"`
+	Items   []string `json:"items" jsonschema:"ids of 1 to 5 posts that show the discussion best"`
+}
+
+type storedTopics struct {
+	Topics    []TopicInput `json:"topics"`
+	UpdatedAt int64        `json:"updated_at"`
+}
+
+func (a *App) SetTopics(ctx context.Context, topics []TopicInput) (*Topics, error) {
+	if len(topics) > 2 {
+		return nil, invalid("at most 2 topics")
+	}
+	stored := storedTopics{UpdatedAt: a.nowMs()}
+	for _, t := range topics {
+		t.Summary = strings.TrimSpace(t.Summary)
+		if t.Summary == "" || len(t.Summary) > 400 {
+			return nil, invalid("a topic's summary is one sentence, at most 400 characters")
+		}
+		if len(t.Items) == 0 || len(t.Items) > 5 {
+			return nil, invalid("a topic has 1 to 5 items")
+		}
+		posts, err := a.postsByID(ctx, t.Items)
+		if err != nil {
+			return nil, err
+		}
+		for _, id := range t.Items {
+			if posts[id] == nil || posts[id].Deleted {
+				return nil, invalid("no item %q on the timeline", id)
+			}
+		}
+		stored.Topics = append(stored.Topics, t)
+	}
+	encoded, _ := json.Marshal(stored)
+	if err := a.setSetting(ctx, "topics", string(encoded)); err != nil {
+		return nil, err
+	}
+	return a.Topics(ctx)
+}
+
+func (a *App) Topics(ctx context.Context) (*Topics, error) {
+	var stored storedTopics
+	json.Unmarshal([]byte(a.setting(ctx, "topics")), &stored)
+	out := &Topics{Topics: []Topic{}, UpdatedAt: wire.FormatTime(stored.UpdatedAt)}
+	for _, t := range stored.Topics {
+		posts, err := a.postsByID(ctx, t.Items)
+		if err != nil {
+			return nil, err
+		}
+		topic := Topic{Summary: t.Summary}
+		for _, id := range t.Items {
+			if p := posts[id]; p != nil && !p.Deleted {
+				topic.Posts = append(topic.Posts, p)
+			}
+		}
+		if len(topic.Posts) > 0 {
+			out.Topics = append(out.Topics, topic)
+		}
+	}
+	return out, nil
 }
 
 type Feedback struct {

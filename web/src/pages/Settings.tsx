@@ -141,7 +141,7 @@ function TimelineSection() {
         onChange={(event) => setInstructions(event.target.value)}
         rows={5}
         maxLength={8000}
-        placeholder={'For example: Highlight posts from close friends and anything about sailing. Fold reposts of news I have likely seen. Group posts about the same event.'}
+        placeholder={'For example: Highlight posts from close friends and anything about sailing. Fold local news I have likely seen. Gather posts about the same event.'}
       />
       <ErrorNote className="mt-3">{error}</ErrorNote>
       <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -174,7 +174,7 @@ function TimelineSection() {
           toast('Timeline reset')
         }}
       >
-        Every highlight, fold and grouping your agent made is removed, and “For you” goes back to plain time order. Your instructions are kept.
+        Everything your agent highlighted, folded, gathered or wrote about what people are talking about is removed, and “For you” goes back to time order. Your instructions are kept.
       </Confirm>
     </Section>
   )
