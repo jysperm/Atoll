@@ -4,7 +4,8 @@ import type { Profile } from './types'
 // Who is looking at the page: the instance's owner, signed in, or a visitor.
 export interface Viewer {
   owner: boolean
-  dev: boolean
+  // Signing in without a passkey is allowed (--debug-no-auth).
+  noAuth: boolean
   domain: string
   baseURL: string
   profile: Profile
@@ -13,7 +14,7 @@ export interface Viewer {
 
 export const ViewerContext = createContext<Viewer>({
   owner: false,
-  dev: false,
+  noAuth: false,
   domain: '',
   baseURL: '',
   profile: { domain: '', name: '', summary: '' },

@@ -38,7 +38,7 @@ type PostInput struct {
 }
 
 type itemSpec struct {
-	typ, title, source, html, text string
+	typ, title, content            string
 	audience, audienceGroup, group string
 	to                             []string
 	refs                           []wire.Ref
@@ -68,7 +68,7 @@ func (a *App) CreatePost(ctx context.Context, in PostInput) (*Post, error) {
 // resolveInput validates what the owner asked for and fills in everything
 // derived from it. existing is the item being edited, if any.
 func (a *App) resolveInput(ctx context.Context, in PostInput, existing *Post) (*itemSpec, error) {
-	spec := &itemSpec{typ: strings.TrimSpace(in.Type), title: strings.TrimSpace(in.Title), source: strings.TrimSpace(in.Content),
+	spec := &itemSpec{typ: strings.TrimSpace(in.Type), title: strings.TrimSpace(in.Title), content: strings.TrimSpace(in.Content),
 		publishedAt: a.nowMs(), notify: true}
 	if spec.typ == "" {
 		spec.typ = typeNote
@@ -79,7 +79,7 @@ func (a *App) resolveInput(ctx context.Context, in PostInput, existing *Post) (*
 	if len(spec.title) > 300 {
 		return nil, invalid("the title must be at most 300 characters")
 	}
-	if len(spec.source) > 200_000 {
+	if len(spec.content) > 200_000 {
 		return nil, invalid("the content is too long")
 	}
 
@@ -123,10 +123,11 @@ func (a *App) resolveInput(ctx context.Context, in PostInput, existing *Post) (*
 		}
 	}
 
-	var mentions []string
-	spec.html, mentions = a.renderMarkdown(spec.source)
-	spec.text = plainText(spec.html)
+	_, mentions := a.renderMarkdown(spec.content)
 	for _, domain := range mentions {
+		if a.isSelf(domain) {
+			continue
+		}
 		ref := wire.Ref{Rel: wire.RelMention, URL: a.homeOf(domain)}
 		if !seen[ref] {
 			seen[ref] = true
@@ -149,7 +150,7 @@ func (a *App) resolveInput(ctx context.Context, in PostInput, existing *Post) (*
 	if len(spec.media) > 20 {
 		return nil, invalid("at most 20 attachments")
 	}
-	if spec.source == "" && spec.title == "" && len(spec.media) == 0 && len(spec.refs) == 0 {
+	if spec.content == "" && spec.title == "" && len(spec.media) == 0 && len(spec.refs) == 0 {
 		return nil, invalid("there is nothing to publish: give content, a title, media or a reference")
 	}
 
@@ -260,18 +261,14 @@ func (a *App) audienceOfTarget(ctx context.Context, refs []wire.Ref) (group, aud
 // insertItem stores a new item and queues the notifications it calls for.
 func (a *App) insertItem(ctx context.Context, tx *sql.Tx, spec *itemSpec) (string, error) {
 	id := NewID(12)
-	seq, err := nextSeq(ctx, tx)
-	if err != nil {
-		return "", err
-	}
 	// A new item has not been modified, whenever it says it was written.
 	modified := spec.publishedAt
-	_, err = tx.ExecContext(ctx, `
-		INSERT INTO items (id, type, title, source, content_html, content_text, audience, audience_group, group_url,
-			listed, published_at, modified_at, seq)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		id, spec.typ, spec.title, spec.source, spec.html, spec.text, spec.audience, spec.audienceGroup, spec.group,
-		spec.listed, spec.publishedAt, modified, seq)
+	_, err := tx.ExecContext(ctx, `
+		INSERT INTO items (id, type, title, content, audience, audience_group, group_url,
+			listed, published_at, modified_at, changed_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		id, spec.typ, spec.title, spec.content, spec.audience, spec.audienceGroup, spec.group,
+		spec.listed, spec.publishedAt, modified, a.nowMs())
 	if err != nil {
 		return "", err
 	}
@@ -333,7 +330,7 @@ func (a *App) UpdatePost(ctx context.Context, in PostUpdate) (*Post, error) {
 	}
 	localID, _ := a.localItemID(existing.ID)
 
-	merged := PostInput{Type: existing.Type, Title: existing.Title, Content: existing.Source,
+	merged := PostInput{Type: existing.Type, Title: existing.Title, Content: existing.Content,
 		Audience: existing.Audience.Kind, To: existing.Audience.To, AudienceGroup: existing.Audience.Group}
 	for _, m := range existing.Media {
 		merged.Media = append(merged.Media, m.ID)
@@ -377,16 +374,13 @@ func (a *App) UpdatePost(ctx context.Context, in PostUpdate) (*Post, error) {
 		return nil, err
 	}
 	err = a.tx(ctx, func(tx *sql.Tx) error {
-		seq, err := nextSeq(ctx, tx)
-		if err != nil {
-			return err
-		}
-		_, err = tx.ExecContext(ctx, `
-			UPDATE items SET type = ?, title = ?, source = ?, content_html = ?, content_text = ?,
-				audience = ?, audience_group = ?, listed = ?, modified_at = ?, seq = ?
+		now := a.nowMs()
+		_, err := tx.ExecContext(ctx, `
+			UPDATE items SET type = ?, title = ?, content = ?,
+				audience = ?, audience_group = ?, listed = ?, modified_at = ?, changed_at = ?
 			WHERE id = ?`,
-			spec.typ, spec.title, spec.source, spec.html, spec.text, spec.audience, spec.audienceGroup,
-			spec.listed, a.nowMs(), seq, localID)
+			spec.typ, spec.title, spec.content, spec.audience, spec.audienceGroup,
+			spec.listed, now, now, localID)
 		if err != nil {
 			return err
 		}
@@ -428,15 +422,11 @@ func (a *App) DeletePost(ctx context.Context, id string) error {
 	}
 	localID, _ := a.localItemID(existing.ID)
 	err = a.tx(ctx, func(tx *sql.Tx) error {
-		seq, err := nextSeq(ctx, tx)
-		if err != nil {
-			return err
-		}
 		now := a.nowMs()
 		_, err = tx.ExecContext(ctx, `
-			UPDATE items SET title = '', source = '', content_html = '', content_text = '', listed = 0,
-				deleted_at = ?, modified_at = ?, seq = ?
-			WHERE id = ?`, now, now, seq, localID)
+			UPDATE items SET title = '', content = '', listed = 0,
+				deleted_at = ?, modified_at = ?, changed_at = ?
+			WHERE id = ?`, now, now, now, localID)
 		if err != nil {
 			return err
 		}
@@ -527,7 +517,7 @@ func (a *App) React(ctx context.Context, rel, target string, on bool) error {
 	var existing string
 	err := a.db.QueryRowContext(ctx, `
 		SELECT i.id FROM item_refs ir JOIN items i ON i.id = ir.item_id
-		WHERE ir.rel = ? AND ir.url = ? AND i.deleted_at IS NULL AND i.content_text = '' LIMIT 1`, rel, target).Scan(&existing)
+		WHERE ir.rel = ? AND ir.url = ? AND i.deleted_at IS NULL AND i.content = '' LIMIT 1`, rel, target).Scan(&existing)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}

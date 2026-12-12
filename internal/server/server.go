@@ -83,29 +83,19 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/auth/login/begin", s.handleLoginBegin)
 	mux.HandleFunc("POST /api/auth/login/finish", s.handleLoginFinish)
 	mux.HandleFunc("POST /api/auth/logout", s.handleLogout)
-	mux.HandleFunc("POST /api/auth/dev-login", s.handleDevLogin)
+	mux.HandleFunc("POST /api/auth/debug-login", s.handleDebugLogin)
 	mux.HandleFunc("GET /api/auth/credentials", s.owner(s.handleCredentials))
 	mux.HandleFunc("POST /api/auth/tokens", s.owner(s.handleTokenCreate))
 	mux.HandleFunc("DELETE /api/auth/tokens/{id}", s.owner(s.handleTokenDelete))
 	mux.HandleFunc("DELETE /api/auth/passkeys/{id}", s.owner(s.handlePasskeyDelete))
 	mux.HandleFunc("POST /api/upload", s.owner(s.handleUpload))
 	mux.HandleFunc("GET /api/proxy", s.owner(s.handleProxy))
-	mux.HandleFunc("GET /api/oauth/client", s.owner(s.handleOAuthClient))
-	mux.HandleFunc("POST /api/oauth/authorize", s.owner(s.handleOAuthAuthorize))
 	mux.HandleFunc("POST /api/{op}", s.handleOp)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "no such endpoint")
 	})
 
-	// MCP, and the OAuth endpoints MCP clients use to get a token.
 	mux.Handle("/mcp", s.mcp)
-	mux.HandleFunc("GET /.well-known/oauth-protected-resource", s.handleResourceMetadata)
-	mux.HandleFunc("GET /.well-known/oauth-protected-resource/mcp", s.handleResourceMetadata)
-	mux.HandleFunc("GET /.well-known/oauth-authorization-server", s.handleAuthServerMetadata)
-	mux.HandleFunc("POST /oauth/register", s.handleOAuthRegister)
-	mux.HandleFunc("POST /oauth/token", s.handleOAuthToken)
-	mux.HandleFunc("OPTIONS /oauth/", s.handleCORSPreflight)
-	mux.HandleFunc("OPTIONS /.well-known/", s.handleCORSPreflight)
 
 	// The website.
 	mux.HandleFunc("/", s.handlePage)
@@ -141,7 +131,7 @@ func (s *Server) securityHeaders(next http.Handler) http.Handler {
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
-		if !s.cfg.Dev {
+		if !s.cfg.DebugLocalhost {
 			h.Set("Strict-Transport-Security", "max-age=31536000")
 		}
 		next.ServeHTTP(w, r)
@@ -151,7 +141,7 @@ func (s *Server) securityHeaders(next http.Handler) http.Handler {
 // clientIP is the address a request came from. Behind a reverse proxy that
 // is the last address the proxy added; nothing else in the header can be trusted.
 func (s *Server) clientIP(r *http.Request) string {
-	if s.cfg.Listen != "" && !s.cfg.Dev {
+	if s.cfg.Listen != "" && !s.cfg.DebugLocalhost {
 		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
 			parts := strings.Split(xff, ",")
 			return strings.TrimSpace(parts[len(parts)-1])

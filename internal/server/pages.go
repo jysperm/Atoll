@@ -132,12 +132,13 @@ func (s *Server) pageContent(ctx context.Context, urlPath string) (head, root st
 			break
 		}
 		p := thread.Post
-		meta.title = profile.Name + ": " + excerptOf(p, 70)
+		text := strings.Join(strings.Fields(s.app.PlainText(p.Content)), " ")
+		meta.title = profile.Name + ": " + excerpt(text, 70)
 		if p.Title != "" {
 			meta.title = p.Title + " · " + profile.Name
 			meta.kind = "article"
 		}
-		meta.description = clipString(strings.Join(strings.Fields(p.Text), " "), 300)
+		meta.description = clipString(text, 300)
 		meta.url = p.URL
 		meta.image = profile.Avatar
 		for _, m := range p.Media {
@@ -163,8 +164,7 @@ func (s *Server) pageContent(ctx context.Context, urlPath string) (head, root st
 	return meta.html(feedURL), root
 }
 
-func excerptOf(p *app.Post, n int) string {
-	text := strings.Join(strings.Fields(p.Text), " ")
+func excerpt(text string, n int) string {
 	if text == "" {
 		return "a post"
 	}
@@ -215,7 +215,6 @@ func staticPost(p *app.Post, profile app.Profile) string {
 		}
 		b.WriteString(`<p><a class="` + class + `" href="` + e(ref.URL) + `">` + e(ref.URL) + `</a></p>`)
 	}
-	// The content was sanitized when it was stored.
 	b.WriteString(`<div class="e-content">` + p.HTML + `</div>`)
 	for _, m := range p.Media {
 		if strings.HasPrefix(m.Mime, "image/") {

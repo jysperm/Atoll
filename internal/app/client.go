@@ -62,13 +62,13 @@ func publicAddress(addr netip.Addr) bool {
 }
 
 // newHTTPClient builds the client for everything this instance fetches. Other
-// people choose most of those URLs, so outside dev mode the dialer refuses
+// people choose most of those URLs, so unless debugging on localhost the dialer refuses
 // addresses that are not public. The check runs on the resolved address,
 // which also covers redirects and DNS answers that point inward.
 func newHTTPClient(cfg *config.Config, transport http.RoundTripper) *http.Client {
 	if transport == nil {
 		dialer := &net.Dialer{Timeout: 10 * time.Second}
-		if !cfg.Dev {
+		if !cfg.DebugLocalhost {
 			dialer.Control = func(network, address string, _ syscall.RawConn) error {
 				ap, err := netip.ParseAddrPort(address)
 				if err != nil || !publicAddress(ap.Addr()) {
@@ -322,20 +322,6 @@ func clip(s string, n int) string {
 		n--
 	}
 	return s[:n]
-}
-
-func (a *App) FetchDocument(ctx context.Context, rawURL string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	defer cancel()
-	res, err := a.do(ctx, request{url: rawURL, accept: "application/json"})
-	if err != nil {
-		return nil, err
-	}
-	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("%s answered %d", rawURL, res.StatusCode)
-	}
-	return io.ReadAll(io.LimitReader(res.Body, 256<<10))
 }
 
 // FetchMedia fetches a media file for the owner. The request is signed only

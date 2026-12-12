@@ -21,7 +21,7 @@ import {
   X,
 } from 'lucide-react'
 import { call, errorMessage, useRefresh } from '../lib/api'
-import { cx, displayName, fullTime, groupPath, hostOf, itemPath, mediaSrc, personPath, postPath, shortURL, timeAgo } from '../lib/format'
+import { cx, displayName, fullTime, groupPath, hostOf, itemPath, mediaSrc, personPath, plainText, postPath, shortURL, timeAgo } from '../lib/format'
 import type { Media, Post, Ref, Thread } from '../lib/types'
 import { useViewer } from '../lib/viewer'
 import { Composer } from './Composer'
@@ -52,7 +52,7 @@ interface PostViewProps extends PostCardProps {
 
 function isBareRepost(post: Post): Ref | undefined {
   const repostOf = post.refs?.find((r) => r.rel === 'repost')
-  return repostOf && !post.text && !post.title && !(post.media?.length ?? 0) ? repostOf : undefined
+  return repostOf && !post.content && !post.title && !(post.media?.length ?? 0) ? repostOf : undefined
 }
 
 // A repost with nothing added is shown as the original post, so that replies
@@ -122,7 +122,7 @@ function PostView({ post, variant = 'list', curated = false, connected, inThread
         <ChevronRight className="size-4 shrink-0" />
         <Avatar person={post.author} size={20} />
         <span className="shrink-0 font-medium text-soft">{displayName(post.author)}</span>
-        <span className="min-w-0 flex-1 truncate">{post.title || post.text}</span>
+        <span className="min-w-0 flex-1 truncate">{post.title || plainText(post)}</span>
         {annotation.reason && <span className="hidden max-w-[40%] shrink-0 truncate italic sm:block">{annotation.reason}</span>}
       </button>
     )
@@ -138,7 +138,7 @@ function PostView({ post, variant = 'list', curated = false, connected, inThread
     navigate(path)
   }
 
-  const truncated = !focus && (post.text.length > longText || post.type === 'article')
+  const truncated = !focus && (post.content.length > longText || post.type === 'article')
   const highlighted = annotation?.emphasis === 'highlight'
 
   const menu = (
@@ -376,9 +376,9 @@ function Body({ post, truncated, path, replyTo, quoteOf, repostOf, bare, focus }
       )}
       {post.type === 'article' && truncated ? (
         // An article is introduced by its opening lines; the piece itself is read on its own page.
-        <p className="mt-1 line-clamp-3 text-soft">{post.text}</p>
+        <p className="mt-1 line-clamp-3 text-soft">{plainText(post)}</p>
       ) : (
-        (post.html || post.text) && (
+        (post.html || post.content) && (
           <div className={cx(truncated && 'max-h-56 overflow-hidden [mask-image:linear-gradient(to_bottom,black_65%,transparent)]')}>
             {post.html ? (
               <div
@@ -386,7 +386,7 @@ function Body({ post, truncated, path, replyTo, quoteOf, repostOf, bare, focus }
                 dangerouslySetInnerHTML={{ __html: post.html }}
               />
             ) : (
-              <div className="content mt-1 whitespace-pre-wrap">{post.text}</div>
+              <div className="content mt-1 whitespace-pre-wrap">{post.content}</div>
             )}
           </div>
         )
@@ -419,6 +419,8 @@ function Actions({ post, focus, onReply }: { post: Post; focus: boolean; onReply
   useEffect(() => setReposted(!!post.reposted), [post.reposted])
 
   const counts = post.counts ?? { replies: 0, likes: 0, reposts: 0 }
+  // On other people's posts the instance knows only part of what others did.
+  const approx = !post.mine
   // The counts include the owner's own like; follow the button without waiting for a reload.
   const likes = counts.likes + (liked ? 1 : 0) - (post.liked ? 1 : 0)
   const reposts = counts.reposts + (reposted ? 1 : 0) - (post.reposted ? 1 : 0)
@@ -446,12 +448,13 @@ function Actions({ post, focus, onReply }: { post: Post; focus: boolean; onReply
 
   return (
     <div className={cx('-ml-2 flex items-center gap-1', focus ? 'justify-around' : 'mt-1.5 max-w-xs justify-between')}>
-      <ActionButton label="Reply" count={counts.replies} onClick={onReply} hover="hover:text-accent hover:bg-accent-soft">
+      <ActionButton label="Reply" count={counts.replies} approx={approx} onClick={onReply} hover="hover:text-accent hover:bg-accent-soft">
         <MessageCircle className="size-[18px]" />
       </ActionButton>
       <ActionButton
         label={reposted ? 'Undo repost' : 'Repost'}
         count={reposts}
+        approx={approx}
         active={reposted}
         activeClass="text-repost"
         hover="hover:text-repost hover:bg-repost/10"
@@ -462,6 +465,7 @@ function Actions({ post, focus, onReply }: { post: Post; focus: boolean; onReply
       <ActionButton
         label={liked ? 'Unlike' : 'Like'}
         count={likes}
+        approx={approx}
         active={liked}
         activeClass="text-like"
         hover="hover:text-like hover:bg-like/10"
@@ -482,7 +486,7 @@ function Stat({ icon, n }: { icon: ReactNode; n: number }) {
   )
 }
 
-function ActionButton(props: { label: string; count: number; active?: boolean; activeClass?: string; hover: string; onClick: () => void; children: ReactNode }) {
+function ActionButton(props: { label: string; count: number; approx?: boolean; active?: boolean; activeClass?: string; hover: string; onClick: () => void; children: ReactNode }) {
   return (
     <button
       type="button"
@@ -493,7 +497,7 @@ function ActionButton(props: { label: string; count: number; active?: boolean; a
       className={cx('group inline-flex h-8 items-center gap-1 rounded-full pr-2.5 pl-2 text-[13px] transition-colors', props.active ? props.activeClass : 'text-muted', props.hover)}
     >
       {props.children}
-      <span className="min-w-3 tabular-nums">{props.count > 0 ? props.count : ''}</span>
+      <span className="min-w-3 tabular-nums">{props.count > 0 ? `${props.count}${props.approx ? '+' : ''}` : ''}</span>
     </button>
   )
 }
@@ -623,6 +627,7 @@ function Embedded({ url }: { url: string }) {
     )
   }
   const image = post.media?.find((m) => m.mime.startsWith('image/'))
+  const text = plainText(post)
   return (
     <Link
       to={postPath(post, viewer.baseURL)}
@@ -637,7 +642,7 @@ function Embedded({ url }: { url: string }) {
           <span className="shrink-0 text-muted">· {timeAgo(post.published_at)}</span>
         </div>
         {post.title && <div className="mt-1 font-semibold">{post.title}</div>}
-        {post.text && <div className="mt-1 line-clamp-6 whitespace-pre-wrap text-[14.5px] text-soft">{post.text}</div>}
+        {text && <div className="mt-1 line-clamp-6 text-[14.5px] text-soft">{text}</div>}
       </div>
       {image && <img src={mediaSrc(post, image, viewer.owner)} alt={image.alt ?? ''} loading="lazy" className="max-h-72 w-full border-t border-line object-cover" />}
     </Link>

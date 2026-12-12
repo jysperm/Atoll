@@ -180,24 +180,35 @@ function TimelineSection() {
   )
 }
 
-function CopyField({ value, mono = true }: { value: string; mono?: boolean }) {
+function CopyButton({ value }: { value: string }) {
   const [copied, setCopied] = useState(false)
   return (
-    <div className="flex items-center gap-2 rounded-xl border border-line bg-sunken py-1.5 pr-1.5 pl-3.5">
-      <code className={`min-w-0 flex-1 truncate text-[13px] ${mono ? 'font-mono' : ''}`}>{value}</code>
-      <Button
-        size="sm"
-        onClick={async () => {
-          await navigator.clipboard?.writeText(value)
-          setCopied(true)
-          setTimeout(() => setCopied(false), 1600)
-        }}
-      >
-        {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-        {copied ? 'Copied' : 'Copy'}
-      </Button>
-    </div>
+    <Button
+      size="sm"
+      onClick={async () => {
+        await navigator.clipboard?.writeText(value)
+        setCopied(true)
+        setTimeout(() => setCopied(false), 1600)
+      }}
+    >
+      {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+      {copied ? 'Copied' : 'Copy'}
+    </Button>
   )
+}
+
+// What the owner pastes to an agent: everything it needs to connect, the
+// token included, so there is nothing else to configure.
+function agentText(domain: string, created: { token: string; mcp_url: string; api_url: string }): string {
+  const header = `Authorization: Bearer ${created.token}`
+  return `Connect to my Atoll instance, ${domain}: my account on a decentralized social network, where you act as me.
+
+MCP server (Streamable HTTP): ${created.mcp_url}
+HTTP API: POST ${created.api_url}{operation} with a JSON body; the operations are the MCP tools.
+Authenticate every request with this header: ${header}
+
+In Claude Code, add it with:
+claude mcp add --transport http atoll ${created.mcp_url} --header "${header}"`
 }
 
 function CredentialRow({ item, icon, onDelete }: { item: Credential; icon: React.ReactNode; onDelete?: () => void }) {
@@ -225,11 +236,12 @@ function useCredentials() {
 }
 
 function AgentsSection() {
+  const viewer = useViewer()
   const client = useQueryClient()
   const credentials = useCredentials()
   const [naming, setNaming] = useState(false)
   const [name, setName] = useState('')
-  const [created, setCreated] = useState('')
+  const [created, setCreated] = useState<{ token: string; mcp_url: string; api_url: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [removing, setRemoving] = useState<Credential | null>(null)
@@ -238,8 +250,8 @@ function AgentsSection() {
     setBusy(true)
     setError('')
     try {
-      const out = await request<{ token: string }>('POST', '/api/auth/tokens', { name: name.trim() })
-      setCreated(out.token)
+      const out = await request<{ token: string; mcp_url: string; api_url: string }>('POST', '/api/auth/tokens', { name: name.trim() })
+      setCreated(out)
       setName('')
       await client.invalidateQueries({ queryKey: ['credentials'] })
     } catch (err) {
@@ -248,88 +260,60 @@ function AgentsSection() {
       setBusy(false)
     }
   }
+  const close = () => {
+    setNaming(false)
+    setCreated(null)
+  }
 
   const data = credentials.data
+  const text = created ? agentText(viewer.domain, created) : ''
   return (
     <section id="agents" className="scroll-mt-14 border-b border-line px-4 py-6 sm:px-6">
-      <h2 className="flex items-center gap-2 text-[15px] font-semibold">
-        <Bot className="size-4.5 text-accent" /> Agents
-      </h2>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="flex items-center gap-2 text-[15px] font-semibold">
+          <Bot className="size-4.5 text-accent" /> Agents
+        </h2>
+        <Button size="sm" onClick={() => setNaming(true)}>
+          Connect an agent
+        </Button>
+      </div>
       <p className="mt-1 text-sm text-muted">
-        Everything you can do here, an agent can do for you over MCP: publish, read and arrange your timeline, manage groups, import your history.
+        Everything you can do here, an agent can do for you over MCP: publish, read and arrange your timeline, manage groups, import your history. Connecting one gives you a short text to paste to it.
       </p>
       {!data ? (
         <Loading />
+      ) : data.tokens.length === 0 ? (
+        <p className="mt-4 text-[13px] text-muted">No agent is connected yet.</p>
       ) : (
-        <div className="mt-4 space-y-5">
-          <div>
-            <div className="mb-1.5 text-[13px] font-medium text-soft">MCP server address</div>
-            <CopyField value={data.mcp_url} />
-            <p className="mt-2 text-[13px] text-muted">
-              Add it to your agent as a remote MCP server. The first time it connects, it sends you here to approve it. In Claude Code:
-            </p>
-            <div className="mt-2">
-              <CopyField value={`claude mcp add --transport http atoll ${data.mcp_url}`} />
-            </div>
-          </div>
-
-          <div>
-            <div className="flex items-center justify-between">
-              <div className="text-[13px] font-medium text-soft">Access</div>
-              <Button size="sm" onClick={() => setNaming(true)}>
-                New access token
-              </Button>
-            </div>
-            {data.tokens.length === 0 ? (
-              <p className="mt-2 text-[13px] text-muted">Nothing has access yet. Agents you approve and tokens you create are listed here.</p>
-            ) : (
-              <div className="mt-1 divide-y divide-line">
-                {data.tokens.map((token) => (
-                  <CredentialRow key={token.id} item={token} icon={token.kind === 'personal' ? <KeyRound className="size-4" /> : <Bot className="size-4" />} onDelete={() => setRemoving(token)} />
-                ))}
-              </div>
-            )}
-          </div>
+        <div className="mt-3 divide-y divide-line">
+          {data.tokens.map((token) => (
+            <CredentialRow key={token.id} item={token} icon={<Bot className="size-4" />} onDelete={() => setRemoving(token)} />
+          ))}
         </div>
       )}
 
-      <Dialog
-        open={naming}
-        onClose={() => {
-          setNaming(false)
-          setCreated('')
-        }}
-        title={created ? 'Your new access token' : 'New access token'}
-      >
+      <Dialog open={naming} onClose={close} title={created ? 'Paste this to your agent' : 'Connect an agent'} wide={!!created}>
         {created ? (
           <>
-            <p className="mb-3 text-sm text-soft">Copy it now. It is not shown again, and it gives full access to this instance.</p>
-            <CopyField value={created} />
-            <p className="mt-3 text-[13px] text-muted">
-              Send it as <code className="font-mono">Authorization: Bearer …</code> to the MCP address or to <code className="font-mono">/api</code>.
-            </p>
-            <div className="mt-5 flex justify-end">
-              <Button
-                variant="primary"
-                onClick={() => {
-                  setNaming(false)
-                  setCreated('')
-                }}
-              >
+            <p className="mb-3 text-sm text-soft">It holds a key that lets the agent do everything you can do here. It is shown only this once.</p>
+            <pre className="max-h-72 overflow-auto rounded-xl border border-line bg-sunken px-3.5 py-3 font-mono text-[12.5px] leading-relaxed whitespace-pre-wrap break-all">{text}</pre>
+            <div className="mt-5 flex justify-end gap-2">
+              <CopyButton value={text} />
+              <Button variant="primary" onClick={close}>
                 Done
               </Button>
             </div>
           </>
         ) : (
           <>
-            <Field label="What is it for?" hint="For agents and scripts that cannot use the sign-in flow.">
-              <Input value={name} onChange={(event) => setName(event.target.value)} placeholder="Import script" autoFocus maxLength={100} onKeyDown={(event) => event.key === 'Enter' && name.trim() && create()} />
+            <Field label="Which agent is it for?" hint="So you can tell it apart here, and remove its access later.">
+              <Input value={name} onChange={(event) => setName(event.target.value)} placeholder="Claude Code on my laptop" autoFocus maxLength={100} onKeyDown={(event) => event.key === 'Enter' && name.trim() && create()} />
             </Field>
             <ErrorNote className="mt-3">{error}</ErrorNote>
             <div className="mt-5 flex justify-end gap-2">
-              <Button onClick={() => setNaming(false)}>Cancel</Button>
+              <Button onClick={close}>Cancel</Button>
               <Button variant="primary" busy={busy} disabled={!name.trim()} onClick={create}>
-                Create token
+                Continue
               </Button>
             </div>
           </>
@@ -338,14 +322,14 @@ function AgentsSection() {
       <Confirm
         open={!!removing}
         onClose={() => setRemoving(null)}
-        title={`Remove access for ${removing?.name ?? ''}?`}
-        action="Remove access"
+        title={`Disconnect ${removing?.name ?? ''}?`}
+        action="Disconnect"
         onConfirm={async () => {
           await request('DELETE', '/api/auth/tokens/' + encodeURIComponent(removing!.id))
           await client.invalidateQueries({ queryKey: ['credentials'] })
         }}
       >
-        Whatever uses it stops working at once.
+        Its key stops working at once.
       </Confirm>
     </section>
   )

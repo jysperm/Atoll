@@ -152,3 +152,18 @@ func visibleTo(requester string) (string, []any) {
 			WHERE gm.group_url = i.audience_group AND gm.domain = ? AND gm.status = 'active' AND g.status = 'active')))`,
 		[]any{requester, requester, requester}
 }
+
+// newSince returns a SQL condition, to be used together with visibleTo, that
+// holds for the items that changed at or after a time or that the requester
+// gained access to at or after it: the owner followed them, or they became a
+// member of the group. Both are times on this instance's clock, so the
+// instance need not remember what any requester has already fetched.
+func newSince(requester string, since int64) (string, []any) {
+	return `(i.changed_at >= ?
+		OR (i.deleted_at IS NULL AND i.audience = 'following' AND EXISTS (
+			SELECT 1 FROM follows f WHERE f.domain = ? AND f.created_at >= ?))
+		OR (i.deleted_at IS NULL AND i.audience = 'group' AND EXISTS (
+			SELECT 1 FROM group_members gm
+			WHERE gm.group_url = i.audience_group AND gm.domain = ? AND gm.active_since >= ?)))`,
+		[]any{since, requester, since, requester, since}
+}

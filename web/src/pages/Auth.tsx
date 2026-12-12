@@ -1,12 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Fingerprint, ShieldCheck } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
+import { Fingerprint } from 'lucide-react'
 import { errorMessage, request } from '../lib/api'
 import { useViewer } from '../lib/viewer'
 import { passkeysSupported, registerPasskey, signInWithPasskey } from '../lib/webauthn'
 import { Panel } from '../components/Layout'
-import { Button, ErrorNote, Field, Input, Loading } from '../components/ui'
+import { Button, ErrorNote, Field, Input } from '../components/ui'
 
 // Only paths on this site are followed after signing in.
 function safeNext(value: string | null, fallback: string): string {
@@ -103,9 +103,9 @@ function SignIn({ onDone }: { onDone: () => void }) {
       <Button variant="primary" className="w-full" busy={busy === 'passkey'} disabled={!passkeysSupported() || !!busy} onClick={() => run('passkey', signInWithPasskey)}>
         <Fingerprint className="size-4" /> Sign in with a passkey
       </Button>
-      {viewer.dev && (
-        <Button className="w-full" busy={busy === 'dev'} disabled={!!busy} onClick={() => run('dev', () => request('POST', '/api/auth/dev-login'))}>
-          Sign in without a passkey (development mode)
+      {viewer.noAuth && (
+        <Button className="w-full" busy={busy === 'debug'} disabled={!!busy} onClick={() => run('debug', () => request('POST', '/api/auth/debug-login'))}>
+          Sign in without a passkey (debug mode)
         </Button>
       )}
       <p className="pt-1 text-center text-[13px] text-muted">
@@ -127,95 +127,6 @@ export function LoginPage() {
       <Link to="/" className="mt-4 block text-center text-sm text-muted hover:text-ink">
         Back to the site
       </Link>
-    </Panel>
-  )
-}
-
-// The consent step of the OAuth flow an agent goes through to get access.
-export function ConsentPage() {
-  const viewer = useViewer()
-  const [search] = useSearchParams()
-  const [busy, setBusy] = useState('')
-  const [error, setError] = useState('')
-  const clientID = search.get('client_id') ?? ''
-  const redirectURI = search.get('redirect_uri') ?? ''
-
-  const client = useQuery({
-    queryKey: ['oauth-client', clientID, redirectURI],
-    queryFn: () => request<{ name: string; redirect_host: string }>('GET', '/api/oauth/client?' + new URLSearchParams({ client_id: clientID, redirect_uri: redirectURI })),
-    enabled: viewer.owner,
-    retry: false,
-  })
-
-  useEffect(() => {
-    document.title = 'Approve access · Atoll'
-  }, [])
-
-  if (!viewer.owner) {
-    return (
-      <Panel title="Sign in to continue" subtitle="An application is asking for access to this Atoll instance.">
-        <SignIn onDone={() => {}} />
-      </Panel>
-    )
-  }
-
-  const decide = async (approve: boolean) => {
-    setBusy(approve ? 'approve' : 'deny')
-    setError('')
-    try {
-      const out = await request<{ redirect: string }>('POST', '/api/oauth/authorize', {
-        client_id: clientID,
-        redirect_uri: redirectURI,
-        state: search.get('state') ?? '',
-        response_type: search.get('response_type') ?? 'code',
-        code_challenge: search.get('code_challenge') ?? '',
-        code_challenge_method: search.get('code_challenge_method') ?? '',
-        approve,
-      })
-      window.location.href = out.redirect
-    } catch (err) {
-      setError(errorMessage(err))
-      setBusy('')
-    }
-  }
-
-  if (client.isLoading) {
-    return (
-      <Panel title="Approve access">
-        <Loading />
-      </Panel>
-    )
-  }
-  if (!client.data) {
-    return (
-      <Panel title="This request cannot be approved">
-        <ErrorNote>{errorMessage(client.error ?? new Error('The application did not identify itself.'))}</ErrorNote>
-        <p className="mt-3 text-sm text-muted">Nothing was shared. Close this page and start again from the application.</p>
-      </Panel>
-    )
-  }
-
-  return (
-    <Panel title="Approve access" subtitle={<><b className="font-semibold text-ink">{client.data.name}</b> wants to act for you on {viewer.domain}.</>}>
-      <div className="flex gap-3 rounded-2xl bg-sunken p-3.5 text-sm text-soft">
-        <ShieldCheck className="mt-0.5 size-5 shrink-0 text-accent" />
-        <p>
-          It will be able to do everything you can do here: read your timeline and restricted posts, publish and delete as you, follow people, and
-          manage your groups. You can remove its access in Settings at any time.
-        </p>
-      </div>
-      <p className="mt-3 text-[13px] text-muted">
-        After you decide, you are sent back to <b className="font-medium text-soft">{client.data.redirect_host}</b>. Approve only if you started this yourself.
-      </p>
-      <ErrorNote className="mt-3">{error}</ErrorNote>
-      <div className="mt-5 flex gap-2">
-        <Button className="flex-1" busy={busy === 'deny'} disabled={!!busy} onClick={() => decide(false)}>
-          Deny
-        </Button>
-        <Button variant="primary" className="flex-1" busy={busy === 'approve'} disabled={!!busy} onClick={() => decide(true)}>
-          Approve
-        </Button>
-      </div>
     </Panel>
   )
 }

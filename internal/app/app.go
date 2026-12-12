@@ -138,17 +138,6 @@ func (a *App) tx(ctx context.Context, fn func(tx *sql.Tx) error) error {
 	return tx.Commit()
 }
 
-// nextSeq advances the change log position. Every change to an item that a
-// subscriber should learn about takes a new one.
-func nextSeq(ctx context.Context, tx *sql.Tx) (int64, error) {
-	var seq int64
-	err := tx.QueryRowContext(ctx, `
-		INSERT INTO settings (key, value) VALUES ('seq', '1')
-		ON CONFLICT (key) DO UPDATE SET value = CAST(value AS INTEGER) + 1
-		RETURNING CAST(value AS INTEGER)`).Scan(&seq)
-	return seq, err
-}
-
 func (a *App) setting(ctx context.Context, key string) string {
 	var v string
 	a.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = ?`, key).Scan(&v)
@@ -231,7 +220,7 @@ func (a *App) domainOfHome(raw string) (string, bool) {
 }
 
 var domainPattern = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`)
-var devDomainPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d{1,5})?$`)
+var localDomainPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d{1,5})?$`)
 
 // NormalizeDomain accepts the ways people write a domain ("alice.example",
 // "@alice.example", "https://alice.example/") and returns the bare domain.
@@ -245,8 +234,8 @@ func (a *App) NormalizeDomain(s string) (string, error) {
 		s = s[:i]
 	}
 	pattern := domainPattern
-	if a.cfg.Dev {
-		pattern = devDomainPattern
+	if a.cfg.DebugLocalhost {
+		pattern = localDomainPattern
 	}
 	if !pattern.MatchString(s) {
 		return "", invalid("%q is not a domain", s)

@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
-	"database/sql"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -43,7 +42,7 @@ func hashToken(token string) string {
 
 // --- Sessions ---
 
-// cookieName differs per port in dev mode, where several instances share
+// cookieName differs per port on localhost, where several instances share
 // the host name localhost and would otherwise overwrite each other's cookie.
 func (s *Server) cookieName() string {
 	if _, port, err := net.SplitHostPort(s.cfg.Domain); err == nil {
@@ -67,7 +66,7 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request) error {
 		Path:     "/",
 		Expires:  now.Add(sessionLifetime),
 		HttpOnly: true,
-		Secure:   !s.cfg.Dev,
+		Secure:   !s.cfg.DebugLocalhost,
 		SameSite: http.SameSiteLaxMode,
 	})
 	return nil
@@ -84,8 +83,7 @@ func (s *Server) isOwner(r *http.Request) bool {
 		}
 	}
 	if token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok {
-		_, err := s.verifyToken(r.Context(), token)
-		return err == nil
+		return s.validToken(r.Context(), token)
 	}
 	return false
 }
@@ -104,7 +102,7 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(s.cookieName()); err == nil {
 		s.app.DB().ExecContext(r.Context(), `DELETE FROM sessions WHERE hash = ?`, hashToken(c.Value))
 	}
-	http.SetCookie(w, &http.Cookie{Name: s.cookieName(), Path: "/", MaxAge: -1, HttpOnly: true, Secure: !s.cfg.Dev, SameSite: http.SameSiteLaxMode})
+	http.SetCookie(w, &http.Cookie{Name: s.cookieName(), Path: "/", MaxAge: -1, HttpOnly: true, Secure: !s.cfg.DebugLocalhost, SameSite: http.SameSiteLaxMode})
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
@@ -113,7 +111,7 @@ func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{
 		"owner":    s.isOwner(r),
 		"setup":    s.passkeyCount(ctx) == 0,
-		"dev":      s.cfg.Dev,
+		"no_auth":  s.cfg.DebugNoAuth,
 		"domain":   s.cfg.Domain,
 		"base_url": s.cfg.BaseURL(),
 		"profile":  s.app.Profile(ctx),
@@ -125,10 +123,10 @@ func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-// handleDevLogin signs in without a passkey. It exists only in dev mode,
-// where automated tests have no authenticator.
-func (s *Server) handleDevLogin(w http.ResponseWriter, r *http.Request) {
-	if !s.cfg.Dev {
+// handleDebugLogin signs in without a passkey, for tests, which have no
+// authenticator, and for trying Atoll out.
+func (s *Server) handleDebugLogin(w http.ResponseWriter, r *http.Request) {
+	if !s.cfg.DebugNoAuth {
 		writeError(w, http.StatusNotFound, "no such endpoint")
 		return
 	}
@@ -397,7 +395,6 @@ func (s *Server) handleLoginFinish(w http.ResponseWriter, r *http.Request) {
 type credentialInfo struct {
 	ID        string `json:"id"`
 	Name      string `json:"name"`
-	Kind      string `json:"kind,omitempty"`
 	CreatedAt string `json:"created_at"`
 	LastUsed  string `json:"last_used,omitempty"`
 }
@@ -419,12 +416,7 @@ func (s *Server) handleCredentials(w http.ResponseWriter, r *http.Request) {
 	}
 	rows.Close()
 
-	// An OAuth client holds an access and a refresh token; show it once.
-	rows, err = s.app.DB().QueryContext(ctx, `
-		SELECT t.id, t.kind, CASE WHEN t.kind = 'personal' THEN t.name ELSE COALESCE(c.name, t.client_id) END,
-			t.created_at, t.last_used_at
-		FROM tokens t LEFT JOIN oauth_clients c ON c.id = t.client_id
-		WHERE t.kind IN ('personal', 'refresh') ORDER BY t.created_at DESC`)
+	rows, err = s.app.DB().QueryContext(ctx, `SELECT id, name, created_at, last_used_at FROM tokens ORDER BY created_at DESC`)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -432,12 +424,12 @@ func (s *Server) handleCredentials(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var c credentialInfo
 		var created, used int64
-		rows.Scan(&c.ID, &c.Kind, &c.Name, &created, &used)
+		rows.Scan(&c.ID, &c.Name, &created, &used)
 		c.CreatedAt, c.LastUsed = wire.FormatTime(created), wire.FormatTime(used)
 		tokens = append(tokens, c)
 	}
 	rows.Close()
-	writeJSON(w, http.StatusOK, map[string]any{"passkeys": passkeys, "tokens": tokens, "mcp_url": s.cfg.BaseURL() + "/mcp"})
+	writeJSON(w, http.StatusOK, map[string]any{"passkeys": passkeys, "tokens": tokens})
 }
 
 func (s *Server) handlePasskeyDelete(w http.ResponseWriter, r *http.Request) {
@@ -456,63 +448,47 @@ func (s *Server) handleTokenCreate(w http.ResponseWriter, r *http.Request) {
 	json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in)
 	name := strings.TrimSpace(in.Name)
 	if name == "" {
-		name = "Access token"
+		name = "Agent"
 	}
 	token := "atoll_" + randomToken(30)
 	_, err := s.app.DB().ExecContext(r.Context(),
-		`INSERT INTO tokens (id, hash, kind, name, created_at) VALUES (?, ?, 'personal', ?, ?)`,
+		`INSERT INTO tokens (id, hash, name, created_at) VALUES (?, ?, ?, ?)`,
 		app.NewID(12), hashToken(token), clipString(name, 100), s.app.Now().UnixMilli())
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	// The token is shown once and never stored.
-	writeJSON(w, http.StatusOK, map[string]string{"token": token, "name": name})
+	// The token is shown once and never stored. It goes to the agent inside a
+	// short text the owner copies, which says where and how to use it.
+	writeJSON(w, http.StatusOK, map[string]string{"token": token, "name": name, "mcp_url": s.cfg.BaseURL() + "/mcp",
+		"api_url": s.cfg.BaseURL() + "/api/"})
 }
 
 func (s *Server) handleTokenDelete(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-	var grant string
-	err := s.app.DB().QueryRowContext(ctx, `SELECT grant_id FROM tokens WHERE id = ?`, r.PathValue("id")).Scan(&grant)
-	if errors.Is(err, sql.ErrNoRows) {
+	res, err := s.app.DB().ExecContext(r.Context(), `DELETE FROM tokens WHERE id = ?`, r.PathValue("id"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
 		writeError(w, http.StatusNotFound, "not found")
 		return
 	}
-	if grant != "" {
-		s.app.DB().ExecContext(ctx, `DELETE FROM tokens WHERE grant_id = ?`, grant)
-	}
-	s.app.DB().ExecContext(ctx, `DELETE FROM tokens WHERE id = ?`, r.PathValue("id"))
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
-type tokenInfo struct {
-	id      string
-	kind    string
-	expires time.Time
-}
-
-func (s *Server) verifyToken(ctx context.Context, token string) (*tokenInfo, error) {
+func (s *Server) validToken(ctx context.Context, token string) bool {
 	if token == "" {
-		return nil, errors.New("no token")
+		return false
 	}
-	info := &tokenInfo{}
-	var expires int64
-	err := s.app.DB().QueryRowContext(ctx,
-		`SELECT id, kind, expires_at FROM tokens WHERE hash = ? AND kind IN ('personal', 'access')`, hashToken(token)).
-		Scan(&info.id, &info.kind, &expires)
-	if err != nil {
-		return nil, errors.New("unknown token")
+	var id string
+	if s.app.DB().QueryRowContext(ctx, `SELECT id FROM tokens WHERE hash = ?`, hashToken(token)).Scan(&id) != nil {
+		return false
 	}
 	now := s.app.Now()
-	if expires > 0 {
-		info.expires = time.UnixMilli(expires)
-		if now.After(info.expires) {
-			return nil, errors.New("token expired")
-		}
-	}
 	s.app.DB().ExecContext(ctx, `UPDATE tokens SET last_used_at = ? WHERE id = ? AND last_used_at < ?`,
-		now.UnixMilli(), info.id, now.Add(-time.Minute).UnixMilli())
-	return info, nil
+		now.UnixMilli(), id, now.Add(-time.Minute).UnixMilli())
+	return true
 }
 
 func clipString(s string, n int) string {

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import { AtSign, Bell, Heart, Link2, MessageCircle, Quote, Repeat2, UserPlus, UsersRound } from 'lucide-react'
 import { call, errorMessage } from '../lib/api'
-import { cx, displayName, groupPath, hostOf, personPath, postPath, timeAgo } from '../lib/format'
+import { cx, displayName, groupPath, hostOf, personPath, plainText, postPath, timeAgo } from '../lib/format'
 import type { Notification, NotificationList } from '../lib/types'
 import { useViewer } from '../lib/viewer'
 import { LoadMore } from '../components/Layout'
@@ -24,15 +24,15 @@ function describe(n: Notification, baseURL: string): Shape {
   const groupTo = n.group ? groupPath(n.group.url, baseURL) : '/groups'
   switch (n.kind) {
     case 'reply':
-      return { icon: <MessageCircle className="text-accent" />, text: <>{who} replied to you</>, excerpt: n.post?.text, to: postTo }
+      return { icon: <MessageCircle className="text-accent" />, text: <>{who} replied to you</>, excerpt: n.post && (n.post.title || plainText(n.post)), to: postTo }
     case 'mention':
-      return { icon: <AtSign className="text-accent" />, text: <>{who} mentioned you</>, excerpt: n.post?.text, to: postTo }
+      return { icon: <AtSign className="text-accent" />, text: <>{who} mentioned you</>, excerpt: n.post && (n.post.title || plainText(n.post)), to: postTo }
     case 'quote':
-      return { icon: <Quote className="text-accent" />, text: <>{who} quoted your post</>, excerpt: n.post?.text, to: postTo }
+      return { icon: <Quote className="text-accent" />, text: <>{who} quoted your post</>, excerpt: n.post && (n.post.title || plainText(n.post)), to: postTo }
     case 'like':
-      return { icon: <Heart className="fill-current text-like" />, text: <>{who} liked your post</>, excerpt: n.target?.text, to: targetTo }
+      return { icon: <Heart className="fill-current text-like" />, text: <>{who} liked your post</>, excerpt: n.target && (n.target.title || plainText(n.target)), to: targetTo }
     case 'repost':
-      return { icon: <Repeat2 className="text-repost" />, text: <>{who} reposted your post</>, excerpt: n.target?.text, to: targetTo }
+      return { icon: <Repeat2 className="text-repost" />, text: <>{who} reposted your post</>, excerpt: n.target && (n.target.title || plainText(n.target)), to: targetTo }
     case 'follow':
       return { icon: <UserPlus className="text-accent" />, text: <>{who} followed you</>, to: personPath(n.actor.domain) }
     case 'invite':
@@ -53,7 +53,7 @@ function describe(n: Notification, baseURL: string): Shape {
             <b className="font-semibold">{n.url ? hostOf(n.url) : 'A page'}</b> linked to your post. It is waiting for your approval.
           </>
         ),
-        excerpt: n.target?.text,
+        excerpt: n.target && (n.target.title || plainText(n.target)),
         to: targetTo,
       }
     default:
@@ -113,7 +113,7 @@ export function NotificationsPage() {
                   <span className="block">
                     {shape.text} <span className="text-[13px] text-muted">· {timeAgo(n.created_at)}</span>
                   </span>
-                  {shape.excerpt && <span className="mt-0.5 line-clamp-2 block text-sm text-muted">{shape.excerpt}</span>}
+                  {shape.excerpt && <span className="mt-0.5 line-clamp-2 text-sm text-muted">{shape.excerpt}</span>}
                 </span>
               </Link>
             )

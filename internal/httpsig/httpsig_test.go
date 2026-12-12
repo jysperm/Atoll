@@ -30,7 +30,7 @@ func TestRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now()
-	target := "https://bob.example/atoll/feed?since=c12&group=https%3A%2F%2Fcarol.example%2Fg%2Fx"
+	target := "https://bob.example/atoll/feed?since=2026-12-12T09%3A30%3A00Z&group=https%3A%2F%2Fcarol.example%2Fg%2Fx"
 
 	req := signed(t, key, "GET", target, nil, now)
 	sig, err := Parse(req, target, nil)

@@ -30,7 +30,7 @@ Curating the timeline
 The owner reads the timeline on their own site. You can shape what they see there with the curation tools, which work after the fact: nothing is hidden or rewritten, and the owner can always switch to plain chronological order.
 - Start with curation_get for the owner's standing instructions and their recent feedback, then read the timeline with timeline_get (view "chronological", since the reviewed_until time).
 - Highlight sparingly. Fold what the instructions say the owner does not care for. Leave everything else untouched: an ordinary post needs no annotation, no tags and no reason.
-- Merge posts into a card only when they belong together: the same news from several people, or several friends posting about one thing.
+- Gather posts into a card only when they belong together: one person posting many times about one thing, the same news from several people, or several friends posting about one event.
 - Do not summarize ordinary posts. The owner wants to read people's own words. Write a summary only when duplicates are truly excessive, or to state what posts from several sources have in common; keep it short.
 - When you are done, call curation_mark_reviewed. When the owner tells you a lasting preference, save it with curation_instructions_set.`
 
@@ -55,16 +55,16 @@ func (s *Server) newMCPHandler() http.Handler {
 			DisableLocalhostProtection: true,
 		})
 
+	// Agents are given a token by the owner, copied from the settings page;
+	// there is no OAuth flow to point them to.
 	verify := func(ctx context.Context, token string, _ *http.Request) (*auth.TokenInfo, error) {
-		info, err := s.verifyToken(ctx, token)
-		if err != nil {
+		if !s.validToken(ctx, token) {
 			return nil, auth.ErrInvalidToken
 		}
-		return &auth.TokenInfo{UserID: s.cfg.Domain, Expiration: info.expires}, nil
+		return &auth.TokenInfo{UserID: s.cfg.Domain}, nil
 	}
 	protected := auth.RequireBearerToken(verify, &auth.RequireBearerTokenOptions{
-		ResourceMetadataURL: s.cfg.BaseURL() + "/.well-known/oauth-protected-resource",
-		// Personal access tokens do not expire.
+		// Tokens last until the owner removes them.
 		AllowMissingExpiration: true,
 	})(handler)
 
@@ -77,6 +77,15 @@ func (s *Server) newMCPHandler() http.Handler {
 		w.Header().Set("Access-Control-Expose-Headers", "WWW-Authenticate")
 		protected.ServeHTTP(w, r)
 	})
+}
+
+func (s *Server) handleCORSPreflight(w http.ResponseWriter, r *http.Request) {
+	h := w.Header()
+	h.Set("Access-Control-Allow-Origin", "*")
+	h.Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+	h.Set("Access-Control-Allow-Headers", "Content-Type, Authorization, MCP-Protocol-Version")
+	h.Set("Access-Control-Max-Age", "86400")
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func addPrompts(server *mcp.Server) {
@@ -95,7 +104,7 @@ func addPrompts(server *mcp.Server) {
 
 1. Call curation_get. Read my instructions and my feedback.
 2. Call timeline_refresh, then read what is new with timeline_get (view "chronological", since reviewed_until; page through all of it).
-3. Following my instructions: highlight the few posts I would not want to miss, fold the ones I have said I do not care for, and merge posts that are about the same thing into cards. Leave ordinary posts alone.
+3. Following my instructions: highlight the few posts I would not want to miss, fold the ones I have said I do not care for, and gather posts that are about the same thing into cards. Leave ordinary posts alone.
 4. Do not write summaries of ordinary posts. Summarize only where many posts repeat the same thing or where it helps to say what several sources have in common.
 5. If my feedback shows a lasting preference, fold it into my instructions with curation_instructions_set and resolve those feedback entries.
 6. Call curation_mark_reviewed, then tell me briefly what you did.`)

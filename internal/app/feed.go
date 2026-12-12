@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jysperm/Atoll/internal/wire"
 )
@@ -15,14 +16,11 @@ type FeedQuery struct {
 	// Requester is the verified signer, or "" for an anonymous request.
 	Requester string
 	Groups    []string
-	Since     string
-	Before    string
-	ID        string
+	// Since is an RFC 3339 time; see newSince.
+	Since  string
+	Before string
+	ID     string
 }
-
-// ErrCursorGone tells a subscriber its cursor can no longer be used and it
-// must start over.
-var ErrCursorGone = &Error{Status: 410, Message: "cursor is no longer valid"}
 
 func pageCursor(publishedAt int64, id string) string {
 	return strconv.FormatInt(publishedAt, 36) + "." + id
@@ -35,22 +33,6 @@ func parsePageCursor(s string) (int64, string, error) {
 		return 0, "", invalid("invalid page cursor")
 	}
 	return n, id, nil
-}
-
-func syncCursor(seq int64) string { return "c" + strconv.FormatInt(seq, 36) }
-
-func parseSyncCursor(s string) (int64, bool) {
-	rest, ok := strings.CutPrefix(s, "c")
-	if !ok {
-		return 0, false
-	}
-	n, err := strconv.ParseInt(rest, 36, 64)
-	return n, err == nil && n >= 0
-}
-
-func (a *App) currentSeq(ctx context.Context) int64 {
-	n, _ := strconv.ParseInt(a.setting(ctx, "seq"), 10, 64)
-	return n
 }
 
 func (a *App) Feed(ctx context.Context, q FeedQuery) (*wire.Feed, error) {
@@ -98,73 +80,37 @@ func (a *App) Feed(ctx context.Context, q FeedQuery) (*wire.Feed, error) {
 	query := url.Values{}
 	if len(q.Groups) > 0 {
 		var allowed []string
+		query["group"] = q.Groups
+		feed.FeedURL += "?" + query.Encode()
 		for _, g := range q.Groups {
 			if a.servesGroupTo(ctx, g, q.Requester) {
 				allowed = append(allowed, g)
-				query.Add("group", g)
 			}
 		}
 		if len(allowed) == 0 {
 			// Unknown groups and groups the requester may not read look the
 			// same as groups with nothing posted.
-			feed.Atoll = &wire.FeedMeta{Cursor: syncCursor(a.currentSeq(ctx))}
 			return feed, nil
 		}
 		scope = `i.group_url IN (` + placeholders(len(allowed)) + `)`
 		args = append(anys(allowed), args...)
 	}
-	if len(query) > 0 {
-		feed.FeedURL += "?" + query.Encode()
-	}
-	seqNow := a.currentSeq(ctx)
 
+	where := `WHERE ` + scope + ` AND ` + visible
 	if q.Since != "" {
-		since, ok := parseSyncCursor(q.Since)
-		if !ok || since > seqNow {
-			return nil, ErrCursorGone
-		}
-		tail := `WHERE ` + scope + ` AND ` + visible + ` AND i.seq > ? ORDER BY i.seq ASC LIMIT ?`
-		rows, err := a.db.QueryContext(ctx, `SELECT i.id, i.seq FROM items i `+tail, append(args, since, feedPageSize+1)...)
+		since, err := time.Parse(time.RFC3339, q.Since)
 		if err != nil {
-			return nil, err
+			return nil, invalid("since must be an RFC 3339 time, such as 2026-12-12T09:30:00Z")
 		}
-		var ids []string
-		var seqs []int64
-		for rows.Next() {
-			var id string
-			var seq int64
-			if err := rows.Scan(&id, &seq); err != nil {
-				rows.Close()
-				return nil, err
-			}
-			ids, seqs = append(ids, id), append(seqs, seq)
-		}
-		rows.Close()
-		if err := rows.Err(); err != nil {
-			return nil, err
-		}
-		feed.Atoll = &wire.FeedMeta{Cursor: syncCursor(seqNow)}
-		if len(ids) > feedPageSize {
-			ids = ids[:feedPageSize]
-			feed.Atoll.More = true
-			feed.Atoll.Cursor = syncCursor(seqs[feedPageSize-1])
-		}
-		if len(ids) == 0 {
-			return feed, nil
-		}
-		posts, err := a.loadOwn(ctx, `WHERE i.id IN (`+placeholders(len(ids))+`) ORDER BY i.seq ASC`, anys(ids)...)
-		if err != nil {
-			return nil, err
-		}
-		for _, p := range posts {
-			feed.Items = append(feed.Items, a.wireItem(p))
-		}
-		return feed, nil
+		query.Set("since", q.Since)
+		cond, condArgs := newSince(q.Requester, since.UnixMilli())
+		where += ` AND ` + cond
+		args = append(args, condArgs...)
+	} else {
+		// A plain request is also what ordinary feed readers make, so it leaves
+		// out deletion markers and items that are not meant to be read.
+		where += ` AND i.deleted_at IS NULL AND i.listed = 1`
 	}
-
-	// A plain request is also what ordinary feed readers make, so it leaves
-	// out deletion markers and items that are not meant to be read.
-	where := `WHERE ` + scope + ` AND ` + visible + ` AND i.deleted_at IS NULL AND i.listed = 1`
 	if q.Before != "" {
 		t, id, err := parsePageCursor(q.Before)
 		if err != nil {
@@ -187,7 +133,6 @@ func (a *App) Feed(ctx context.Context, q FeedQuery) (*wire.Feed, error) {
 	for _, p := range posts {
 		feed.Items = append(feed.Items, a.wireItem(p))
 	}
-	feed.Atoll = &wire.FeedMeta{Cursor: syncCursor(seqNow)}
 	return feed, nil
 }
 
@@ -208,13 +153,11 @@ func (a *App) wireItem(p *Post) wire.Item {
 		return item
 	}
 	item.Title = p.Title
-	item.ContentHTML = p.HTML
+	content := p.Content
+	item.ContentText = &content
+	// For feed readers that do not know Atoll. Atoll reads the Markdown.
+	item.ContentHTML, _ = a.renderMarkdown(p.Content)
 	item.DatePublished = p.PublishedAt
-	// JSON Feed wants one of the two content fields on every item.
-	if p.Text != "" || p.HTML == "" {
-		text := p.Text
-		item.ContentText = &text
-	}
 	for _, m := range p.Media {
 		item.Attachments = append(item.Attachments, wire.Attachment{URL: m.URL, MimeType: m.Mime, Title: m.Alt})
 		if item.Image == "" && strings.HasPrefix(m.Mime, "image/") {

@@ -9,16 +9,19 @@ import (
 )
 
 type Config struct {
-	// Domain is the instance's identity. In dev mode it may carry a port.
+	// Domain is the instance's identity. With DebugLocalhost it may carry a port.
 	Domain string
 	// DataDir holds the database, uploaded media and certificates.
 	DataDir string
 	// Listen is a plain HTTP address for running behind a reverse proxy.
 	// When empty the instance serves HTTPS on :443 and obtains its own certificate.
 	Listen string
-	// Dev switches federation to plain HTTP and allows loopback addresses,
-	// so several instances can talk to each other on one machine.
-	Dev          bool
+	// DebugLocalhost switches federation to plain HTTP and allows loopback
+	// addresses, so several instances can talk to each other on one machine.
+	DebugLocalhost bool
+	// DebugNoAuth lets anyone sign in as the owner without a passkey, for
+	// tests and trying things out.
+	DebugNoAuth  bool
 	PollInterval time.Duration
 }
 
@@ -30,16 +33,20 @@ func (c *Config) Validate() error {
 	if strings.ContainsAny(c.Domain, "/ @") {
 		return errors.New("the domain must be a bare host name, such as alice.example")
 	}
-	if _, _, err := net.SplitHostPort(c.Domain); err == nil && !c.Dev {
-		return errors.New("the domain may carry a port only in dev mode")
+	if _, _, err := net.SplitHostPort(c.Domain); err == nil && !c.DebugLocalhost {
+		return errors.New("the domain may carry a port only with --debug-localhost")
 	}
 	// A bare name such as "localhost" can never be an identity, and accepting
 	// it would start a public HTTPS server for it: a mistyped trial run.
-	if !c.Dev && !strings.Contains(c.Domain, ".") {
-		return errors.New("the domain must be a full name, such as alice.example; use --dev to try Atoll on localhost")
+	if !c.DebugLocalhost && !strings.Contains(c.Domain, ".") {
+		return errors.New("the domain must be a full name, such as alice.example; use --debug-localhost to try Atoll on localhost")
 	}
-	if c.Dev && c.Listen == "" {
-		return errors.New("dev mode needs --listen")
+	if c.DebugLocalhost && c.Listen == "" {
+		return errors.New("--debug-localhost needs --listen")
+	}
+	// An instance on the internet without sign-in belongs to whoever finds it.
+	if c.DebugNoAuth && !c.DebugLocalhost {
+		return errors.New("--debug-no-auth is allowed only with --debug-localhost")
 	}
 	if c.DataDir == "" {
 		c.DataDir = "data"
@@ -51,7 +58,7 @@ func (c *Config) Validate() error {
 }
 
 func (c *Config) Scheme() string {
-	if c.Dev {
+	if c.DebugLocalhost {
 		return "http"
 	}
 	return "https"
@@ -62,7 +69,7 @@ func (c *Config) BaseURL() string {
 	return c.Scheme() + "://" + c.Domain
 }
 
-// Hostname is the domain without any dev-mode port.
+// Hostname is the domain without any port.
 func (c *Config) Hostname() string {
 	if host, _, err := net.SplitHostPort(c.Domain); err == nil {
 		return host

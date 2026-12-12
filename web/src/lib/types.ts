@@ -54,9 +54,9 @@ export interface Post {
   mine: boolean
   type: string
   title?: string
+  // Markdown, and the HTML the instance rendered from it.
+  content: string
   html?: string
-  text: string
-  source?: string
   media?: Media[]
   refs?: Ref[]
   visibility: 'public' | 'restricted'
@@ -78,8 +78,7 @@ export interface PostList {
 
 export interface Card {
   id: string
-  style: 'stack' | 'duplicates' | 'digest'
-  title?: string
+  title: string
   summary?: string
   posts: Post[]
   created_at: string
@@ -175,7 +174,7 @@ export interface CurationState {
 export interface Session {
   owner: boolean
   setup: boolean
-  dev: boolean
+  no_auth: boolean
   domain: string
   base_url: string
   profile: Profile
@@ -185,7 +184,6 @@ export interface Session {
 export interface Credential {
   id: string
   name: string
-  kind?: string
   created_at: string
   last_used?: string
 }
@@ -193,7 +191,6 @@ export interface Credential {
 export interface Credentials {
   passkeys: Credential[]
   tokens: Credential[]
-  mcp_url: string
 }
 
 export interface PublicProfile {

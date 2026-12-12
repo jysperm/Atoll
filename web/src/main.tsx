@@ -7,7 +7,7 @@ import { ApiError, errorMessage, useSession } from './lib/api'
 import { ViewerContext, type Viewer } from './lib/viewer'
 import { OwnerOnly, Panel, SiteLayout } from './components/Layout'
 import { Button, ErrorNote, Spinner, ToastProvider } from './components/ui'
-import { ConsentPage, LoginPage, SetupPage } from './pages/Auth'
+import { LoginPage, SetupPage } from './pages/Auth'
 import { GroupPage } from './pages/Group'
 import { GroupsPage } from './pages/Groups'
 import { HomePage } from './pages/Home'
@@ -52,15 +52,15 @@ function App() {
   const data = session.data
   const viewer: Viewer = {
     owner: data.owner,
-    dev: data.dev,
+    noAuth: data.no_auth,
     domain: data.domain,
     baseURL: data.base_url,
     profile: data.profile,
     unread: data.unread ?? 0,
   }
-  // Until the owner has registered a passkey there is no site to show. A
-  // development instance is used without one.
-  const needsSetup = data.setup && !data.owner && !data.dev
+  // Until the owner has registered a passkey there is no site to show,
+  // unless signing in without one is allowed.
+  const needsSetup = data.setup && !data.owner && !data.no_auth
   if (needsSetup && location.pathname !== '/setup') {
     return <Navigate to="/setup" replace />
   }
@@ -70,7 +70,6 @@ function App() {
       <Routes>
         <Route path="/setup" element={<SetupPage needed={needsSetup} />} />
         <Route path="/login" element={<LoginPage />} />
-        <Route path="/oauth/authorize" element={<ConsentPage />} />
 
         <Route element={<SiteLayout />}>
           <Route path="/" element={<ProfilePage />} />

@@ -9,7 +9,6 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"net/url"
-	"strings"
 	"sync"
 	"time"
 
@@ -18,15 +17,20 @@ import (
 
 const (
 	maxBackfillPages = 5
-	maxSyncRounds    = 40
-	maxSyncBackoff   = 6 * time.Hour
+	// Only there to stop a feed that never ends; an agent importing years of
+	// history can put thousands of items into one sync.
+	maxSyncPages   = 200
+	maxSyncBackoff = 6 * time.Hour
+	// Each pull asks again for the last hour before the previous one, since
+	// the two instances' clocks can differ. Storing an item twice is harmless.
+	syncOverlap = time.Hour
 )
 
 type source struct {
 	id       int64
 	domain   string
 	group    string
-	cursor   string
+	fetched  int64 // when the last successful pull started, 0 if none
 	failures int
 }
 
@@ -66,13 +70,7 @@ func (a *App) housekeeping(ctx context.Context) {
 	if err := a.loadKey(ctx); err != nil {
 		a.log.Warn("reloading the signing key", "error", err)
 	}
-	for _, stmt := range []string{
-		`DELETE FROM sessions WHERE expires_at < ?`,
-		`DELETE FROM oauth_codes WHERE expires_at < ?`,
-		`DELETE FROM tokens WHERE expires_at > 0 AND expires_at < ?`,
-	} {
-		a.db.ExecContext(ctx, stmt, now)
-	}
+	a.db.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at < ?`, now)
 	// Copies fetched only to show a thread are not kept forever.
 	a.db.ExecContext(ctx, `
 		DELETE FROM remote_items WHERE in_timeline = 0 AND fetched_at < ?
@@ -89,10 +87,10 @@ func (a *App) SyncAll(ctx context.Context) int {
 
 func (a *App) syncWhere(ctx context.Context, where string, args ...any) int {
 	var due []source
-	a.each(ctx, `SELECT id, domain, group_url, cursor, failures FROM sources WHERE `+where+` ORDER BY next_fetch_at LIMIT 200`, args,
+	a.each(ctx, `SELECT id, domain, group_url, last_fetched_at, failures FROM sources WHERE `+where+` ORDER BY next_fetch_at LIMIT 200`, args,
 		func(s scanner) error {
 			var src source
-			if err := s.Scan(&src.id, &src.domain, &src.group, &src.cursor, &src.failures); err != nil {
+			if err := s.Scan(&src.id, &src.domain, &src.group, &src.fetched, &src.failures); err != nil {
 				return err
 			}
 			due = append(due, src)
@@ -123,7 +121,8 @@ func (a *App) syncWhere(ctx context.Context, where string, args ...any) int {
 func (a *App) syncOne(ctx context.Context, src source) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	cursor, err := a.pull(ctx, src)
+	started := a.nowMs()
+	err := a.pull(ctx, src)
 	now := a.now()
 	if err != nil {
 		a.log.Debug("pulling feed", "domain", src.domain, "group", src.group, "error", err)
@@ -138,74 +137,31 @@ func (a *App) syncOne(ctx context.Context, src source) {
 	// A little jitter keeps an instance from asking everyone at the same moment.
 	next := now.Add(a.cfg.PollInterval + time.Duration(rand.Int64N(int64(a.cfg.PollInterval/10)+1)))
 	a.db.ExecContext(ctx, `
-		UPDATE sources SET cursor = ?, failures = 0, last_error = '', last_fetched_at = ?, next_fetch_at = ? WHERE id = ?`,
-		cursor, now.UnixMilli(), next.UnixMilli(), src.id)
+		UPDATE sources SET failures = 0, last_error = '', last_fetched_at = ?, next_fetch_at = ? WHERE id = ?`,
+		started, next.UnixMilli(), src.id)
 	a.peer(ctx, src.domain, peerDocMaxAge)
 }
 
-func (a *App) pull(ctx context.Context, src source) (string, error) {
+// pull fetches what is new in a feed since the last pull, or, the first
+// time, its most recent pages.
+func (a *App) pull(ctx context.Context, src source) error {
 	params := url.Values{}
 	if src.group != "" {
 		params.Set("group", src.group)
 	}
-	var group *string
-	if src.group != "" {
-		group = &src.group
-	} else {
-		empty := ""
-		group = &empty
+	pages := maxBackfillPages
+	if src.fetched > 0 {
+		pages = maxSyncPages
+		params.Set("since", wire.FormatTime(src.fetched-syncOverlap.Milliseconds()))
 	}
-
-	if src.cursor != "" {
-		cursor := src.cursor
-		for range maxSyncRounds {
-			params.Set("since", cursor)
-			feed, status, err := a.getFeed(ctx, a.feedURL(src.domain, params))
-			if err != nil {
-				return "", err
-			}
-			if status == http.StatusGone {
-				// Our cursor is no longer understood: forget what we had from
-				// this feed and start over.
-				cond, args := sourceItems(src)
-				if _, err := a.db.ExecContext(ctx, `DELETE FROM remote_items WHERE `+cond, args...); err != nil {
-					return "", err
-				}
-				src.cursor = ""
-				return a.pull(ctx, src)
-			}
-			if err := a.storeFeed(ctx, src.domain, feed, group); err != nil {
-				return "", err
-			}
-			if feed.Atoll == nil || feed.Atoll.Cursor == "" {
-				return cursor, nil
-			}
-			cursor = feed.Atoll.Cursor
-			if !feed.Atoll.More {
-				return cursor, nil
-			}
-		}
-		return cursor, nil
-	}
-
-	// First pull: read back through the feed's recent pages.
 	next := a.feedURL(src.domain, params)
-	cursor := ""
-	for page := 0; page < maxBackfillPages && next != ""; page++ {
-		feed, status, err := a.getFeed(ctx, next)
+	for ; pages > 0 && next != ""; pages-- {
+		feed, err := a.getFeed(ctx, next)
 		if err != nil {
-			return "", err
+			return err
 		}
-		if status != http.StatusOK {
-			return "", fmt.Errorf("%s answered %d", src.domain, status)
-		}
-		if err := a.storeFeed(ctx, src.domain, feed, group); err != nil {
-			return "", err
-		}
-		// Changes made while we page are after the first page's cursor, so
-		// that is the one to continue from.
-		if page == 0 && feed.Atoll != nil {
-			cursor = feed.Atoll.Cursor
+		if err := a.storeFeed(ctx, src.domain, feed, &src.group); err != nil {
+			return err
 		}
 		next = ""
 		if u, err := url.Parse(feed.NextURL); err == nil && feed.NextURL != "" &&
@@ -213,23 +169,19 @@ func (a *App) pull(ctx context.Context, src source) (string, error) {
 			next = feed.NextURL
 		}
 	}
-	return cursor, nil
+	return nil
 }
 
-func sourceItems(src source) (string, []any) {
-	return `domain = ? AND group_url = ? AND in_timeline = 1`, []any{src.domain, src.group}
-}
-
-func (a *App) getFeed(ctx context.Context, feedURL string) (*wire.Feed, int, error) {
+func (a *App) getFeed(ctx context.Context, feedURL string) (*wire.Feed, error) {
 	var feed wire.Feed
 	status, err := a.getJSON(ctx, feedURL, true, &feed)
 	if err != nil {
-		return nil, 0, err
+		return nil, err
 	}
-	if status != http.StatusOK && status != http.StatusGone {
-		return nil, status, fmt.Errorf("%s answered %d", feedURL, status)
+	if status != http.StatusOK {
+		return nil, fmt.Errorf("%s answered %d", feedURL, status)
 	}
-	return &feed, status, nil
+	return &feed, nil
 }
 
 func (a *App) storeFeed(ctx context.Context, domain string, feed *wire.Feed, group *string) error {
@@ -259,7 +211,7 @@ func (a *App) storeRemoteItem(ctx context.Context, domain string, item *wire.Ite
 	if meta.Deleted {
 		return a.tx(ctx, func(tx *sql.Tx) error {
 			if _, err := tx.ExecContext(ctx, `
-				UPDATE remote_items SET deleted = 1, listed = 0, title = '', content_html = '', content_text = '',
+				UPDATE remote_items SET deleted = 1, listed = 0, title = '', content = '',
 					attachments = '[]', refs = '[]', modified_at = ?, fetched_at = ?
 				WHERE id = ? AND domain = ?`, now, now, item.ID, domain); err != nil {
 				return err
@@ -279,16 +231,9 @@ func (a *App) storeRemoteItem(ctx context.Context, domain string, item *wire.Ite
 	if a.hostOf(itemURL) != domain {
 		itemURL = item.ID
 	}
-	html := sanitizeHTML(clip(item.ContentHTML, 1<<20))
-	text := ""
+	content := ""
 	if item.ContentText != nil {
-		text = clip(*item.ContentText, 1<<20)
-	}
-	if text == "" {
-		text = plainText(html)
-	}
-	if html == "" && text != "" {
-		html = textToHTML(text)
+		content = clip(*item.ContentText, 1<<20)
 	}
 
 	var attachments []wire.Attachment
@@ -338,17 +283,17 @@ func (a *App) storeRemoteItem(ctx context.Context, domain string, item *wire.Ite
 
 	return a.tx(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `
-			INSERT INTO remote_items (id, domain, url, type, title, content_html, content_text, attachments, refs,
+			INSERT INTO remote_items (id, domain, url, type, title, content, attachments, refs,
 				visibility, group_url, listed, in_timeline, deleted, published_at, modified_at, fetched_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)
 			ON CONFLICT (id) DO UPDATE SET url = excluded.url, type = excluded.type, title = excluded.title,
-				content_html = excluded.content_html, content_text = excluded.content_text,
+				content = excluded.content,
 				attachments = excluded.attachments, refs = excluded.refs, visibility = excluded.visibility,
 				group_url = excluded.group_url, listed = excluded.listed,
 				in_timeline = MAX(remote_items.in_timeline, excluded.in_timeline), deleted = 0,
 				published_at = excluded.published_at, modified_at = excluded.modified_at, fetched_at = excluded.fetched_at
 			WHERE remote_items.domain = excluded.domain`,
-			item.ID, domain, itemURL, typ, clip(item.Title, 300), html, text, string(attachmentsJSON), string(refsJSON),
+			item.ID, domain, itemURL, typ, clip(item.Title, 300), content, string(attachmentsJSON), string(refsJSON),
 			visibility, meta.Group, listed, inTimeline, published, modified, now)
 		if err != nil {
 			return err
@@ -364,16 +309,6 @@ func (a *App) storeRemoteItem(ctx context.Context, domain string, item *wire.Ite
 		}
 		return nil
 	})
-}
-
-func textToHTML(text string) string {
-	var b strings.Builder
-	for _, para := range strings.Split(text, "\n\n") {
-		if para = strings.TrimSpace(para); para != "" {
-			b.WriteString("<p>" + strings.ReplaceAll(escapeHTML(para), "\n", "<br>") + "</p>")
-		}
-	}
-	return b.String()
 }
 
 func ensureSource(ctx context.Context, tx *sql.Tx, domain, group string) error {

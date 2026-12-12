@@ -21,6 +21,9 @@ type GroupRef struct {
 	Name string `json:"name,omitempty"`
 }
 
+// Counts of the owner's own items are complete. Of other people's items the
+// instance knows only the references made by the owner and by people the
+// owner reads, so those counts are a lower bound.
 type Counts struct {
 	Replies int `json:"replies"`
 	Likes   int `json:"likes"`
@@ -42,9 +45,8 @@ type Post struct {
 	Mine        bool        `json:"mine"`
 	Type        string      `json:"type"`
 	Title       string      `json:"title,omitempty"`
+	Content     string      `json:"content" jsonschema:"the body, in Markdown"`
 	HTML        string      `json:"html,omitempty"`
-	Text        string      `json:"text"`
-	Source      string      `json:"source,omitempty" jsonschema:"the Markdown the owner wrote; own items only"`
 	Media       []Media     `json:"media,omitempty"`
 	Refs        []wire.Ref  `json:"refs,omitempty"`
 	Visibility  string      `json:"visibility" jsonschema:"public or restricted"`
@@ -53,7 +55,7 @@ type Post struct {
 	PublishedAt string      `json:"published_at"`
 	ModifiedAt  string      `json:"modified_at,omitempty"`
 	Deleted     bool        `json:"deleted,omitempty"`
-	Counts      *Counts     `json:"counts,omitempty"`
+	Counts      *Counts     `json:"counts,omitempty" jsonschema:"on other people's posts, only what this instance knows of: a lower bound"`
 	Liked       bool        `json:"liked,omitempty" jsonschema:"the owner has liked this item"`
 	Reposted    bool        `json:"reposted,omitempty" jsonschema:"the owner has reposted this item"`
 	Annotation  *Annotation `json:"annotation,omitempty" jsonschema:"what the owner's agent noted about this item"`
@@ -61,12 +63,12 @@ type Post struct {
 	publishedMs int64
 }
 
-type textOnlyKey struct{}
+type markdownOnlyKey struct{}
 
-// TextOnly asks post loaders to leave out HTML. Agents read the text, and
-// sending both doubles what they have to take in.
-func TextOnly(ctx context.Context) context.Context {
-	return context.WithValue(ctx, textOnlyKey{}, true)
+// MarkdownOnly asks post loaders to leave out rendered HTML. Agents read the
+// Markdown, and sending both doubles what they have to take in.
+func MarkdownOnly(ctx context.Context) context.Context {
+	return context.WithValue(ctx, markdownOnlyKey{}, true)
 }
 
 func placeholders(n int) string {
@@ -84,7 +86,7 @@ func anys[T any](in []T) []any {
 	return out
 }
 
-const ownColumns = `i.id, i.type, i.title, i.source, i.content_html, i.content_text, i.audience, i.audience_group,
+const ownColumns = `i.id, i.type, i.title, i.content, i.audience, i.audience_group,
 	i.group_url, i.published_at, i.modified_at, i.deleted_at IS NOT NULL`
 
 // loadOwn loads the owner's items matching a condition on "items i".
@@ -103,7 +105,7 @@ func (a *App) loadOwn(ctx context.Context, tail string, args ...any) ([]*Post, e
 		var localID, audience, audienceGroup, groupURL string
 		var modified int64
 		p := &Post{Author: author, Mine: true}
-		if err := rows.Scan(&localID, &p.Type, &p.Title, &p.Source, &p.HTML, &p.Text, &audience, &audienceGroup,
+		if err := rows.Scan(&localID, &p.Type, &p.Title, &p.Content, &audience, &audienceGroup,
 			&groupURL, &p.publishedMs, &modified, &p.Deleted); err != nil {
 			return nil, err
 		}
@@ -172,7 +174,7 @@ func (a *App) loadOwn(ctx context.Context, tail string, args ...any) ([]*Post, e
 	return posts, a.decorate(ctx, posts)
 }
 
-const remoteColumns = `r.id, r.domain, r.url, r.type, r.title, r.content_html, r.content_text, r.attachments, r.refs,
+const remoteColumns = `r.id, r.domain, r.url, r.type, r.title, r.content, r.attachments, r.refs,
 	r.visibility, r.group_url, r.published_at, r.modified_at, r.deleted,
 	COALESCE(p.name, ''), COALESCE(p.avatar, '')`
 
@@ -189,7 +191,7 @@ func (a *App) loadRemote(ctx context.Context, tail string, args ...any) ([]*Post
 		var attachments, refs, groupURL string
 		var modified int64
 		p := &Post{}
-		if err := rows.Scan(&p.ID, &p.Author.Domain, &p.URL, &p.Type, &p.Title, &p.HTML, &p.Text, &attachments, &refs,
+		if err := rows.Scan(&p.ID, &p.Author.Domain, &p.URL, &p.Type, &p.Title, &p.Content, &attachments, &refs,
 			&p.Visibility, &groupURL, &p.publishedMs, &modified, &p.Deleted, &p.Author.Name, &p.Author.Avatar); err != nil {
 			return nil, err
 		}
@@ -252,21 +254,21 @@ func (a *App) postsByID(ctx context.Context, ids []string) (map[string]*Post, er
 	return out, nil
 }
 
-// decorate fills in what depends on other tables: group names, counts, the
-// owner's own likes and reposts, and the agent's annotations.
+// decorate fills in the rendered HTML and what depends on other tables:
+// group names, counts, the owner's own likes and reposts, and the agent's annotations.
 func (a *App) decorate(ctx context.Context, posts []*Post) error {
 	byID := map[string]*Post{}
 	ids := make([]string, 0, len(posts))
 	groups := map[string]string{}
-	textOnly := ctx.Value(textOnlyKey{}) != nil
+	withHTML := ctx.Value(markdownOnlyKey{}) == nil
 	for _, p := range posts {
 		byID[p.ID] = p
 		ids = append(ids, p.ID)
 		if p.Group != nil {
 			groups[p.Group.URL] = ""
 		}
-		if textOnly {
-			p.HTML = ""
+		if withHTML {
+			p.HTML, _ = a.renderMarkdown(p.Content)
 		}
 	}
 	in, args := placeholders(len(ids)), anys(ids)
@@ -311,9 +313,6 @@ func (a *App) decorate(ctx context.Context, posts []*Post) error {
 			p.Counts.Reposts += n
 		}
 	}
-	// For the owner's items the instance knows every reference it was told
-	// about. For other people's items it only knows those made by the owner
-	// and by people the owner reads, so those counts are a lower bound.
 	err := a.each(ctx, `
 		SELECT target, rel, COUNT(*) FROM mentions
 		WHERE target IN (`+in+`) AND status = 'visible' GROUP BY target, rel`, args, func(s scanner) error {

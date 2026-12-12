@@ -95,7 +95,8 @@ A piece of content is a JSON Feed item.
 {
   "id": "https://alice.example/p/42",
   "url": "https://alice.example/p/42",
-  "content_html": "<p>Agreed, and the north face is even better.</p>",
+  "content_text": "Agreed, and the **north face** is even better.",
+  "content_html": "<p>Agreed, and the <strong>north face</strong> is even better.</p>",
   "date_published": "2026-12-12T09:30:00Z",
   "date_modified": "2026-12-12T09:41:00Z",
   "attachments": [
@@ -112,7 +113,9 @@ A piece of content is a JSON Feed item.
 }
 ```
 
-Times are RFC 3339 and may carry fractional seconds. The standard JSON Feed fields carry the content itself, so any item is readable by a client that knows nothing about its type. Receivers must sanitize `content_html` before showing it.
+Times are RFC 3339 and may carry fractional seconds. The standard JSON Feed fields carry the content itself, so any item is readable by a client that knows nothing about its type.
+
+`content_text` is the content, in Markdown (CommonMark with the GitHub Flavored Markdown extensions). `@domain` in it mentions a person. Instances keep and pass on the Markdown and render it only to show it; raw HTML in it is untrusted, so the rendering must be sanitized. `content_html` is a rendering for feed readers that do not know Atoll; Atoll receivers ignore it.
 
 Members of `_atoll`, all optional:
 
@@ -164,7 +167,7 @@ A deleted item stays in place as a marker, so that others can learn its state fr
 ```
 
 - The content, attachments and references are erased. Only the id and the time of deletion remain.
-- The marker is served to those who could see the item before it was deleted, both when fetching the item and during incremental sync.
+- The marker is served to those who could see the item before it was deleted, both when fetching the item and in responses to `since`. It is kept permanently.
 - Narrowing an item's audience is not announced to those who lose access. Copies they already hold stay as they are. To withdraw an item, the author deletes it and publishes it again.
 - Markers are left out of feed responses that have no `since` parameter, so ordinary feed readers do not show them.
 
@@ -184,7 +187,7 @@ Attachment and image URLs are on the author's domain. Media of a restricted item
 Query parameters:
 
 - `group`: a group URL; may be repeated. The response then holds only items posted in those groups. Without it, the response holds only items not posted in any group.
-- `since`: a cursor from an earlier response, for incremental sync.
+- `since`: an RFC 3339 time. The response holds only what is new since then. See Incremental Sync.
 - `id`: an item id. The response holds that one item. See Fetching One Item.
 
 Older items are reached through `next_url`, as JSON Feed defines.
@@ -204,27 +207,16 @@ A feed never reveals that something was withheld. A requester asking for a group
 
 ### Incremental Sync
 
-Every feed response carries a cursor:
+A subscriber asks for what is new with `since={time}`, and decides itself how far back to ask. The response holds the items for which either of these happened at or after that time:
 
-```json
-{
-  "version": "https://jsonfeed.org/version/1.1",
-  "title": "Alice",
-  "home_page_url": "https://alice.example/",
-  "feed_url": "https://alice.example/atoll/feed",
-  "_atoll": { "cursor": "c8f3a" },
-  "items": []
-}
-```
+- The item was published, edited or deleted. Deleted items appear as markers. This is the time of the change on the author's instance, not `date_published`: history imported today is new today.
+- The requester gained access to the item: the author followed them, or the author's instance learned that they are a member of the group. Someone who gains access therefore receives earlier items too.
 
-A request with `since={cursor}` returns what changed after that cursor, oldest change first:
+Times are by the clock of the instance that answers. The response is a feed like any other, newest item first by `date_published`, with further pages in `next_url`.
 
-- `items` holds items that are new, were edited, or were deleted. Deleted items appear as markers.
-- `_atoll.more` is `true` when there are further changes. The subscriber then asks again with the new cursor.
+A subscriber first fetches the feed without `since`, as far back as it wants to show. After that it asks for everything since it began its previous successful fetch, and somewhat earlier (Atoll uses an hour) to allow for differing clocks. It may therefore receive an item again; an item replaces any earlier copy with the same `id`.
 
-An instance may discard old deletion markers. If it no longer recognizes a cursor it responds `410`. The subscriber then fetches the feed from the start and drops any local item that is no longer in it.
-
-Subscribers should poll every few minutes and use conditional requests (`ETag`).
+Subscribers should poll every few minutes.
 
 ## Notification
 

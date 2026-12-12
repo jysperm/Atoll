@@ -1,8 +1,6 @@
 package server
 
 import (
-	"crypto/sha256"
-	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -32,11 +30,11 @@ func (in *instance) call(t *testing.T, method, path string, header http.Header, 
 	return res, string(data)
 }
 
-// token gives a test a personal access token, as the settings page would.
+// token gives a test an access token, as the settings page would.
 func (in *instance) token(t *testing.T) string {
 	t.Helper()
 	token := "atoll_" + randomToken(30)
-	_, err := in.app.DB().Exec(`INSERT INTO tokens (id, hash, kind, name, created_at) VALUES (?, ?, 'personal', 'test', 0)`,
+	_, err := in.app.DB().Exec(`INSERT INTO tokens (id, hash, name, created_at) VALUES (?, ?, 'test', 0)`,
 		app.NewID(12), hashToken(token))
 	check(t, err)
 	return token
@@ -107,9 +105,9 @@ func TestSetupLinkWorksOnce(t *testing.T) {
 	if res.StatusCode != http.StatusForbidden {
 		t.Errorf("a guessed setup token answered %d, want 403", res.StatusCode)
 	}
-	res, _ = alice.call(t, "POST", "/api/auth/dev-login", nil, "")
+	res, _ = alice.call(t, "POST", "/api/auth/debug-login", nil, "")
 	if res.StatusCode != http.StatusNotFound {
-		t.Errorf("dev-login outside dev mode answered %d, want 404", res.StatusCode)
+		t.Errorf("debug-login without --debug-no-auth answered %d, want 404", res.StatusCode)
 	}
 }
 
@@ -138,10 +136,9 @@ func TestMCP(t *testing.T) {
 	must[*app.Post](t)(bob.app.CreatePost(ctx, app.PostInput{Content: "tide is out"}))
 	must[*app.Post](t)(bob.app.CreatePost(ctx, app.PostInput{Content: "tide is still out"}))
 
-	// Without a token the endpoint points clients at the OAuth metadata.
 	res, _ := alice.call(t, "POST", "/mcp", http.Header{"Content-Type": {"application/json"}}, `{}`)
-	if res.StatusCode != http.StatusUnauthorized || !strings.Contains(res.Header.Get("WWW-Authenticate"), "oauth-protected-resource") {
-		t.Fatalf("unauthenticated MCP answered %d with %q", res.StatusCode, res.Header.Get("WWW-Authenticate"))
+	if res.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated MCP answered %d", res.StatusCode)
 	}
 
 	client := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil)
@@ -199,18 +196,18 @@ func TestMCP(t *testing.T) {
 		post := e.(map[string]any)["post"].(map[string]any)
 		ids = append(ids, post["id"].(string))
 		if _, hasHTML := post["html"]; hasHTML {
-			t.Error("agents should get text, not HTML")
+			t.Error("agents should get Markdown, not HTML")
 		}
 	}
 
 	created := callTool("post_create", map[string]any{"content": "posted by my agent, hello @bob.test"})
-	if created["text"] != "posted by my agent, hello @bob.test" {
+	if created["content"] != "posted by my agent, hello @bob.test" {
 		t.Errorf("post_create returned %+v", created)
 	}
 
 	callTool("curation_annotate", map[string]any{"items": []any{
 		map[string]any{"id": ids[0], "emphasis": "fold", "reason": "repeats the earlier post"}}})
-	callTool("curation_card_save", map[string]any{"style": "duplicates", "items": ids})
+	callTool("curation_card_save", map[string]any{"title": "Bob on the tide", "items": ids})
 	curated := must[*app.Timeline](t)(alice.app.Timeline(ctx, app.TimelineQuery{}))
 	cards, posts := 0, 0
 	for _, e := range curated.Entries {
@@ -246,109 +243,6 @@ func TestMCP(t *testing.T) {
 	}
 	if !kinds["mention"] || !kinds["follow"] {
 		t.Errorf("bob was notified of %v, want mention and follow", kinds)
-	}
-}
-
-func TestOAuthFlow(t *testing.T) {
-	w := newWorld(t, "alice")
-	alice := w.get("alice")
-	ownerToken := alice.token(t)
-	form := http.Header{"Content-Type": {"application/x-www-form-urlencoded"}}
-
-	res, body := alice.call(t, "GET", "/.well-known/oauth-authorization-server", nil, "")
-	var meta map[string]any
-	check(t, json.Unmarshal([]byte(body), &meta))
-	if res.StatusCode != 200 || meta["token_endpoint"] != "https://alice.test/oauth/token" {
-		t.Fatalf("authorization server metadata = %s", body)
-	}
-
-	_, body = alice.call(t, "POST", "/oauth/register", http.Header{"Content-Type": {"application/json"}},
-		`{"client_name":"Test Agent","redirect_uris":["http://localhost:7777/callback"]}`)
-	var client map[string]any
-	check(t, json.Unmarshal([]byte(body), &client))
-	clientID, _ := client["client_id"].(string)
-	if clientID == "" {
-		t.Fatalf("registration returned %s", body)
-	}
-
-	verifier := "a-verifier-that-is-long-enough-to-be-plausible-0123456789"
-	sum := sha256.Sum256([]byte(verifier))
-	challenge := base64.RawURLEncoding.EncodeToString(sum[:])
-	authorize := func(redirect string, approve bool) (int, string) {
-		payload, _ := json.Marshal(map[string]any{
-			"client_id": clientID, "redirect_uri": redirect, "state": "xyz", "response_type": "code",
-			"code_challenge": challenge, "code_challenge_method": "S256", "approve": approve})
-		res, body := alice.call(t, "POST", "/api/oauth/authorize", bearer(ownerToken), string(payload))
-		return res.StatusCode, body
-	}
-
-	// Consent can only be given by the owner, and only towards the client's own address.
-	res, _ = alice.call(t, "POST", "/api/oauth/authorize", http.Header{"Content-Type": {"application/json"}}, `{}`)
-	if res.StatusCode != http.StatusUnauthorized {
-		t.Errorf("anonymous consent answered %d, want 401", res.StatusCode)
-	}
-	if status, _ := authorize("https://evil.test/steal", true); status != http.StatusBadRequest {
-		t.Errorf("an unregistered redirect answered %d, want 400", status)
-	}
-	if _, body := authorize("http://localhost:7777/callback", false); !strings.Contains(body, "access_denied") {
-		t.Errorf("a refusal answered %s", body)
-	}
-
-	// Native clients pick their port at run time.
-	_, body = authorize("http://localhost:51234/callback", true)
-	var answer map[string]string
-	check(t, json.Unmarshal([]byte(body), &answer))
-	back, err := url.Parse(answer["redirect"])
-	check(t, err)
-	code := back.Query().Get("code")
-	if code == "" || back.Query().Get("state") != "xyz" {
-		t.Fatalf("consent answered %s", body)
-	}
-
-	exchange := func(verifier string) (int, map[string]any) {
-		res, body := alice.call(t, "POST", "/oauth/token", form, url.Values{
-			"grant_type": {"authorization_code"}, "code": {code}, "client_id": {clientID},
-			"redirect_uri": {"http://localhost:51234/callback"}, "code_verifier": {verifier}}.Encode())
-		var out map[string]any
-		json.Unmarshal([]byte(body), &out)
-		return res.StatusCode, out
-	}
-	status, tokens := exchange(verifier)
-	if status != http.StatusOK || tokens["access_token"] == nil || tokens["refresh_token"] == nil {
-		t.Fatalf("token exchange answered %d: %+v", status, tokens)
-	}
-	if status, _ := exchange(verifier); status != http.StatusBadRequest {
-		t.Errorf("a code was accepted twice (%d)", status)
-	}
-	access := tokens["access_token"].(string)
-
-	res, body = alice.call(t, "POST", "/api/profile_get", bearer(access), `{}`)
-	if res.StatusCode != http.StatusOK || !strings.Contains(body, "alice.test") {
-		t.Errorf("the access token does not work: %d %s", res.StatusCode, body)
-	}
-
-	// Refreshing replaces both tokens.
-	res, body = alice.call(t, "POST", "/oauth/token", form, url.Values{
-		"grant_type": {"refresh_token"}, "refresh_token": {tokens["refresh_token"].(string)}}.Encode())
-	var refreshed map[string]any
-	check(t, json.Unmarshal([]byte(body), &refreshed))
-	if res.StatusCode != http.StatusOK || refreshed["access_token"] == access {
-		t.Fatalf("refresh answered %d: %s", res.StatusCode, body)
-	}
-	if res, _ := alice.call(t, "POST", "/api/profile_get", bearer(access), `{}`); res.StatusCode != http.StatusUnauthorized {
-		t.Errorf("the old access token still works after a refresh (%d)", res.StatusCode)
-	}
-
-	// A wrong verifier does not redeem a code.
-	_, body = authorize("http://localhost:7777/callback", true)
-	check(t, json.Unmarshal([]byte(body), &answer))
-	back, _ = url.Parse(answer["redirect"])
-	code = back.Query().Get("code")
-	res, _ = alice.call(t, "POST", "/oauth/token", form, url.Values{
-		"grant_type": {"authorization_code"}, "code": {code}, "client_id": {clientID},
-		"redirect_uri": {"http://localhost:7777/callback"}, "code_verifier": {"something else"}}.Encode())
-	if res.StatusCode != http.StatusBadRequest {
-		t.Errorf("a wrong PKCE verifier answered %d, want 400", res.StatusCode)
 	}
 }
 

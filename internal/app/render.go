@@ -18,8 +18,9 @@ var markdown = goldmark.New(
 	goldmark.WithRendererOptions(html.WithHardWraps()),
 )
 
-// sanitizer is applied to everything shown as HTML: the owner's own rendered
-// Markdown and, above all, content received from other instances.
+// Content is stored and exchanged as Markdown and becomes HTML only when it
+// is shown, so every rendering goes through the sanitizer: other instances'
+// Markdown can carry raw HTML.
 var sanitizer = func() *bluemonday.Policy {
 	p := bluemonday.UGCPolicy()
 	p.RequireNoFollowOnLinks(true)
@@ -31,13 +32,16 @@ var sanitizer = func() *bluemonday.Policy {
 func sanitizeHTML(s string) string { return strings.TrimSpace(sanitizer.Sanitize(s)) }
 
 var (
-	mentionPattern    = regexp.MustCompile(`(^|[\s(\[{>])@((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63})\b`)
-	devMentionPattern = regexp.MustCompile(`(^|[\s(\[{>])@([a-z0-9][a-z0-9.-]*[a-z0-9](?::\d{1,5})?)`)
+	mentionPattern      = regexp.MustCompile(`(^|[\s(\[{>])@((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63})\b`)
+	localMentionPattern = regexp.MustCompile(`(^|[\s(\[{>])@([a-z0-9][a-z0-9.-]*[a-z0-9](?::\d{1,5})?)`)
 )
 
-// renderMarkdown turns the owner's Markdown into HTML and returns the domains
-// mentioned in it as "@domain".
+// renderMarkdown turns Markdown into HTML, linking each "@domain", and
+// returns the domains mentioned.
 func (a *App) renderMarkdown(source string) (rendered string, mentions []string) {
+	if source == "" {
+		return "", nil
+	}
 	var buf bytes.Buffer
 	if err := markdown.Convert([]byte(source), &buf); err != nil {
 		return sanitizeHTML(xhtml.EscapeString(source)), nil
@@ -52,8 +56,8 @@ func (a *App) renderMarkdown(source string) (rendered string, mentions []string)
 	}
 
 	pattern := mentionPattern
-	if a.cfg.Dev {
-		pattern = devMentionPattern
+	if a.cfg.DebugLocalhost {
+		pattern = localMentionPattern
 	}
 	seen := map[string]bool{}
 	var walk func(n *xhtml.Node)
@@ -88,9 +92,6 @@ func (a *App) linkMentions(parent, text *xhtml.Node, pattern *regexp.Regexp, see
 	data, last := text.Data, 0
 	for _, m := range matches {
 		domain := data[m[4]:m[5]]
-		if a.isSelf(domain) {
-			continue
-		}
 		start := m[4] - 1 // the "@"
 		if start > last {
 			parent.InsertBefore(&xhtml.Node{Type: xhtml.TextNode, Data: data[last:start]}, text)
@@ -119,7 +120,7 @@ var blockAtoms = map[atom.Atom]bool{
 	atom.H1: true, atom.H2: true, atom.H3: true, atom.H4: true, atom.H5: true, atom.H6: true, atom.Tr: true,
 }
 
-// plainText reduces HTML to readable text, for feed readers and previews.
+// plainText reduces HTML to readable text, for previews.
 func plainText(s string) string {
 	nodes, err := xhtml.ParseFragment(strings.NewReader(s), &xhtml.Node{Type: xhtml.ElementNode, Data: "div", DataAtom: atom.Div})
 	if err != nil {
@@ -154,12 +155,8 @@ func plainText(s string) string {
 	return strings.Join(out, "\n")
 }
 
-func escapeHTML(s string) string { return xhtml.EscapeString(s) }
-
-func excerpt(s string, n int) string {
-	s = strings.Join(strings.Fields(s), " ")
-	if len(s) <= n {
-		return s
-	}
-	return strings.TrimSpace(clip(s, n)) + "…"
+// PlainText is content as text without markup, for previews.
+func (a *App) PlainText(content string) string {
+	rendered, _ := a.renderMarkdown(content)
+	return plainText(rendered)
 }

@@ -173,7 +173,7 @@ func (a *App) PersonPosts(ctx context.Context, domain, before string, limit int)
 	var following int
 	a.db.QueryRowContext(ctx, `SELECT 1 FROM follows WHERE domain = ?`, domain).Scan(&following)
 	if following == 0 && before == "" {
-		if feed, status, err := a.getFeed(ctx, a.feedURL(domain, url.Values{})); err == nil && status == 200 {
+		if feed, err := a.getFeed(ctx, a.feedURL(domain, url.Values{})); err == nil {
 			empty := ""
 			for i := range feed.Items {
 				a.storeRemoteItem(ctx, domain, &feed.Items[i], false, &empty)

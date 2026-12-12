@@ -88,6 +88,13 @@ export function mediaSrc(post: Pick<Post, 'mine' | 'visibility'>, media: Media, 
   return media.url
 }
 
+// A post's text without markup, for previews and one-line summaries.
+export function plainText(post: Pick<Post, 'content' | 'html'>): string {
+  if (!post.html) return post.content
+  const doc = new DOMParser().parseFromString(post.html, 'text/html')
+  return (doc.body.textContent ?? '').replace(/\s+/g, ' ').trim()
+}
+
 export function plural(n: number, one: string, many = one + 's'): string {
   return `${n} ${n === 1 ? one : many}`
 }

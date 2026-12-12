@@ -141,7 +141,7 @@ func TestReplyLikeAndModeration(t *testing.T) {
 			replyEntry = &thread.Replies[i]
 		}
 	}
-	if replyEntry == nil || replyEntry.Post == nil || replyEntry.Post.Text != "it really is" {
+	if replyEntry == nil || replyEntry.Post == nil || replyEntry.Post.Content != "it really is" {
 		t.Fatalf("alice's thread does not show bob's reply: %+v", thread.Replies)
 	}
 	kinds := map[string]bool{}
@@ -252,11 +252,40 @@ func TestIncrementalSyncPaging(t *testing.T) {
 		t.Errorf("bob has %d of alice's 120 posts", count)
 	}
 
-	// A cursor the instance cannot honour is answered with 410.
 	res := w.fetch("GET", "https://alice.test/atoll/feed?since=c999999", "", "")
-	if res.StatusCode != http.StatusGone {
-		t.Errorf("an unknown cursor answered %d, want 410", res.StatusCode)
+	if res.StatusCode != http.StatusBadRequest {
+		t.Errorf("a since that is not a time answered %d, want 400", res.StatusCode)
 	}
+}
+
+// History an agent imports is old by its publication date and new to everyone
+// who already follows.
+func TestImportedHistoryReachesFollowers(t *testing.T) {
+	w := newWorld(t, "alice", "bob")
+	alice, bob := w.get("alice"), w.get("bob")
+	must[*app.Connection](t)(bob.app.Follow(ctx, "alice.test", true))
+	w.settle()
+	must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "from 2019", PublishedAt: "2019-05-01T12:00:00Z"}))
+	w.settle()
+	wantTexts(t, timelineTexts(t, bob, app.TimelineQuery{}), []string{"from 2019"}, nil)
+}
+
+// Content for "people I follow" is open to whoever is followed now, also what
+// was posted before.
+func TestPeopleFollowedLaterGetEarlierContent(t *testing.T) {
+	w := newWorld(t, "alice", "bob", "carol")
+	alice, bob, carol := w.get("alice"), w.get("bob"), w.get("carol")
+	must[*app.Connection](t)(bob.app.Follow(ctx, "alice.test", false))
+	must[*app.Connection](t)(carol.app.Follow(ctx, "alice.test", false))
+	must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "for friends", Audience: "following"}))
+	w.settle()
+	w.settle()
+	wantTexts(t, timelineTexts(t, bob, app.TimelineQuery{}), nil, []string{"for friends"})
+
+	must[*app.Connection](t)(alice.app.Follow(ctx, "bob.test", false))
+	w.settle()
+	wantTexts(t, timelineTexts(t, bob, app.TimelineQuery{}), []string{"for friends"}, nil)
+	wantTexts(t, timelineTexts(t, carol, app.TimelineQuery{}), nil, []string{"for friends"})
 }
 
 func TestSpoofedItemsAreDropped(t *testing.T) {
@@ -267,7 +296,7 @@ func TestSpoofedItemsAreDropped(t *testing.T) {
 	// Mallory runs something that looks like an instance and serves a feed
 	// with one item of her own and one claiming to be Alice's.
 	forged := "forged by mallory"
-	own := "mallory's own"
+	own := "mallory's own\n\n<script>alert(1)</script><img src=x onerror=alert(2)>"
 	w.hosts["mallory.test"] = http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case wire.PathInstance:
@@ -275,8 +304,7 @@ func TestSpoofedItemsAreDropped(t *testing.T) {
 		case wire.PathFeed:
 			json.NewEncoder(rw).Encode(wire.Feed{Version: wire.JSONFeedVersion, Title: "Mallory", Items: []wire.Item{
 				{ID: victim.ID, ContentText: &forged, DatePublished: "2026-12-12T08:00:00Z"},
-				{ID: "https://mallory.test/p/1", ContentText: &own, DatePublished: "2099-01-01T00:00:00Z",
-					ContentHTML: `<p>mallory's own</p><script>alert(1)</script><img src=x onerror=alert(2)>`},
+				{ID: "https://mallory.test/p/1", ContentText: &own, DatePublished: "2099-01-01T00:00:00Z"},
 			}})
 		default:
 			http.NotFound(rw, r)
@@ -340,7 +368,7 @@ func TestReposts(t *testing.T) {
 		t.Fatalf("carol's timeline = %+v, want bob's repost", tl.Entries)
 	}
 	original := must[*app.Thread](t)(carol.app.Thread(ctx, post.ID))
-	if original.Post.Text != "worth passing on" {
+	if original.Post.Content != "worth passing on" {
 		t.Errorf("carol cannot read the reposted item: %+v", original.Post)
 	}
 

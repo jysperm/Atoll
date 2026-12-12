@@ -17,10 +17,6 @@ import (
 const (
 	emphasisHighlight = "highlight"
 	emphasisFold      = "fold"
-
-	cardStack      = "stack"
-	cardDuplicates = "duplicates"
-	cardDigest     = "digest"
 )
 
 type Annotation struct {
@@ -105,12 +101,16 @@ func (a *App) itemExists(ctx context.Context, tx *sql.Tx, id string) bool {
 	return tx.QueryRowContext(ctx, `SELECT 1 FROM remote_items WHERE id = ? AND deleted = 0`, id).Scan(&one) == nil
 }
 
+// A card gathers timeline items under a heading the agent writes. Every use
+// (one person posting many times about one thing, several people posting the
+// same news, a post too involved to take in at a glance) has the same shape:
+// the first item is shown, the others fold away under it, and the summary
+// is there only when it says something the items do not.
 type Card struct {
 	ID        string  `json:"id"`
-	Style     string  `json:"style" jsonschema:"stack, duplicates or digest"`
-	Title     string  `json:"title,omitempty"`
+	Title     string  `json:"title"`
 	Summary   string  `json:"summary,omitempty"`
-	Posts     []*Post `json:"posts" jsonschema:"the merged items, oldest first"`
+	Posts     []*Post `json:"posts" jsonschema:"the items, in the order the agent gave; the first is the one shown"`
 	CreatedAt string  `json:"created_at"`
 
 	// newest is the id of the most recent item, which decides where the card sits.
@@ -119,32 +119,21 @@ type Card struct {
 
 type CardInput struct {
 	ID      string   `json:"id,omitempty" jsonschema:"id of an existing card to replace; leave out to create one"`
-	Style   string   `json:"style,omitempty" jsonschema:"stack (default): related items listed under a title, each still shown in full. duplicates: the same news from several people; the first item is shown and the rest collapse to 'also posted by'. digest: the summary is what the owner reads and the items become sources underneath; use only when many items say what a few sentences can."`
-	Title   string   `json:"title,omitempty" jsonschema:"a short heading saying what the items have in common"`
-	Summary string   `json:"summary,omitempty" jsonschema:"required for digest, optional otherwise. Keep it to what the items share; the owner prefers reading people's own words."`
-	Items   []string `json:"items" jsonschema:"ids of the timeline items to merge. An item belongs to one card at a time."`
+	Title   string   `json:"title" jsonschema:"a short heading saying what the items are about"`
+	Summary string   `json:"summary,omitempty" jsonschema:"only when it tells the owner something the items do not show at a glance: what many repetitive posts amount to, or the gist of one post too involved to skim. Keep it short; the owner prefers reading people's own words."`
+	Items   []string `json:"items" jsonschema:"ids of the timeline items, the one to show first. The others fold away under it. An item belongs to one card at a time."`
 }
 
 func (a *App) SaveCard(ctx context.Context, in CardInput) (*Card, error) {
-	style := in.Style
-	if style == "" {
-		style = cardStack
-	}
-	if style != cardStack && style != cardDuplicates && style != cardDigest {
-		return nil, invalid("style must be stack, duplicates or digest")
-	}
 	title, summary := strings.TrimSpace(in.Title), strings.TrimSpace(in.Summary)
+	if title == "" {
+		return nil, invalid("the card needs a title")
+	}
 	if len(title) > 150 {
 		return nil, invalid("the title must be at most 150 characters")
 	}
 	if len(summary) > 1200 {
 		return nil, invalid("the summary must be at most 1200 characters; a card is not the place for a long text")
-	}
-	if style == cardDigest && summary == "" {
-		return nil, invalid("a digest card needs a summary")
-	}
-	if style != cardDuplicates && title == "" {
-		return nil, invalid("the card needs a title")
 	}
 	seen := map[string]bool{}
 	var items []string
@@ -154,8 +143,11 @@ func (a *App) SaveCard(ctx context.Context, in CardInput) (*Card, error) {
 			items = append(items, id)
 		}
 	}
-	if len(items) < 2 {
-		return nil, invalid("a card merges at least two items")
+	if len(items) == 0 {
+		return nil, invalid("a card needs at least one item")
+	}
+	if len(items) == 1 && summary == "" {
+		return nil, invalid("a card with a single item needs a summary; otherwise annotate the item instead")
 	}
 	if len(items) > 100 {
 		return nil, invalid("a card merges at most 100 items")
@@ -171,13 +163,13 @@ func (a *App) SaveCard(ctx context.Context, in CardInput) (*Card, error) {
 		}
 		if id == "" {
 			id = NewID(10)
-			if _, err := tx.ExecContext(ctx, `INSERT INTO cards (id, style, title, summary, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,
-				id, style, title, summary, now, now); err != nil {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO cards (id, title, summary, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`,
+				id, title, summary, now, now); err != nil {
 				return err
 			}
 		} else {
-			res, err := tx.ExecContext(ctx, `UPDATE cards SET style = ?, title = ?, summary = ?, updated_at = ? WHERE id = ?`,
-				style, title, summary, now, id)
+			res, err := tx.ExecContext(ctx, `UPDATE cards SET title = ?, summary = ?, updated_at = ? WHERE id = ?`,
+				title, summary, now, id)
 			if err != nil {
 				return err
 			}
@@ -209,8 +201,8 @@ func (a *App) SaveCard(ctx context.Context, in CardInput) (*Card, error) {
 func (a *App) card(ctx context.Context, id string) (*Card, error) {
 	c := &Card{ID: id}
 	var created int64
-	err := a.db.QueryRowContext(ctx, `SELECT style, title, summary, created_at FROM cards WHERE id = ?`, id).
-		Scan(&c.Style, &c.Title, &c.Summary, &created)
+	err := a.db.QueryRowContext(ctx, `SELECT title, summary, created_at FROM cards WHERE id = ?`, id).
+		Scan(&c.Title, &c.Summary, &created)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -240,7 +232,6 @@ func (a *App) card(ctx context.Context, id string) (*Card, error) {
 			c.Posts = append(c.Posts, p)
 		}
 	}
-	sortPosts(c.Posts)
 	for _, p := range c.Posts {
 		if c.newest == "" || p.publishedMs >= posts[c.newest].publishedMs {
 			c.newest = p.ID

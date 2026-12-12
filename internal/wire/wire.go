@@ -58,21 +58,15 @@ type Instance struct {
 }
 
 type Feed struct {
-	Version     string    `json:"version"`
-	Title       string    `json:"title"`
-	HomePageURL string    `json:"home_page_url,omitempty"`
-	FeedURL     string    `json:"feed_url,omitempty"`
-	Description string    `json:"description,omitempty"`
-	Icon        string    `json:"icon,omitempty"`
-	NextURL     string    `json:"next_url,omitempty"`
-	Authors     []Author  `json:"authors,omitempty"`
-	Atoll       *FeedMeta `json:"_atoll,omitempty"`
-	Items       []Item    `json:"items"`
-}
-
-type FeedMeta struct {
-	Cursor string `json:"cursor,omitempty"`
-	More   bool   `json:"more,omitempty"`
+	Version     string   `json:"version"`
+	Title       string   `json:"title"`
+	HomePageURL string   `json:"home_page_url,omitempty"`
+	FeedURL     string   `json:"feed_url,omitempty"`
+	Description string   `json:"description,omitempty"`
+	Icon        string   `json:"icon,omitempty"`
+	NextURL     string   `json:"next_url,omitempty"`
+	Authors     []Author `json:"authors,omitempty"`
+	Items       []Item   `json:"items"`
 }
 
 type Author struct {

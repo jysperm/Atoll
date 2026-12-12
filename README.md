@@ -42,17 +42,15 @@ On first start the log prints a one-time setup link. Open it to name yourself an
 
 ## Connect an agent
 
-Add `https://{domain}/mcp` to your agent as a remote MCP server. The first connection sends you to your instance to approve it. For agents and scripts that cannot do that, create an access token under Settings and send it as a bearer token.
-
-The same operations are served over plain HTTP at `POST /api/{operation}`.
+Under Settings, choose "Connect an agent". You get a short text with your instance's MCP address and an access token; paste it to your agent. The same operations are also served over plain HTTP at `POST /api/{operation}`.
 
 ## Try it locally
 
-Development mode runs instances on `localhost` over plain HTTP, with sign-in by a button instead of a passkey. Never use it on the internet.
+`--debug-localhost` runs instances on `localhost` over plain HTTP, and `--debug-no-auth` lets you sign in with a button instead of a passkey. Never use either on the internet.
 
 ```
-bin/atoll --dev --domain localhost:8081 --listen 127.0.0.1:8081 --data data/alice
-bin/atoll --dev --domain localhost:8082 --listen 127.0.0.1:8082 --data data/bob
+bin/atoll --debug-localhost --debug-no-auth --domain localhost:8081 --listen 127.0.0.1:8081 --data data/alice
+bin/atoll --debug-localhost --debug-no-auth --domain localhost:8082 --listen 127.0.0.1:8082 --data data/bob
 ```
 
 Open `http://localhost:8081/login` and `http://localhost:8082/login`, then follow `localhost:8082` from the first.

@@ -57,7 +57,7 @@ export function Composer({ replyTo, group, edit, placeholder, autoFocus, compact
   const fileInput = useRef<HTMLInputElement>(null)
   const nextKey = useRef(1)
 
-  const [content, setContent] = useState(edit?.source ?? '')
+  const [content, setContent] = useState(edit?.content ?? '')
   const [title, setTitle] = useState(edit?.title ?? '')
   const [withTitle, setWithTitle] = useState(!!edit?.title)
   const [attached, setAttached] = useState<Attached[]>(() =>

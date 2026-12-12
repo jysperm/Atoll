@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"sort"
 	"time"
 )
 
@@ -39,7 +38,7 @@ func (a *App) Timeline(ctx context.Context, q TimelineQuery) (*Timeline, error) 
 	// A repost of the owner's own item with nothing added would only show
 	// them their own post again; they are told about it as a notification.
 	remote := `r.in_timeline = 1 AND r.deleted = 0 AND r.listed = 1
-		AND NOT (r.content_text = '' AND r.title = '' AND r.attachments = '[]' AND EXISTS (
+		AND NOT (r.content = '' AND r.title = '' AND r.attachments = '[]' AND EXISTS (
 			SELECT 1 FROM remote_refs rr WHERE rr.item_id = r.id AND rr.rel = 'repost' AND substr(rr.url, 1, length(?)) = ?))`
 	ownPrefix := a.cfg.BaseURL() + "/p/"
 	var ownArgs []any
@@ -160,8 +159,8 @@ func (a *App) cardsFor(ctx context.Context, ids []string) (map[string]*Card, err
 		if err != nil {
 			return nil, err
 		}
-		// A card with fewer than two items left has nothing to merge.
-		if len(card.Posts) < 2 && card.Style != cardDigest {
+		// Deletions can leave a card with nothing to gather.
+		if len(card.Posts) == 0 || (len(card.Posts) == 1 && card.Summary == "") {
 			continue
 		}
 		for _, p := range card.Posts {
@@ -206,7 +205,7 @@ func (a *App) PublicTimeline(ctx context.Context, before string, limit int) (*Po
 }
 
 func publicView(p *Post) {
-	p.Source, p.Audience, p.Annotation = "", nil, nil
+	p.Audience, p.Annotation = nil, nil
 	p.Liked, p.Reposted = false, false
 }
 
@@ -220,8 +219,4 @@ func (a *App) GroupPosts(ctx context.Context, groupURL, before string, limit int
 		out.Posts = append(out.Posts, e.Post)
 	}
 	return out, nil
-}
-
-func sortPosts(posts []*Post) {
-	sort.SliceStable(posts, func(i, j int) bool { return posts[i].publishedMs < posts[j].publishedMs })
 }

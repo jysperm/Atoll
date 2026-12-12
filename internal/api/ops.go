@@ -10,8 +10,8 @@ import (
 )
 
 // mcpContext prepares a context for an operation called by an agent: agents
-// read text, so rendered HTML is left out of what they get back.
-func mcpContext(ctx context.Context) context.Context { return app.TextOnly(ctx) }
+// read Markdown, so rendered HTML is left out of what they get back.
+func mcpContext(ctx context.Context) context.Context { return app.MarkdownOnly(ctx) }
 
 type none struct{}
 
@@ -102,7 +102,7 @@ To import history from elsewhere, set published_at to when it was originally wri
 
 	add(r, "timeline_get", `Read the owner's timeline: their own posts and everything from the people they follow and the groups they are in, newest first.
 
-Each entry is either a single post, or a card in which an agent merged several posts. Posts may carry an annotation an agent left (highlight, fold, tags, a reason).`,
+Each entry is either a single post, or a card in which an agent gathered posts under a heading. Posts may carry an annotation an agent left (highlight, fold, tags, a reason).`,
 		func(ctx context.Context, in app.TimelineQuery) (*app.Timeline, error) {
 			return a.Timeline(ctx, in)
 		}, readOnly())
@@ -276,9 +276,9 @@ Fold instead of hiding: the owner can always expand a folded post. Leave ordinar
 			return ok, a.Annotate(ctx, in.Items)
 		})
 
-	add(r, "curation_card_save", `Merge several timeline posts into one card, or replace an existing card.
+	add(r, "curation_card_save", `Gather timeline posts into one card under a heading, or replace an existing card. The first post is shown; the others fold away under it.
 
-Use a card when posts truly belong together: the same news posted by several people (style "duplicates"), or separate posts by different friends about the same thing (style "stack", with a title naming what they share). Write a summary only when it tells the owner something the posts do not show at a glance; the owner prefers reading people's own words, and most cards need only a title.`,
+Use a card when posts truly belong together: one person posting many times about the same thing, several people posting the same news, or friends posting about one event. A card can also hold a single post that is too involved to take in at a glance, with a short summary of it. Write a summary only when it tells the owner something the posts do not show at a glance; the owner prefers reading people's own words, and most cards need only a title.`,
 		func(ctx context.Context, in app.CardInput) (*app.Card, error) {
 			return a.SaveCard(ctx, in)
 		})

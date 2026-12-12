@@ -40,9 +40,8 @@ CREATE TABLE items (
   id             TEXT PRIMARY KEY,
   type           TEXT NOT NULL DEFAULT 'note',
   title          TEXT NOT NULL DEFAULT '',
-  source         TEXT NOT NULL DEFAULT '',
-  content_html   TEXT NOT NULL DEFAULT '',
-  content_text   TEXT NOT NULL DEFAULT '',
+  -- Markdown, as written. HTML is rendered from it whenever it is shown.
+  content        TEXT NOT NULL DEFAULT '',
   audience       TEXT NOT NULL DEFAULT 'public',
   audience_group TEXT NOT NULL DEFAULT '',
   group_url      TEXT NOT NULL DEFAULT '',
@@ -51,10 +50,11 @@ CREATE TABLE items (
   published_at   INTEGER NOT NULL,
   modified_at    INTEGER NOT NULL,
   deleted_at     INTEGER,
-  -- Position in the change log that incremental sync cursors point into.
-  seq            INTEGER NOT NULL
+  -- When the item last changed here. Unlike published_at and modified_at,
+  -- which imported history sets to the past, it answers "what is new since".
+  changed_at     INTEGER NOT NULL
 );
-CREATE INDEX items_seq ON items (seq);
+CREATE INDEX items_changed ON items (changed_at);
 CREATE INDEX items_published ON items (published_at DESC);
 CREATE INDEX items_group ON items (group_url, published_at DESC);
 
@@ -110,8 +110,8 @@ CREATE TABLE sources (
   id              INTEGER PRIMARY KEY,
   domain          TEXT NOT NULL,
   group_url       TEXT NOT NULL DEFAULT '',
-  cursor          TEXT NOT NULL DEFAULT '',
   next_fetch_at   INTEGER NOT NULL DEFAULT 0,
+  -- When the last successful pull started; 0 before the first.
   last_fetched_at INTEGER NOT NULL DEFAULT 0,
   failures        INTEGER NOT NULL DEFAULT 0,
   last_error      TEXT NOT NULL DEFAULT '',
@@ -125,8 +125,7 @@ CREATE TABLE remote_items (
   url          TEXT NOT NULL,
   type         TEXT NOT NULL DEFAULT 'note',
   title        TEXT NOT NULL DEFAULT '',
-  content_html TEXT NOT NULL DEFAULT '',
-  content_text TEXT NOT NULL DEFAULT '',
+  content      TEXT NOT NULL DEFAULT '',
   attachments  TEXT NOT NULL DEFAULT '[]',
   refs         TEXT NOT NULL DEFAULT '[]',
   visibility   TEXT NOT NULL DEFAULT 'public',
@@ -178,6 +177,9 @@ CREATE TABLE group_members (
   domain    TEXT NOT NULL,
   status    TEXT NOT NULL DEFAULT 'active',
   event_at  INTEGER NOT NULL DEFAULT 0,
+  -- When this instance learned that the member is active, by its own clock
+  -- (event_at can be the member's). From then on it serves them the group.
+  active_since INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (group_url, domain)
 );
 
@@ -247,7 +249,6 @@ CREATE TABLE annotations (
 
 CREATE TABLE cards (
   id         TEXT PRIMARY KEY,
-  style      TEXT NOT NULL DEFAULT 'stack',
   title      TEXT NOT NULL DEFAULT '',
   summary    TEXT NOT NULL DEFAULT '',
   created_at INTEGER NOT NULL,
@@ -285,34 +286,13 @@ CREATE TABLE sessions (
   expires_at INTEGER NOT NULL
 );
 
--- Bearer tokens: personal access tokens the owner creates, and tokens
--- issued to OAuth clients. Only hashes are stored.
+-- Access tokens the owner hands to agents. Only hashes are stored.
 CREATE TABLE tokens (
   id           TEXT PRIMARY KEY,
   hash         TEXT NOT NULL UNIQUE,
-  kind         TEXT NOT NULL,
   name         TEXT NOT NULL DEFAULT '',
-  client_id    TEXT NOT NULL DEFAULT '',
-  -- Links an OAuth access token and refresh token issued together.
-  grant_id     TEXT NOT NULL DEFAULT '',
   created_at   INTEGER NOT NULL,
-  expires_at   INTEGER NOT NULL DEFAULT 0,
   last_used_at INTEGER NOT NULL DEFAULT 0
-);
-
-CREATE TABLE oauth_clients (
-  id            TEXT PRIMARY KEY,
-  name          TEXT NOT NULL DEFAULT '',
-  redirect_uris TEXT NOT NULL,
-  created_at    INTEGER NOT NULL
-);
-
-CREATE TABLE oauth_codes (
-  hash         TEXT PRIMARY KEY,
-  client_id    TEXT NOT NULL,
-  redirect_uri TEXT NOT NULL,
-  challenge    TEXT NOT NULL,
-  expires_at   INTEGER NOT NULL
 );
 `}
 

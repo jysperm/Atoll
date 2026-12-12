@@ -37,8 +37,12 @@ Flags (each can also be set through the environment):
   --data    ATOLL_DATA     directory for the database, media and certificates (default "data")
   --listen  ATOLL_LISTEN   serve plain HTTP on this address, behind a reverse proxy that handles HTTPS.
                            Without it the instance serves HTTPS on :443 and gets its own certificate.
-  --dev     ATOLL_DEV      development mode: plain HTTP between instances, loopback addresses
-                           allowed, and sign-in without a passkey. Never use it on the internet.
+
+For development and testing, never on the internet:
+  --debug-localhost  ATOLL_DEBUG_LOCALHOST  plain HTTP, a domain such as localhost:8081, and
+                                            instances on this machine talking to each other
+  --debug-no-auth    ATOLL_DEBUG_NO_AUTH    anyone can sign in as the owner without a passkey;
+                                            only with --debug-localhost
 `
 
 func main() {
@@ -54,12 +58,13 @@ func main() {
 	flags.StringVar(&cfg.Domain, "domain", os.Getenv("ATOLL_DOMAIN"), "")
 	flags.StringVar(&cfg.DataDir, "data", os.Getenv("ATOLL_DATA"), "")
 	flags.StringVar(&cfg.Listen, "listen", os.Getenv("ATOLL_LISTEN"), "")
-	flags.BoolVar(&cfg.Dev, "dev", os.Getenv("ATOLL_DEV") != "", "")
+	flags.BoolVar(&cfg.DebugLocalhost, "debug-localhost", os.Getenv("ATOLL_DEBUG_LOCALHOST") != "", "")
+	flags.BoolVar(&cfg.DebugNoAuth, "debug-no-auth", os.Getenv("ATOLL_DEBUG_NO_AUTH") != "", "")
 	flags.DurationVar(&cfg.PollInterval, "poll", 0, "")
 	flags.Parse(args)
 
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
-	if cfg.Dev {
+	if cfg.DebugLocalhost {
 		log = slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	}
 

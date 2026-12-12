@@ -75,7 +75,7 @@ func TestPrivateGroup(t *testing.T) {
 	}
 	w.settle()
 	thread := must[*app.Thread](t)(alice.app.Thread(ctx, bobPost.ID))
-	if len(thread.Replies) != 1 || thread.Replies[0].Post == nil || thread.Replies[0].Post.Text != "me too" {
+	if len(thread.Replies) != 1 || thread.Replies[0].Post == nil || thread.Replies[0].Post.Content != "me too" {
 		t.Errorf("alice does not see carol's reply to bob through the group: %+v", thread.Replies)
 	}
 
@@ -165,7 +165,7 @@ func TestPublicGroupWithRequests(t *testing.T) {
 		t.Errorf("an outsider sees %d members of a group with a public list, want 2", len(outsider.Members))
 	}
 	page := must[*app.PublicGroup](t)(alice.app.PublicGroup(ctx, "tide-tables", ""))
-	if len(page.Posts) != 1 || page.Posts[0].Text != "high tide at noon" {
+	if len(page.Posts) != 1 || page.Posts[0].Content != "high tide at noon" {
 		t.Errorf("the group's public page shows %+v", page.Posts)
 	}
 
@@ -202,4 +202,32 @@ func TestAudienceLimitedToGroup(t *testing.T) {
 	wantTexts(t, timelineTexts(t, bob, app.TimelineQuery{Scope: "following"}), []string{"home for the holidays"}, nil)
 	wantTexts(t, timelineTexts(t, bob, app.TimelineQuery{Group: group.URL}), nil, []string{"home for the holidays"})
 	wantTexts(t, timelineTexts(t, carol, app.TimelineQuery{}), nil, []string{"home for the holidays"})
+}
+
+// A member's instance can be asked for group content before it has learned
+// that the requester joined. What it held back then still arrives later.
+func TestNewMemberGetsEarlierGroupContent(t *testing.T) {
+	w := newWorld(t, "alice", "bob", "carol")
+	alice, bob, carol := w.get("alice"), w.get("bob"), w.get("carol")
+	group := must[*app.Group](t)(alice.app.CreateGroup(ctx, app.GroupInput{Name: "Reef Divers"}))
+	check(t, alice.app.InviteToGroup(ctx, group.URL, "bob.test"))
+	check(t, alice.app.InviteToGroup(ctx, group.URL, "carol.test"))
+	w.settle()
+	must[*app.Group](t)(carol.app.JoinGroup(ctx, group.URL))
+	w.settle()
+	must[*app.Post](t)(carol.app.CreatePost(ctx, app.PostInput{Content: "before bob", Group: group.URL}))
+	w.settle()
+
+	// Time stands still here, so Carol's copy of the member list counts as fresh.
+	check(t, carol.app.Refresh(ctx))
+	must[*app.Group](t)(bob.app.JoinGroup(ctx, group.URL))
+	for range 2 {
+		check(t, bob.app.Refresh(ctx))
+		check(t, alice.app.Refresh(ctx))
+	}
+	check(t, bob.app.Refresh(ctx))
+	wantTexts(t, timelineTexts(t, bob, app.TimelineQuery{Group: group.URL}), nil, []string{"before bob"})
+
+	w.settle()
+	wantTexts(t, timelineTexts(t, bob, app.TimelineQuery{Group: group.URL}), []string{"before bob"}, nil)
 }

@@ -165,7 +165,7 @@ func timelineTexts(t *testing.T, in *instance, q app.TimelineQuery) []string {
 	}
 	var texts []string
 	for _, e := range tl.Entries {
-		texts = append(texts, e.Post.Text)
+		texts = append(texts, e.Post.Content)
 	}
 	return texts
 }

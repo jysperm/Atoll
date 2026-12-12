@@ -151,8 +151,8 @@ func (a *App) CreateGroup(ctx context.Context, in GroupInput) (*Group, error) {
 		if err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO group_members (group_url, domain, status, event_at) VALUES (?, ?, 'active', ?)`,
-			groupURL, a.cfg.Domain, now)
+		_, err = tx.ExecContext(ctx, `INSERT INTO group_members (group_url, domain, status, event_at, active_since) VALUES (?, ?, 'active', ?, ?)`,
+			groupURL, a.cfg.Domain, now, now)
 		return err
 	})
 	if err != nil {
@@ -444,16 +444,21 @@ func (a *App) refreshGroup(ctx context.Context, groupURL string, minAge time.Dur
 		if err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM group_members WHERE group_url = ?`, groupURL); err != nil {
+		var members []string
+		for _, m := range doc.Members {
+			if domain, err := a.NormalizeDomain(m); err == nil {
+				members = append(members, domain)
+			}
+		}
+		// Members already known keep their active_since.
+		if _, err := tx.ExecContext(ctx, `DELETE FROM group_members WHERE group_url = ? AND domain NOT IN (`+placeholders(len(members))+`)`,
+			append([]any{groupURL}, anys(members)...)...); err != nil {
 			return err
 		}
-		for _, m := range doc.Members {
-			domain, err := a.NormalizeDomain(m)
-			if err != nil {
-				continue
-			}
+		for _, domain := range members {
 			if _, err := tx.ExecContext(ctx,
-				`INSERT OR IGNORE INTO group_members (group_url, domain, status) VALUES (?, ?, 'active')`, groupURL, domain); err != nil {
+				`INSERT OR IGNORE INTO group_members (group_url, domain, status, active_since) VALUES (?, ?, 'active', ?)`,
+				groupURL, domain, a.nowMs()); err != nil {
 				return err
 			}
 		}
@@ -503,7 +508,7 @@ func (a *App) syncGroupSources(ctx context.Context, tx *sql.Tx, groupURL string)
 // actionItem publishes an item that only carries a follow, invitation or
 // membership change, addressed to the one party concerned.
 func (a *App) actionItem(ctx context.Context, tx *sql.Tx, to, text string, refs ...wire.Ref) error {
-	_, err := a.insertItem(ctx, tx, &itemSpec{typ: typeNote, source: text, html: "<p>" + escapeHTML(text) + "</p>", text: text,
+	_, err := a.insertItem(ctx, tx, &itemSpec{typ: typeNote, content: text,
 		audience: audienceDirect, to: []string{to}, refs: refs, publishedAt: a.nowMs(), listed: false, notify: true})
 	return err
 }
@@ -530,7 +535,7 @@ func (a *App) InviteToGroup(ctx context.Context, groupURL, domain string) error 
 			return invalid("%s is already a member", domain)
 		case statusRequested:
 			// They asked first; inviting them is the same as approving.
-			if _, err := tx.ExecContext(ctx, `UPDATE group_members SET status = 'active', event_at = ? WHERE group_url = ? AND domain = ?`,
+			if _, err := tx.ExecContext(ctx, `UPDATE group_members SET status = 'active', event_at = ?1, active_since = ?1 WHERE group_url = ? AND domain = ?`,
 				a.nowMs(), g.URL, domain); err != nil {
 				return err
 			}
@@ -579,7 +584,7 @@ func (a *App) SetMember(ctx context.Context, groupURL, domain, action string) er
 			if status != statusRequested {
 				return invalid("%s has not asked to join", domain)
 			}
-			_, err = tx.ExecContext(ctx, `UPDATE group_members SET status = 'active', event_at = ? WHERE group_url = ? AND domain = ?`,
+			_, err = tx.ExecContext(ctx, `UPDATE group_members SET status = 'active', event_at = ?1, active_since = ?1 WHERE group_url = ? AND domain = ?`,
 				a.nowMs(), g.URL, domain)
 		case "reject", "remove":
 			_, err = tx.ExecContext(ctx, `DELETE FROM group_members WHERE group_url = ? AND domain = ?`, g.URL, domain)
@@ -634,10 +639,15 @@ func (a *App) memberEvent(ctx context.Context, groupURL, domain, rel string, eve
 		if next == "" {
 			return nil
 		}
+		var activeSince int64
+		if next == statusActive {
+			activeSince = a.nowMs()
+		}
 		_, err = tx.ExecContext(ctx, `
-			INSERT INTO group_members (group_url, domain, status, event_at) VALUES (?, ?, ?, ?)
-			ON CONFLICT (group_url, domain) DO UPDATE SET status = excluded.status, event_at = excluded.event_at`,
-			g.URL, domain, next, eventAt)
+			INSERT INTO group_members (group_url, domain, status, event_at, active_since) VALUES (?, ?, ?, ?, ?)
+			ON CONFLICT (group_url, domain) DO UPDATE SET status = excluded.status, event_at = excluded.event_at,
+				active_since = excluded.active_since`,
+			g.URL, domain, next, eventAt, activeSince)
 		if err != nil {
 			return err
 		}
