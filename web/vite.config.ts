@@ -11,7 +11,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
     proxy: Object.fromEntries(
-      ['/api', '/atoll', '/media', '/mcp', '/.well-known'].map((path) => [
+      ['/api', '/feed.json', '/webmention', '^/(posts|groups)/[^/]+\\.json$', '/media', '/mcp', '/.well-known'].map((path) => [
         path,
         { target: instance, changeOrigin: false },
       ]),

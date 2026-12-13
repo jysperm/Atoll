@@ -2,7 +2,7 @@
 
 Atoll is a decentralized social network. Each person runs their own instance (this project) under their own domain.
 
-This is the authoritative design document: what Atoll is, how it is designed, and the trade-offs behind the design. The protocol between instances is specified in `PROTOCOL.md`.
+This is the authoritative design document: what Atoll is, how it is designed, and the trade-offs behind the design. The protocol between instances is specified in `PROTOCOL.md`, and the API for clients is described in `API.md`.
 
 ## Background
 
@@ -24,20 +24,26 @@ The project owner set out to build a social network with no central service, use
 ## Identity and Federation
 
 - Each person deploys one instance. The domain itself is the identity and the means of authentication: the instance publishes a public key on the domain and signs its outgoing requests with the private key (RFC 9421).
+- A domain can redirect to another one. This is deliberately light: someone adding or searching for the domain gets the other one directly, as if the first had been skipped.
+- A domain can also say that its owner has moved to another one, which the new domain confirms. Followers see this and are guided to follow the new domain, while the old one is still shown as usual. Atoll does not carry out the move: follows, groups and content are not transferred.
+- The domain of an instance is set on the command line only. It belongs to the deployment and hardly ever changes, so it is not among the settings in the interface.
+- Both sides of a move can be set in the instance. Redirecting cannot: a domain that only redirects usually runs no Atoll, only a static file.
 - Signed requests use the wire format of the IETF Web Bot Auth draft, not a format of Atoll's own. The draft is still changing, so `PROTOCOL.md` states the format in full.
 - Publishing follows a pull model similar to RSS, using JSON Feed. Subscriptions are kept on the subscriber's own instance.
 - A subscriber asks for what is new since a time of its own choosing, and the author's instance answers with what has changed, or become visible to that subscriber, since then. The author's instance keeps no record of what each subscriber has. An earlier design used opaque cursors into a change log; it was more complicated, and missed content a reader gained access to later.
 - There is no push for now. Other people's new content appears after the next poll; replies and mentions are announced at once through Webmention. Feeds are polled every five minutes for now; smarter intervals can come later.
-- One endpoint serves all reading (the feed, group content, single items and their replies) and one receives all notifications. A new kind of interaction is a new kind of reference, not a new endpoint. Protocol paths are fixed, not configurable per instance.
+- Information that is already held is brought up to date when the user looks at it, with a minimum interval and a limit on the number of requests, rather than by going through everything old regularly in the background. Opening one's own post, for example, checks whether the replies and reactions to it still exist. The background pulls only what is new.
+- An item or a group has one address, which is its page; with `.json` added it is its data. The feed is at `/feed.json`, and one endpoint receives all notifications. A new kind of interaction is a new kind of reference, not a new endpoint. An instance has its domain to itself, so paths need no prefix, and they are spelled out rather than abbreviated. They are fixed by the protocol, not configurable per instance.
 
 ## Data Ownership
 
+- An item is identified by its author's domain and a random id. The id does not repeat the domain, and the path of an item's URL is the same on every instance, so each can be derived from the other.
 - A user has full control over what they publish. Data is stored on their own instance and published through their own domain, which is the authority for it. It can be edited or deleted at any time.
 - Almost all access control is based on domain identity. Individual pieces of content are not signed or encrypted.
 - Content received from a third party therefore cannot be verified, so content is always fetched from its author's domain. Quotes and reactions are references.
 - Deletion and editing are best-effort: copies already cached by other instances cannot be recalled.
-- Deleted content stays as a marker with its content erased, so other instances can track the deletion by its id. The marker is part of what the author has published, so it is kept for good. The owner wants the deletion mechanism kept simple; this outweighs covering more cases. Accordingly, narrowing who can see something is not propagated to those who lose access: to withdraw content, the author deletes it and publishes it again.
-- An instance should later be able to move to a new domain through a redirect declaration. Content ids are therefore treated as plain identifiers that stay as they were.
+- Deleted content stays as a marker with its content erased, so other instances can track the deletion by its id. The marker is part of what the author has published, so it is kept for good. Reactions are the exception: they have no content to speak of, so one that is taken back is simply gone. The owner wants the deletion mechanism kept simple; this outweighs covering more cases. Accordingly, narrowing who can see something is not propagated to those who lose access: to withdraw content, the author deletes it and publishes it again.
+- Media files have no access control of their own, whatever the audience of the content they belong to: anyone who has a file's address can load it. Addresses cannot be guessed, and the files of deleted content are no longer served.
 
 ## Content and Interactions
 
@@ -45,13 +51,13 @@ The project owner set out to build a social network with no central service, use
 - Text is Markdown. It is stored and exchanged as Markdown, and agents read and write it as such; it becomes HTML only when it is finally shown. A post with a title is an article, and `@domain` in the text mentions that person.
 - Attachments are images, video and audio, kept as uploaded.
 - An interaction such as a reply is a new piece of content published by the replier that references the original. The original author is notified through Webmention. Light interactions are content too.
-- The author's instance compiles the Webmentions it receives into a reply list for each piece of content. The list holds links only; the replies themselves are fetched from the repliers' domains. The author can hide replies in the list.
+- The author's instance compiles the Webmentions it receives into a reply list for each piece of content. The list is part of the item wherever it is served, so a feed is complete by itself; the larger size is accepted for that. The list holds links only; the replies themselves are fetched from the repliers' domains. The author can hide replies in the list.
 - The light interaction is a reaction: one emoji per person on each item of someone else's, picked from a short set that also covers disagreement, anger and fear.
-- A reaction is anonymous by default: only the item's author sees it and who it came from. The person who reacted can then make it public. Only public reactions are counted and shown to others; the names appear on hover. Public never reaches further than the item itself: in a private group it means the group's members.
+- A reaction is anonymous by default: only the item's author sees it and who it came from. The person who reacted can then make it public. Only public reactions are counted and shown to others; the names appear on hover. Public never reaches further than the item itself: in a private group it means the group's members. For content limited to some people, the public reaction stays out of feeds, but anyone who has its link can load it, so everyone the content's author shows it to can check it. This is why ids are random strings that cannot be guessed.
 - There are no reposts. Making a reaction public takes their place: it brings the item to the people who follow whoever reacted, whichever emoji it is.
-- The author's instance collects every reply and reaction, so the numbers are shown as they are, not as lower bounds. When a reader's instance pulls a feed, the answer also carries the numbers that changed since the last pull, for older items too.
+- The author's instance collects every reply and reaction, so the numbers are shown as they are, not as lower bounds. The author's instance states no numbers: readers count the links in the list. Opening the names of who reacted checks each with the person's own instance, with a minimum interval. One that is not confirmed is marked as such, not hidden. An item whose list changed since the last pull is sent again, older items too.
 - Following someone notifies them by default. A user can also follow silently, pulling the feed without telling the other side.
-- A change of state is new content, not the deletion of earlier content, because deletion is not reliable. Leaving a group or unfollowing someone is a new message.
+- A change of state is new content, not the deletion of earlier content, because deletion is not reliable. Leaving a group or unfollowing someone is a new message. Such messages are visible only to those who need to know.
 - Atoll interoperates with ordinary Webmention on sites outside Atoll, for public content, as long as this stays simple. A mention from outside appears as a plain link and needs the owner's approval before it is shown, since unsigned Webmention is a known spam channel.
 
 ## Visibility
@@ -64,14 +70,16 @@ The project owner set out to build a social network with no central service, use
 
 ## Groups
 
-- A group belongs to one user. It is public metadata plus a member list, both published by the owner.
+- A group has a name, which can change, and a fixed last part of its address, which the owner types in when creating it and is told cannot be changed.
+- A group belongs to one user. It is metadata plus a member list, both published by the owner.
+- A private group is completely invisible to anyone but its members and the people invited to it: to others it looks as if it did not exist.
 - Members publish group content on their own instances and declare its association with the group. A feed request names the groups whose content the requester wants. For a private group, the content is served only when the requester is a member.
 - Following someone does not bring in what they post in groups. Group content is fetched only for groups the reader asks for.
 - Every member's instance pulls from every other member, since content cannot be relayed unverified. This suits groups of up to a couple of hundred members, not large ones.
 - The member list holds domains. The original idea was a list of public keys, but that would not hide members: every domain's key is public, so anyone could test a domain against the list. Keys are fetched from each member's domain.
-- The group owner sets the member list to public or members-only. Private groups default to members-only. Non-members then see only the group's metadata.
+- The owner of a public group sets the member list to public or members-only. The list of a private group is for its members only.
 - A non-member asking a member's feed for group content gets the same result as if there were none, so membership is not revealed. Members necessarily see each other, since they pull content from each other's domains.
-- Joining: the owner invites a domain, and the invited user accepts. Public groups can also allow requests to join, approved by the owner. Members can leave at any time, and the owner can remove members.
+- Joining: the owner invites a domain, and the invited user accepts. Public groups can also allow requests to join, approved by the owner; private groups are by invitation only. Members can leave at any time, and the owner can remove members.
 
 ## Agents
 

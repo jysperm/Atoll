@@ -21,11 +21,11 @@ function withReaction(post: Post, next: Reaction | undefined): Post {
   return { ...post, my_reaction: next, counts: { ...post.counts, replies: post.counts?.replies ?? 0, reactions } }
 }
 
-export function useReactors(post: Pick<Post, 'id'>, enabled: boolean) {
+export function useReactors(post: Pick<Post, 'url'>, enabled: boolean) {
   const viewer = useViewer()
   return useQuery({
-    queryKey: ['reactors', post.id, viewer.owner],
-    queryFn: () => call<{ reactors: Reactor[] }>(viewer.owner ? 'reactions_list' : 'public_reactions', { id: post.id }),
+    queryKey: ['reactors', post.url, viewer.owner],
+    queryFn: () => call<{ reactors: Reactor[] }>(viewer.owner ? 'reactions_list' : 'public_reactions', { url: post.url }),
     enabled,
     staleTime: 60_000,
     retry: false,
@@ -51,12 +51,12 @@ export function Reactions({ post, focus }: { post: Post; focus?: boolean }) {
     setPicking(false)
     const next = emoji ? { emoji, public: makePublic || !!mine?.public } : undefined
     setChoosing(!!next && !next.public)
-    patchPost(client, post.id, (p) => withReaction(p, next))
+    patchPost(client, post.url, (p) => withReaction(p, next))
     try {
-      await call('react', { url: post.id, emoji, public: makePublic })
-      client.invalidateQueries({ queryKey: ['reactors', post.id] })
+      await call('react', { url: post.url, emoji, public: makePublic })
+      client.invalidateQueries({ queryKey: ['reactors', post.url] })
     } catch (err) {
-      patchPost(client, post.id, (p) => withReaction(p, mine))
+      patchPost(client, post.url, (p) => withReaction(p, mine))
       toast(errorMessage(err))
     }
   }
@@ -140,7 +140,9 @@ function Tally({ post, emoji, count, mine, onPress }: { post: Post; emoji: strin
   const timer = useRef(0)
   const reactors = useReactors(post, !!anchor)
   useEffect(() => () => window.clearTimeout(timer.current), [])
-  const who = (reactors.data?.reactors ?? []).filter((r) => r.emoji === emoji && !r.private).map((r) => r.person)
+  const who = (reactors.data?.reactors ?? []).filter((r) => r.emoji === emoji && !r.private)
+  const confirmed = who.filter((r) => !r.unconfirmed).map((r) => r.person)
+  const unconfirmed = who.filter((r) => r.unconfirmed).map((r) => r.person)
   const show = (event: React.SyntheticEvent<HTMLElement>, delay: number) => {
     const el = event.currentTarget
     timer.current = window.setTimeout(() => setAnchor(el), delay)
@@ -156,7 +158,8 @@ function Tally({ post, emoji, count, mine, onPress }: { post: Post; emoji: strin
       {count}
       {anchor && who.length > 0 && (
         <Popover anchor={anchor} align="center" className="max-w-64 px-3 py-1.5 text-[13px] text-ink">
-          {names(who, 8)}
+          {confirmed.length > 0 && <div>{names(confirmed, 8)}</div>}
+          {unconfirmed.length > 0 && <div className="text-muted">Not confirmed: {names(unconfirmed, 8)}</div>}
         </Popover>
       )}
     </>
@@ -191,7 +194,7 @@ export function ReactorLine({ reactors, size = 30, limit = 5 }: { reactors: Reac
     return (
       <>
         {shown.map((r) => (
-          <span key={r.person.domain} className="relative shrink-0" title={displayName(r.person)}>
+          <span key={r.person.domain} className={cx('relative shrink-0', r.unconfirmed && 'opacity-40')} title={displayName(r.person) + (r.unconfirmed ? ' (not confirmed)' : '')}>
             <Avatar person={r.person} size={size} />
             <span className="absolute -right-2 -bottom-1 text-[14px] leading-none">{r.emoji}</span>
           </span>
@@ -243,6 +246,7 @@ export function ReactorSummary({ post }: { post: Post }) {
                             <Lock className="size-3" /> Only you
                           </>
                         )}
+                        {r.unconfirmed && <span title="The post's author lists this reaction, but this person's own instance did not confirm it">Not confirmed</span>}
                         <span className="text-xl leading-none">{r.emoji}</span>
                       </span>
                     }

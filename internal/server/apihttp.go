@@ -3,7 +3,6 @@ package server
 import (
 	"io"
 	"net/http"
-	"strings"
 
 	"github.com/jysperm/Atoll/internal/app"
 )
@@ -50,29 +49,4 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, media)
-}
-
-// handleProxy fetches media from another instance on the owner's behalf.
-// Media of restricted items needs a signed request, which a browser cannot make.
-func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request) {
-	res, err := s.app.FetchMedia(r.Context(), r.URL.Query().Get("url"))
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	defer res.Body.Close()
-	contentType := res.Header.Get("Content-Type")
-	kind, _, _ := strings.Cut(contentType, "/")
-	if res.StatusCode != http.StatusOK || (kind != "image" && kind != "video" && kind != "audio") || strings.Contains(contentType, "svg") {
-		writeError(w, http.StatusBadGateway, "the media could not be loaded")
-		return
-	}
-	h := w.Header()
-	h.Set("Content-Type", contentType)
-	h.Set("Cache-Control", "private, max-age=86400")
-	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
-	if n := res.Header.Get("Content-Length"); n != "" {
-		h.Set("Content-Length", n)
-	}
-	io.Copy(w, io.LimitReader(res.Body, app.MaxMediaSize))
 }

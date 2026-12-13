@@ -1,8 +1,12 @@
 package server
 
 import (
+	"context"
+	"errors"
+	"io"
 	"net/http"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/jysperm/Atoll/internal/app"
@@ -22,8 +26,8 @@ func TestPrivateGroup(t *testing.T) {
 	w := newWorld(t, "alice", "bob", "carol", "dave")
 	alice, bob, carol, dave := w.get("alice"), w.get("bob"), w.get("carol"), w.get("dave")
 
-	group := must[*app.Group](t)(alice.app.CreateGroup(ctx, app.GroupInput{Name: "Reef Divers"}))
-	if group.URL != "https://alice.test/g/reef-divers" || group.Visibility != "private" {
+	group := must[*app.Group](t)(alice.app.CreateGroup(ctx, app.GroupInput{Slug: "reef-divers", Name: "Reef Divers"}))
+	if group.URL != "https://alice.test/groups/reef-divers" || group.Visibility != "private" {
 		t.Fatalf("group = %+v", group)
 	}
 	check(t, alice.app.InviteToGroup(ctx, group.URL, "bob.test"))
@@ -69,28 +73,52 @@ func TestPrivateGroup(t *testing.T) {
 
 	// A reply to a group post stays in the group without being told to.
 	reply := must[*app.Post](t)(carol.app.CreatePost(ctx, app.PostInput{
-		Content: "me too", Refs: []wire.Ref{{Rel: "reply", URL: bobPost.ID}}}))
+		Content: "me too", Refs: []wire.Ref{{Rel: "reply", URL: bobPost.URL}}}))
 	if reply.Group == nil || reply.Group.URL != group.URL {
 		t.Errorf("carol's reply is not in the group: %+v", reply)
 	}
 	w.settle()
-	thread := must[*app.Thread](t)(alice.app.Thread(ctx, bobPost.ID))
+	thread := must[*app.Thread](t)(alice.app.Thread(ctx, bobPost.URL))
 	if len(thread.Replies) != 1 || thread.Replies[0].Post == nil || thread.Replies[0].Post.Content != "me too" {
 		t.Errorf("alice does not see carol's reply to bob through the group: %+v", thread.Replies)
 	}
 
-	// Outsiders: the group's metadata is public, its members and content are not.
-	doc := must[*app.Group](t)(dave.app.GroupDetail(ctx, group.URL))
-	if doc.Name != "Reef Divers" || len(doc.Members) != 0 {
-		t.Errorf("an outsider sees %+v, want the name and no members", doc)
+	// To outsiders the group does not exist.
+	if g, err := dave.app.GroupDetail(ctx, group.URL); err == nil {
+		t.Errorf("an outsider sees %+v", g)
+	}
+	for _, path := range []string{"", "/about", ".json"} {
+		res := w.fetch("GET", group.URL+path, "", "")
+		body, _ := io.ReadAll(res.Body)
+		if res.StatusCode != http.StatusNotFound || strings.Contains(string(body), "Reef Divers") {
+			t.Errorf("%s answered an outsider %d: %s", path, res.StatusCode, body)
+		}
+	}
+	body, _ := io.ReadAll(w.fetch("GET", group.URL+".json", "", "").Body)
+	if got := strings.TrimSpace(string(body)); got != `{"error":"group reef-divers not found"}` {
+		t.Errorf("the 404 for a group says %s", got)
+	}
+	// A query that fails must not pass for a missing group.
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := alice.app.GroupDocument(canceled, group.URL, "bob.test"); err == nil || errors.Is(err, app.ErrNotFound) {
+		t.Errorf("a failed query answered %v", err)
+	}
+	if _, err := alice.app.PublicGroup(ctx, "reef-divers", ""); err == nil {
+		t.Error("visitors can load the group")
+	}
+	known := alice.app.ReceiveWebmention(ctx, "dave.test", "https://dave.test/posts/x", group.URL)
+	unknown := alice.app.ReceiveWebmention(ctx, "dave.test", "https://dave.test/posts/x", "https://alice.test/groups/nothing")
+	if known == nil || unknown == nil || known.Error() != unknown.Error() {
+		t.Errorf("a Webmention tells the group from one that does not exist: %v / %v", known, unknown)
 	}
 	for _, host := range []string{"alice.test", "bob.test"} {
-		feed := readFeed(t, w.fetch("GET", "https://"+host+"/atoll/feed?group="+url.QueryEscape(group.URL), "", ""))
+		feed := readFeed(t, w.fetch("GET", "https://"+host+"/feed.json?group="+url.QueryEscape(group.URL), "", ""))
 		if len(feed.Items) != 0 {
 			t.Errorf("%s served group content to an anonymous reader", host)
 		}
 	}
-	if _, err := dave.app.Thread(ctx, bobPost.ID); err == nil {
+	if _, err := dave.app.Thread(ctx, bobPost.URL); err == nil {
 		t.Error("dave could load a group post")
 	}
 	// Group posts do not leak into the personal feed.
@@ -125,7 +153,7 @@ func TestPublicGroupWithRequests(t *testing.T) {
 	alice, bob, carol := w.get("alice"), w.get("bob"), w.get("carol")
 
 	group := must[*app.Group](t)(alice.app.CreateGroup(ctx, app.GroupInput{
-		Name: "Tide Tables", Visibility: "public", JoinMode: "request", MembersPublic: true}))
+		Slug: "tide-tables", Name: "Tide Tables", Visibility: "public", JoinMode: "request", MembersPublic: true}))
 
 	must[*app.Group](t)(bob.app.JoinGroup(ctx, group.URL))
 	w.settle()
@@ -156,9 +184,9 @@ func TestPublicGroupWithRequests(t *testing.T) {
 
 	// A public group is readable by anyone, member list included, but its
 	// content stays out of members' personal feeds.
-	feed := readFeed(t, w.fetch("GET", "https://bob.test/atoll/feed?group="+url.QueryEscape(group.URL), "", ""))
+	feed := readFeed(t, w.fetch("GET", "https://bob.test/feed.json?group="+url.QueryEscape(group.URL), "", ""))
 	wantTexts(t, feedTexts(feed), []string{"high tide at noon"}, nil)
-	personal := readFeed(t, w.fetch("GET", "https://bob.test/atoll/feed", "", ""))
+	personal := readFeed(t, w.fetch("GET", "https://bob.test/feed.json", "", ""))
 	wantTexts(t, feedTexts(personal), nil, []string{"high tide at noon"})
 	outsider := must[*app.Group](t)(carol.app.GroupDetail(ctx, group.URL))
 	if len(outsider.Members) != 2 {
@@ -175,7 +203,7 @@ func TestPublicGroupWithRequests(t *testing.T) {
 	if groups := must[[]*app.Group](t)(bob.app.Groups(ctx)); len(groups) != 0 {
 		t.Errorf("bob still lists a deleted group: %+v", groups)
 	}
-	res := w.fetch("GET", "https://alice.test/atoll/group?id="+url.QueryEscape(group.URL), "", "")
+	res := w.fetch("GET", group.URL+".json", "", "")
 	if res.StatusCode != http.StatusNotFound {
 		t.Errorf("a deleted group's document answered %d", res.StatusCode)
 	}
@@ -184,7 +212,7 @@ func TestPublicGroupWithRequests(t *testing.T) {
 func TestAudienceLimitedToGroup(t *testing.T) {
 	w := newWorld(t, "alice", "bob", "carol")
 	alice, bob, carol := w.get("alice"), w.get("bob"), w.get("carol")
-	group := must[*app.Group](t)(alice.app.CreateGroup(ctx, app.GroupInput{Name: "Family"}))
+	group := must[*app.Group](t)(alice.app.CreateGroup(ctx, app.GroupInput{Slug: "family", Name: "Family"}))
 	check(t, alice.app.InviteToGroup(ctx, group.URL, "bob.test"))
 	w.settle()
 	must[*app.Group](t)(bob.app.JoinGroup(ctx, group.URL))
@@ -209,7 +237,7 @@ func TestAudienceLimitedToGroup(t *testing.T) {
 func TestNewMemberGetsEarlierGroupContent(t *testing.T) {
 	w := newWorld(t, "alice", "bob", "carol")
 	alice, bob, carol := w.get("alice"), w.get("bob"), w.get("carol")
-	group := must[*app.Group](t)(alice.app.CreateGroup(ctx, app.GroupInput{Name: "Reef Divers"}))
+	group := must[*app.Group](t)(alice.app.CreateGroup(ctx, app.GroupInput{Slug: "reef-divers", Name: "Reef Divers"}))
 	check(t, alice.app.InviteToGroup(ctx, group.URL, "bob.test"))
 	check(t, alice.app.InviteToGroup(ctx, group.URL, "carol.test"))
 	w.settle()
@@ -230,4 +258,71 @@ func TestNewMemberGetsEarlierGroupContent(t *testing.T) {
 
 	w.settle()
 	wantTexts(t, timelineTexts(t, bob, app.TimelineQuery{Group: group.URL}), []string{"before bob"}, nil)
+}
+
+// Follows, invitations, joins and leaves concern two people. Nobody else may
+// learn of them from a feed, not even in a public group.
+func TestMembershipMessagesAreSeenByThePartyConcernedOnly(t *testing.T) {
+	w := newWorld(t, "alice", "bob", "carol")
+	alice, bob, carol := w.get("alice"), w.get("bob"), w.get("carol")
+	group := must[*app.Group](t)(alice.app.CreateGroup(ctx, app.GroupInput{Slug: "tide-tables", Name: "Tide Tables", Visibility: "public", JoinMode: "request"}))
+	must[*app.Connection](t)(bob.app.Follow(ctx, "alice.test", false))
+	must[*app.Connection](t)(bob.app.Follow(ctx, "carol.test", true))
+	for _, in := range []*instance{bob, carol} {
+		check(t, alice.app.InviteToGroup(ctx, group.URL, in.domain))
+		w.settle()
+		must[*app.Group](t)(in.app.JoinGroup(ctx, group.URL))
+		w.settle()
+	}
+	check(t, bob.app.LeaveGroup(ctx, group.URL))
+	check(t, bob.app.Unfollow(ctx, "alice.test"))
+	w.settle()
+
+	rels := func(in *instance, requester string) map[string]int {
+		out := map[string]int{}
+		for _, groups := range [][]string{nil, {group.URL}} {
+			feed := must[*wire.Feed](t)(in.app.Feed(ctx, app.FeedQuery{Requester: requester, Groups: groups, Since: "2020-01-01T00:00:00Z"}))
+			for _, item := range feed.Items {
+				for _, ref := range item.Meta().Refs {
+					out[ref.Rel]++
+				}
+				if *item.ContentText != "" {
+					t.Errorf("%s sent a message with text: %q", in.domain, *item.ContentText)
+				}
+			}
+		}
+		return out
+	}
+	if got := rels(bob, "alice.test"); got["follow"] != 1 || got["unfollow"] != 1 || got["join"] != 1 || got["leave"] != 1 {
+		t.Errorf("alice sees %v from bob, want one of each", got)
+	}
+	if got := rels(alice, "bob.test"); got["invite"] != 1 {
+		t.Errorf("bob sees %v from alice, want his own invitation alone", got)
+	}
+	for _, requester := range []string{"", "carol.test"} {
+		if got := rels(bob, requester); len(got) != 0 {
+			t.Errorf("%q sees %v from bob, want nothing", requester, got)
+		}
+	}
+	if got := rels(alice, ""); len(got) != 0 {
+		t.Errorf("an anonymous reader sees %v from alice", got)
+	}
+}
+
+func TestPrivateGroupsAreByInvitationOnly(t *testing.T) {
+	alice := newWorld(t, "alice").get("alice")
+	if _, err := alice.app.CreateGroup(ctx, app.GroupInput{Slug: "a", Name: "A", JoinMode: "request"}); err == nil {
+		t.Error("created a private group that takes requests")
+	}
+	if _, err := alice.app.CreateGroup(ctx, app.GroupInput{Slug: "a", Name: "A", MembersPublic: true}); err == nil {
+		t.Error("created a private group with a public member list")
+	}
+	group := must[*app.Group](t)(alice.app.CreateGroup(ctx, app.GroupInput{Slug: "a", Name: "A", Visibility: "public", JoinMode: "request", MembersPublic: true}))
+	private, request := "private", "request"
+	if g := must[*app.Group](t)(alice.app.UpdateGroup(ctx, app.GroupUpdate{URL: group.URL, Visibility: &private})); g.JoinMode != "invite" || g.MembersPublic {
+		t.Errorf("a group made private still has join = %s, members_public = %v", g.JoinMode, g.MembersPublic)
+	}
+	if _, err := alice.app.UpdateGroup(ctx, app.GroupUpdate{URL: group.URL, JoinMode: &request}); err == nil {
+		t.Error("a private group was set to take requests")
+	}
 }

@@ -1,6 +1,6 @@
 # Atoll Protocol
 
-This document specifies how Atoll instances talk to each other. It is what a third-party implementation needs to interoperate. The API between an instance and its owner's clients (web, mobile, MCP) is not part of it.
+This document specifies how Atoll instances talk to each other. It is what a third-party implementation needs to interoperate. The API between an instance and its owner's clients (web, mobile, MCP) is not part of it; see `API.md`.
 
 Status: draft 0.1. The design it builds on is in `DESIGN.md`.
 
@@ -40,7 +40,32 @@ An identity is a host name, such as `alice.example`. Subdomains are identities o
 
 - `atoll` is the protocol version.
 - `domain` must equal the host the document was fetched from.
+- `redirect_to`, `moved_to` and `moved_from`, all optional, name other domains. See Pointing to Another Domain.
 - Unknown members must be ignored. This rule applies to every JSON document in the protocol.
+
+### Pointing to Another Domain
+
+A domain can point to another one in two independent ways.
+
+**`redirect_to`**: use the other domain instead of this one. It applies at the moment a person looks up or adds a domain, for example to follow it or to invite it to a group. The client then continues with the other domain as if that had been entered, and the redirecting domain is not recorded anywhere.
+
+- A domain that does nothing else needs no instance. A static file is enough, and it may leave out `domain`: `{ "atoll": "0.1", "redirect_to": "alice.example" }`
+- Redirects can be chained. A client gives up after a few (Atoll follows five).
+- It does not affect those who already follow the redirecting domain, nor signatures, item ids or group membership.
+
+**`moved_to`**: the owner now publishes from the other domain. It is a notice for people who follow this one: their instances show it and offer to follow the new domain.
+
+The new domain confirms the move by listing the old one in `moved_from` of its own instance document:
+
+```json
+{ "atoll": "0.1", "domain": "old.example", "name": "Alice", "moved_to": "alice.example" }
+{ "atoll": "0.1", "domain": "alice.example", "name": "Alice", "moved_from": ["old.example"] }
+```
+
+- A move that is not confirmed is ignored. Otherwise a domain could send its followers to someone who has nothing to do with it.
+- Either side takes the move back by removing its part.
+- The old domain stays valid. Its profile and items are shown as before, and its feed is still pulled.
+- Nothing is transferred. Follows, group memberships and content stay with the old domain, and each follower decides whether to follow the new one.
 
 ### Paths
 
@@ -50,11 +75,23 @@ Every instance serves the protocol at the same fixed paths. They cannot be confi
 |---|---|
 | `/.well-known/atoll` | Instance document |
 | `/.well-known/http-message-signatures-directory` | Public keys |
-| `/atoll/feed` | All reading of content: the feed, group content, and single items with their replies |
-| `/atoll/group` | Group documents |
-| `/atoll/webmention` | All notifications |
+| `/feed.json` | The feed, including what is posted in groups |
+| `/posts/{id}` | The page of an item; also the item's URL |
+| `/posts/{id}.json` | The item itself |
+| `/groups/{slug}` | The page of a group; also the group's URL |
+| `/groups/{slug}.json` | The group document |
+| `/webmention` | All notifications |
 
-Item and group URLs are chosen by each instance.
+An item or a group has one URL, which is its page. With `.json` added it is its data.
+
+When there is no such item or group, or the requester may not see it, the answer to the `.json` address is a `404` with exactly this body, naming the item's id or the last part of the group's URL:
+
+```json
+{ "error": "item k3v9x0mq7d2a not found" }
+{ "error": "group climbing not found" }
+```
+
+A `404` with any other body says nothing about the item or group. It may come from a proxy in front of an instance that is down.
 
 ### Keys
 
@@ -68,14 +105,14 @@ A signed request carries three headers:
 
 ```
 Signature-Agent: sig="https://alice.example/.well-known/http-message-signatures-directory"
-Signature-Input: sig=("@method" "@target-uri" "signature-agent";key="sig");created=1765500000;expires=1765500300;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";tag="web-bot-auth"
+Signature-Input: sig=("@method" "@target-uri" "signature-agent";key="sig");created=1765500000;expires=1765501800;keyid="poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";tag="web-bot-auth"
 Signature: sig=:…:
 ```
 
 Beyond the draft's requirements, Atoll requires:
 
 - The signature covers `@method`, `@target-uri` and the `Signature-Agent` member.
-- `expires` is at most 5 minutes after `created`.
+- `expires` is at most 30 minutes after `created`.
 - A request with a body also sends `Content-Digest` and covers it.
 
 The receiver takes the domain from `Signature-Agent`, fetches that domain's key directory, and verifies the signature. The requester's identity is that domain. The directory is cached under normal HTTP caching rules; when a `keyid` is not in the cached copy, the receiver fetches it again before rejecting.
@@ -88,13 +125,15 @@ A request with an invalid signature is rejected with `401`. A request with no si
 
 A piece of content is a JSON Feed item.
 
-- `id` is the item's identifier. It is the URL the item was first published at, and it never changes. The host of an `id` must be the domain the item was fetched from; a receiver discards items for which it is not.
-- `url` is where the item can be fetched now. Today it equals `id`. Keeping the two apart leaves room for an instance to move to a new domain later: old items keep their ids, and only `url` changes.
+- `id` identifies the item on its author's domain, and never changes. It is a random string of up to 64 letters, digits, `-` and `_` that cannot be guessed. Atoll uses 12 random characters, about 60 bits.
+- `url` is always `https://{domain}/posts/{id}`. Everything that refers to an item uses its URL: `refs`, reply lists and Webmention.
+
+The domain of an item is the one it was fetched from. A receiver builds the URL from that domain and the `id`, and does not rely on `url`, so an instance cannot pass off an item as someone else's.
 
 ```json
 {
-  "id": "https://alice.example/p/42",
-  "url": "https://alice.example/p/42",
+  "id": "k3v9x0mq7d2a",
+  "url": "https://alice.example/posts/k3v9x0mq7d2a",
   "content_text": "Agreed, and the **north face** is even better.",
   "content_html": "<p>Agreed, and the <strong>north face</strong> is even better.</p>",
   "date_published": "2026-12-12T09:30:00Z",
@@ -107,7 +146,7 @@ A piece of content is a JSON Feed item.
     "visibility": "restricted",
     "group": "https://carol.example/groups/climbing",
     "refs": [
-      { "rel": "reply", "url": "https://bob.example/p/7" }
+      { "rel": "reply", "url": "https://bob.example/posts/9qz4jy6bs0fp" }
     ]
   }
 }
@@ -123,6 +162,8 @@ Members of `_atoll`, all optional:
 - `visibility`: `public` (the default) or `restricted`. It tells the reader whether the item was served to them because of who they are. It does not say who else can see the item.
 - `group`: the URL of the group the item is posted in.
 - `refs`: what the item refers to. Each entry has a `rel` and a `url`.
+- `replies`: the replies and reactions to the item. See Reply Lists.
+- `disclosed`: `true` on a reaction that is public. See Reactions.
 - `deleted`: `true` when the item has been deleted. See Deletion.
 
 Defined `rel` values:
@@ -141,7 +182,7 @@ Defined `rel` values:
 
 Unknown `rel` values are ignored. A referenced item is never copied into the referring item: readers fetch it from its own domain.
 
-An item that exists only to carry a `follow`, `unfollow`, `invite`, `join` or `leave` reference has empty content. Its audience is normally just the party concerned, so it is not served to anyone else, and clients need not display it.
+An item that exists only to carry a `follow`, `unfollow`, `invite`, `join` or `leave` reference has empty content. Its audience is the one party concerned: the person followed or invited, or the owner of the group joined or left. It is not served to anyone else, also when the group is public, and clients need not display it.
 
 A change of state is always a new item, never the deletion of an earlier one: leaving a group is a `leave` item, not the removal of the `join` item. For one author and one target, the most recent of `join` and `leave`, or of `follow` and `unfollow`, is the one in effect.
 
@@ -151,36 +192,62 @@ A reaction is an item whose `type` is `reaction`, whose `content_text` is a sing
 
 ```json
 {
-  "id": "https://bob.example/p/9",
+  "id": "4zb5kazqkzhk",
   "content_text": "💯",
   "_atoll": {
     "type": "reaction",
     "disclosed": true,
-    "refs": [{ "rel": "reaction", "url": "https://alice.example/p/40" }]
+    "refs": [{ "rel": "reaction", "url": "https://alice.example/posts/t8w2hn5r1c6e" }]
   }
 }
 ```
 
-- An author has at most one reaction per target, and none on their own items. Changing the emoji or its visibility edits the item; taking the reaction back deletes it.
+- An author has at most one reaction per target, and none on their own items. Changing the emoji or its visibility edits the item; taking the reaction back removes it.
 - Without `disclosed`, a reaction is private: its audience is the target's author alone, who does not pass on that it exists.
-- `disclosed: true` makes it public, within the target's own audience. For a public target the reaction is a public item, and for a target in a group it is posted in that group. When the target is restricted in another way, only its author knows who may see it: the reaction's audience stays the author, whose instance passes it on through the reply list and the counts.
-- A subscriber that finds a public reaction in a feed can fetch the target from its author and show it to its owner. This takes the place of a repost.
+- `disclosed: true` makes it public, within the target's own audience. For a public target the reaction is a public item, and for a target in a group it is posted in that group. When the target is restricted in another way, only its author knows who may see it: the reaction's audience stays the author, whose instance passes it on through the reply list. Such a reaction is in no feed but the one served to that author. When it is asked for by `id`, however, it is served to anyone: the id cannot be guessed, so whoever has it got it from a reply list, and can check the entry this way.
+- A reaction that was taken back leaves no marker, since it has no content to speak of. It is gone from the feed, and asking for it by `id` returns `404`. The target's author learns of it through Webmention and takes it off the reply list.
+- A subscriber that finds a public reaction in a feed can fetch the target from its author and show it to its owner. This takes the place of a repost. Since nothing in the feed says that a reaction was taken back, the subscriber asks for the reaction by `id` again when its owner looks at the target, and forgets it on a `404`.
 - Other emoji than the ones an implementation offers are valid.
+
+### Reply Lists
+
+Wherever an item appears, in a feed or fetched by `id`, its author's instance lists the replies and reactions to it that it has recorded (see Notification):
+
+```json
+"_atoll": {
+  "replies": [
+    { "url": "https://bob.example/posts/m1x7gd3v8k5t", "rel": "reply", "date": "2026-12-12T09:30:00Z" },
+    { "url": "https://carol.example/posts/4zb5kazqkzhk", "rel": "reaction", "emoji": "💯", "date": "2026-12-12T09:32:00Z" }
+  ]
+}
+```
+
+- The list holds links only, except that a reaction also has its `emoji`. Readers fetch each reply from its own domain.
+- The list is complete for the requester, and replaces any earlier one. Numbers are not sent: readers count the entries. They count one reaction per domain. The list is what the author says: a reader that wants to be sure fetches the reaction from its own domain.
+- An instance may cut off a very long list (Atoll lists 1000 entries per item).
+- A change to the list is not a change to the item, so `date_modified` stays. It does bring the item into responses to `since`.
+- The author can hide entries.
+- A restricted reply is listed only to members of the group it was posted in and to its own author. A public reaction is listed to everyone who may see the item. A private one is listed to nobody, and nothing indicates to others that there are any.
+- An entry from outside Atoll has `rel` set to `mention` and carries a `title`.
 
 ### Fetching One Item
 
-`GET /atoll/feed?id={id}` returns a JSON Feed document whose `items` holds that one item. The request goes to the domain in the item's `url`. An item the requester may not see, and an item that does not exist, both return `404`.
+The item's URL with `.json` added returns the item, in the same form as in a feed:
 
-An item fetched this way also carries its reply list. See Reply Lists.
+```
+GET https://alice.example/posts/k3v9x0mq7d2a.json
+```
+
+An item the requester may not see, and an item that does not exist, both return `404`. The one exception is a public reaction to a restricted item; see Reactions.
 
 ### Deletion
 
-A deleted item stays in place as a marker, so that others can learn its state from its id:
+A deleted item stays in place as a marker, so that others can learn its state from its id. Reactions are the exception; see Reactions.
 
 ```json
 {
-  "id": "https://alice.example/p/40",
-  "url": "https://alice.example/p/40",
+  "id": "t8w2hn5r1c6e",
+  "url": "https://alice.example/posts/t8w2hn5r1c6e",
   "content_text": "",
   "date_modified": "2026-12-12T10:02:00Z",
   "_atoll": { "deleted": true }
@@ -192,15 +259,11 @@ A deleted item stays in place as a marker, so that others can learn its state fr
 - Narrowing an item's audience is not announced to those who lose access. Copies they already hold stay as they are. To withdraw an item, the author deletes it and publishes it again.
 - Markers are left out of feed responses that have no `since` parameter, so ordinary feed readers do not show them.
 
-### Media
-
-Attachment and image URLs are on the author's domain. Media of a restricted item needs a signed request and gets the same access check as the item. A reader's instance fetches such media on its owner's behalf.
-
 ## Feed
 
 ### Requests
 
-`GET /atoll/feed` returns a JSON Feed 1.1 document, newest item first.
+`GET /feed.json` returns a JSON Feed 1.1 document, newest item first.
 
 - An anonymous request returns public items. The response is an ordinary JSON Feed that any feed reader can subscribe to.
 - A signed request also returns the restricted items the requester may see.
@@ -209,9 +272,8 @@ Query parameters:
 
 - `group`: a group URL; may be repeated. The response then holds only items posted in those groups. Without it, the response holds only items not posted in any group.
 - `since`: an RFC 3339 time. The response holds only what is new since then. See Incremental Sync.
-- `id`: an item id. The response holds that one item. See Fetching One Item.
 
-Older items are reached through `next_url`, as JSON Feed defines.
+Older items are reached through `next_url`, as JSON Feed defines. Pages vary in length: an instance may end one early to keep the response small.
 
 ### Access Rules
 
@@ -228,32 +290,17 @@ A feed never reveals that something was withheld. A requester asking for a group
 
 ### Incremental Sync
 
-A subscriber asks for what is new with `since={time}`, and decides itself how far back to ask. The response holds the items for which either of these happened at or after that time:
+A subscriber asks for what is new with `since={time}`, and decides itself how far back to ask. The response holds the items for which any of these happened at or after that time:
 
-- The item was published, edited or deleted. Deleted items appear as markers. This is the time of the change on the author's instance, not `date_published`: history imported today is new today.
+- The item was published, edited or deleted. Deleted items appear as markers, except for reactions, which are just gone. This is the time of the change on the author's instance, not `date_published`: history imported today is new today.
+- The item's reply list changed: there is a new reply or public reaction, or one is gone.
 - The requester gained access to the item: the author followed them, or the author's instance learned that they are a member of the group. Someone who gains access therefore receives earlier items too.
 
 Times are by the clock of the instance that answers. The response is a feed like any other, newest item first by `date_published`, with further pages in `next_url`.
 
-A subscriber first fetches the feed without `since`, as far back as it wants to show. After that it asks for everything since it began its previous successful fetch, and somewhat earlier (Atoll uses an hour) to allow for differing clocks. It may therefore receive an item again; an item replaces any earlier copy with the same `id`.
+A subscriber first fetches the feed without `since`, as far back as it wants to show. After that it asks for everything since it began its previous successful fetch, and somewhat earlier (Atoll uses an hour) to allow for differing clocks. It may therefore receive an item again; an item replaces any earlier copy with the same `id` from the same domain.
 
 Subscribers should poll every few minutes.
-
-### Counts
-
-A feed response carries the number of replies and public reactions of the author's items, in an `_atoll` object next to `items`:
-
-```json
-"_atoll": {
-  "counts": [
-    { "id": "https://alice.example/p/40", "replies": 3, "reactions": { "💯": 2, "😂": 1 } }
-  ]
-}
-```
-
-- It covers the items in the response. With `since`, it also covers items whose numbers changed at or after that time, whether or not they are in `items`: a new reply or reaction is not a change to the item.
-- The numbers are what the requester may know of. Private reactions and hidden replies are not included, and nothing indicates that there are any to others than the author.
-- An entry replaces what the subscriber had for that item.
 
 ## Notification
 
@@ -262,10 +309,10 @@ A feed response carries the number of replies and public reactions of the author
 When an item refers to a URL on another instance, the author's instance sends, as the Webmention specification defines:
 
 ```
-POST /atoll/webmention
+POST /webmention
 Content-Type: application/x-www-form-urlencoded
 
-source=https://alice.example/p/42&target=https://bob.example/p/7
+source=https://alice.example/posts/k3v9x0mq7d2a&target=https://bob.example/posts/9qz4jy6bs0fp
 ```
 
 The request is signed, and the signer must be the domain of `source`. The receiver responds `202` and verifies in the background.
@@ -277,7 +324,9 @@ The sender sends the Webmention again whenever the source item is edited or dele
 A Webmention carries only the two URLs. It says that `source` refers to `target`, not how. The receiver fetches `source` as an item, with a signed request, checks that its `refs` contain `target`, and reads the kind of interaction from that entry's `rel`. A new kind of interaction is therefore a new `rel` value, with no change to the endpoint. For this to work on a restricted item, the item's audience must include the receiver.
 
 - If the check passes, the receiver records the reference: a reply or reaction under the target item, a mention for its owner, a follow or unfollow, an invitation, or a join or leave.
-- If the item is deleted, or no longer refers to `target`, the receiver removes the reply, reaction or mention it recorded.
+- If the item is deleted, no longer refers to `target`, or is answered with the instance's own `404` (see Paths), the receiver removes the reply, reaction or mention it recorded.
+
+A Webmention can get lost, for example while the receiver is down for long. The receiver may therefore verify what it recorded again at any time. Atoll does so for the replies and reactions to an item when its author opens it, for each at most once every five minutes.
 
 ### Outside Atoll
 
@@ -295,29 +344,11 @@ Receiving from an outside site:
 - It is recorded as a plain link with the page's title, and appears in the reply list only after the owner approves it.
 - An outside Webmention can only mention or reply. It cannot follow, invite, join or leave.
 
-### Reply Lists
-
-There is no separate request for replies. When an item is fetched by `id`, its `_atoll` object carries the references the author's instance has recorded for it:
-
-```json
-"_atoll": {
-  "replies": [
-    { "url": "https://alice.example/p/42", "rel": "reply", "date": "2026-12-12T09:30:00Z" }
-  ]
-}
-```
-
-- The list holds links only, except that a public reaction also has its `emoji`. Readers fetch each reply from its own domain.
-- It is left out when the item appears in a feed listing, so a new reply does not count as a change to the item.
-- The author can hide entries.
-- A restricted reply is listed only to members of the group it was posted in and to its own author. A public reaction is listed to everyone who may see the item, and a private one to nobody.
-- An entry from outside Atoll has `rel` set to `mention` and carries a `title`.
-
 ## Groups
 
 ### Group Document
 
-A group is identified by a URL on its owner's domain. `GET /atoll/group?id={group URL}`, sent to that domain, returns:
+A group is identified by its URL on its owner's domain, `https://{owner}/groups/{slug}`. The owner chooses the slug when creating the group: up to 64 lowercase letters, digits and `-`. It never changes; the group's `name` can. The URL with `.json` added returns the group document:
 
 ```json
 {
@@ -333,23 +364,23 @@ A group is identified by a URL on its owner's domain. `GET /atoll/group?id={grou
 }
 ```
 
-- `visibility`: `public` or `private`. It governs the group's content.
-- `join`: `invite`, or `request` when people may ask to join.
-- The rest of the group document is public, including for private groups.
+- `visibility`: `public` or `private`. It governs the group's content and who may see the group at all.
+- `join`: `invite`, or `request` when people may ask to join, which only a public group can allow.
+- The document of a private group is served only to signed requests from its members and from people with an open invitation. To anyone else the group does not exist: its page and document answer `404`, and a Webmention to it is refused like one to an unknown target.
 
 ### Members
 
-`members` is the list of member domains. When the owner has restricted the list to members, it is present only in responses to signed requests from members.
+`members` is the list of member domains. In a private group, or when the owner has restricted the list to members, it is present only in responses to signed requests from members.
 
 The owner's list is the authority on who is a member. Members' instances cache it to decide who may fetch group content. When a requester is not in the cached list, the instance refreshes the list before refusing.
 
 ### Joining and Leaving
 
-Membership changes use items and Webmention, like every other interaction.
+Membership changes use items and Webmention, like every other interaction. Each of these items is visible only to the one person who needs it. Other members learn of a change from the member list.
 
-- **Invite**: the owner publishes an item with an `invite` reference to the group and a `mention` reference to the invited person, restricted to that person, and sends a Webmention to `https://{invitee}/`.
-- **Join**: a person publishes an item with a `join` reference to the group, and sends a Webmention to the group URL. The owner's instance adds them if they were invited. In a group with `join: request`, the owner approves first.
-- **Leave**: the member publishes an item with a `leave` reference to the group, and sends a Webmention to the group URL. The owner's instance removes them.
+- **Invite**: the owner publishes an item with an `invite` reference to the group and a `mention` reference to the invited person, visible only to that person, and sends a Webmention to `https://{invitee}/`.
+- **Join**: a person publishes an item with a `join` reference to the group, visible only to the group's owner, and sends a Webmention to the group URL. The owner's instance adds them if they were invited. In a group with `join: request`, the owner approves first.
+- **Leave**: the member publishes an item with a `leave` reference to the group, visible only to the group's owner, and sends a Webmention to the group URL. The owner's instance removes them.
 - **Remove**: the owner takes the member off the list.
 
 A person learns they have been added or removed from the member list itself.
@@ -360,8 +391,8 @@ A member posts in a group by publishing an item with `group` set. Each member's 
 
 ## Security Notes
 
-- Instances fetch URLs supplied by others (Webmention sources, domains, media). They must refuse addresses that are not on the public internet.
-- A signature is valid for a short time and for one method and URL, so a captured signature is of little use.
+- Instances fetch URLs supplied by others (Webmention sources, domains). They must refuse addresses that are not on the public internet.
+- A signature is valid for a limited time and for one method and URL, and travels over HTTPS, so a captured signature is of little use.
 - Restricted content is protected only in transit and by the instances that receive it. A receiving instance can keep or leak what it was served.
 
 ## Extending the Protocol

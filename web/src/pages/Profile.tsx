@@ -8,7 +8,7 @@ import type { PostList, PublicProfile } from '../lib/types'
 import { useViewer } from '../lib/viewer'
 import { LoadMore } from '../components/Layout'
 import { PostCard } from '../components/PostCard'
-import { Avatar, Button, Dialog, Empty, ErrorNote, Loading, Tabs, useTitle, useToast } from '../components/ui'
+import { Avatar, Button, Dialog, Empty, ErrorNote, Loading, MovedNote, Tabs, useTitle, useToast } from '../components/ui'
 
 export function ProfilePage() {
   const viewer = useViewer()
@@ -64,6 +64,13 @@ export function ProfilePage() {
         <h1 className="mt-3 text-[22px] leading-tight font-bold tracking-tight">{displayName(person)}</h1>
         <div className="text-muted">@{person.domain}</div>
         {person.summary && <p className="mt-3 whitespace-pre-wrap text-[15px]">{person.summary}</p>}
+        {person.moved_to && (
+          <MovedNote name={displayName(person)}>
+            <a href={`${location.protocol}//${person.moved_to}/`} className="font-medium text-accent hover:underline">
+              Go to {person.moved_to}
+            </a>
+          </MovedNote>
+        )}
         {profile.data && (
           <div className="mt-3 flex gap-4 text-sm text-muted">
             <span>
@@ -98,7 +105,7 @@ export function ProfilePage() {
       ) : (
         <>
           {list.map((post) => (
-            <PostCard key={post.id} post={post} />
+            <PostCard key={post.url} post={post} />
           ))}
           <LoadMore hasMore={!!hasNextPage} loading={isFetchingNextPage} onLoad={loadMore} />
         </>

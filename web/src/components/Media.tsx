@@ -1,15 +1,12 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
-import { cx, mediaSrc } from '../lib/format'
-import type { Media, Post } from '../lib/types'
-import { useViewer } from '../lib/viewer'
+import { cx } from '../lib/format'
+import type { Post } from '../lib/types'
 
 export function MediaGrid({ post }: { post: Post }) {
-  const viewer = useViewer()
   const [open, setOpen] = useState<number | null>(null)
   const media = post.media ?? []
-  const src = (m: Media) => mediaSrc(post, m, viewer.owner)
   const images = media.filter((m) => m.mime.startsWith('image/'))
   const others = media.filter((m) => !m.mime.startsWith('image/'))
   const shown = images.slice(0, 4)
@@ -19,7 +16,7 @@ export function MediaGrid({ post }: { post: Post }) {
       {images.length === 1 && (
         <button type="button" onClick={() => setOpen(0)} className="block overflow-hidden rounded-2xl border border-line bg-sunken">
           <img
-            src={src(images[0])}
+            src={images[0].url}
             alt={images[0].alt ?? ''}
             loading="lazy"
             width={images[0].width}
@@ -37,7 +34,7 @@ export function MediaGrid({ post }: { post: Post }) {
               onClick={() => setOpen(i)}
               className={cx('relative bg-sunken', shown.length === 3 && i === 0 ? 'row-span-2 aspect-auto' : 'aspect-[4/3]')}
             >
-              <img src={src(m)} alt={m.alt ?? ''} loading="lazy" className="absolute inset-0 size-full object-cover" />
+              <img src={m.url} alt={m.alt ?? ''} loading="lazy" className="absolute inset-0 size-full object-cover" />
               {i === 3 && images.length > 4 && (
                 <span className="absolute inset-0 flex items-center justify-center bg-black/55 text-xl font-semibold text-white">+{images.length - 4}</span>
               )}
@@ -47,12 +44,12 @@ export function MediaGrid({ post }: { post: Post }) {
       )}
       {others.map((m) =>
         m.mime.startsWith('video/') ? (
-          <video key={m.url} src={src(m)} controls preload="metadata" className="max-h-[520px] w-full rounded-2xl border border-line bg-black" />
+          <video key={m.url} src={m.url} controls preload="metadata" className="max-h-[520px] w-full rounded-2xl border border-line bg-black" />
         ) : (
-          <audio key={m.url} src={src(m)} controls preload="metadata" className="w-full" />
+          <audio key={m.url} src={m.url} controls preload="metadata" className="w-full" />
         ),
       )}
-      {open !== null && <Lightbox images={images.map((m) => ({ src: src(m), alt: m.alt ?? '' }))} start={open} onClose={() => setOpen(null)} />}
+      {open !== null && <Lightbox images={images.map((m) => ({ src: m.url, alt: m.alt ?? '' }))} start={open} onClose={() => setOpen(null)} />}
     </div>
   )
 }

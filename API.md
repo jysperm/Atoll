@@ -1,0 +1,448 @@
+# Atoll Client API
+
+This document describes the API between an instance and its clients: the web interface today, a mobile app later. How instances talk to each other is in `PROTOCOL.md`.
+
+It lists every operation and field, with short explanations. For the finer points, see `internal/api/ops.go`, where the operations are defined.
+
+## Overview
+
+Nearly everything is an **operation**, called by name with a JSON object:
+
+```
+POST https://alice.example/api/post_create
+Authorization: Bearer atoll_…
+Content-Type: application/json
+
+{ "content": "Hello from the reef" }
+```
+
+The answer is `200` with the result as JSON. An operation without input takes an empty body.
+
+The same operations are offered to agents as MCP tools at `/mcp`, with the same names and input. The results differ in one way: over HTTP, posts also carry the HTML rendered from their Markdown.
+
+Only signing in, managing credentials and uploading files have endpoints of their own.
+
+### Conventions
+
+- Posts and groups are identified by their full `url`, such as `https://alice.example/posts/q7w2k9x4m1bz` and `https://alice.example/groups/reef-divers`, and people by their `domain`. An `id` is for things that exist on this instance only, such as uploaded files, stacks and notifications.
+- Times are RFC 3339, in UTC.
+- In updates, a field left out stays as it is. A list that is given replaces the old one.
+- Empty fields are usually left out of results. Clients should ignore fields they do not know.
+- Lists are newest first and paged: pass the `next` of one page as `before` to get the following one. The last page has no `next`. `limit` is 30 by default and at most 100.
+
+### Errors
+
+An error has a matching status and a message that can be shown to the user:
+
+```json
+{ "error": "the group name must be between 1 and 100 characters" }
+```
+
+| Status | Meaning |
+|---|---|
+| 400 | The input is not valid |
+| 401 | Not signed in |
+| 403 | Not allowed |
+| 404 | Does not exist, or may not be seen |
+| 413 | The request is too large |
+| 429 | Too many requests; wait for `Retry-After` seconds |
+| 502 | Another instance could not be reached or did not answer properly |
+
+## Signing In
+
+An instance has one user, its owner. A request acts as the owner when it carries either of these:
+
+- **A session cookie**, for browsers. It is set by signing in with a passkey and lasts 90 days. Cross-site requests are refused.
+- **An access token**, for every other client, as `Authorization: Bearer {token}`. It can do everything the owner can and is valid until it is removed. The owner creates one in Settings.
+
+How a mobile app gets its token is not designed yet.
+
+`GET /api/session` needs no sign-in. Clients call it first, to learn whose instance this is and whether they are signed in:
+
+```json
+{
+  "owner": true,
+  "setup": false,
+  "no_auth": false,
+  "domain": "alice.example",
+  "base_url": "https://alice.example",
+  "profile": { "domain": "alice.example", "name": "Alice", "summary": "Climber, cook." },
+  "unread": 3
+}
+```
+
+- `owner`: the request is signed in. Only then is `unread`, the number of unread notifications, present.
+- `profile`: a `Profile`, see below.
+- `no_auth`: a test instance that lets anyone sign in with `POST /api/auth/debug-login`.
+- `setup`: no passkey has been registered yet, so the instance is waiting for its owner to open the setup link.
+
+| Endpoint | |
+|---|---|
+| `POST /api/auth/login/begin`, `…/finish` | Sign in with a passkey |
+| `POST /api/auth/register/begin`, `…/finish` | Add a passkey, as the owner or with the `token` of a setup link |
+| `POST /api/auth/logout` | End the session |
+| `GET /api/auth/credentials` | `passkeys` and `tokens`, each with `id`, `name`, `created_at` and `last_used?` |
+| `POST /api/auth/tokens` | Create an access token, given a `name?`. Returns `token`, shown only this once, `name`, `mcp_url` and `api_url` |
+| `DELETE /api/auth/tokens/{id}`, `DELETE /api/auth/passkeys/{id}` | Remove one |
+
+The passkey endpoints follow WebAuthn. `begin` returns `options` for the authenticator and a `ceremony` id; `finish` takes the authenticator's response as its body and the id as `?ceremony=`. Both steps of adding a passkey also take the setup link's `token` in the query, and the last one a `label` for the passkey and, during setup, the owner's `name`. See `web/src/lib/webauthn.ts`.
+
+## Objects
+
+These are the shapes operations return, in TypeScript notation. A `?` marks a field that is left out when it does not apply or is empty.
+
+### Post
+
+Everything people publish is a post: notes, articles, photos, replies.
+
+```ts
+interface Post {
+  url: string
+  author: Person
+  mine: boolean           // written by the owner
+  type: string            // note, article (has a title) or status (a change in the
+                          // author's life); show any other type as a note
+  title?: string
+  content: string         // Markdown
+  html?: string           // rendered from content and sanitized by the owner's instance
+  media?: Media[]
+  refs?: { rel: 'reply' | 'quote' | 'mention', url: string }[]
+  visibility: 'public' | 'restricted'
+  audience?: Audience     // who exactly can see it; the owner's own posts only
+  group?: { url: string, name?: string }   // the group it is posted in
+  published_at: string
+  modified_at?: string
+  deleted?: boolean       // the post is gone and its content empty
+  counts?: Counts
+  my_reaction?: { emoji: string, public: boolean }
+  annotation?: Annotation
+
+  // In lists, what is shown around the post:
+  reply_to?: Post         // what it replies to
+  top_replies?: Post[]    // a few replies to show under it
+  reacted_by?: Reactor[]  // people whose public reaction brought it to the timeline
+}
+
+interface Audience {
+  kind: 'public' | 'following' | 'direct' | 'group'
+  to?: string[]           // domains, for direct
+  group?: string          // the group's URL, for group
+}
+
+interface Counts {
+  replies: number
+  reactions?: { emoji: string, count: number }[]   // public reactions only
+  private?: number        // own posts: further reactions only the owner can see
+}
+
+interface Reactor {
+  person: Person
+  emoji: string
+  private?: boolean       // only the owner can see this reaction
+  unconfirmed?: boolean   // the person's own instance did not confirm it
+}
+
+// What the owner's agent noted about a post.
+interface Annotation {
+  emphasis?: 'highlight' | 'fold'
+  tags?: string[]
+  reason?: string
+  replies?: string[]      // URLs of the replies it chose to show under the post
+}
+
+interface Media {
+  id?: string             // the owner's own files only
+  url: string
+  mime: string
+  width?: number
+  height?: number
+  alt?: string
+}
+```
+
+### Timeline and Conversation
+
+```ts
+interface PostList {
+  posts: Post[]
+  next?: string
+}
+
+interface Timeline {
+  entries: ({ kind: 'post', post: Post } | { kind: 'stack', stack: Stack })[]
+  next?: string
+}
+
+// Posts an agent gathered under a title. The first is shown, the others are
+// folded under it.
+interface Stack {
+  id: string
+  title: string
+  summary?: string
+  posts: Post[]
+  created_at: string
+}
+
+interface Thread {
+  post: Post
+  ancestors?: Post[]      // what it replies to, outermost first
+  replies: ThreadReply[]
+}
+
+interface ThreadReply {
+  rel: 'reply' | 'quote' | 'mention'
+  post?: Post             // absent when it could not be loaded or is not from Atoll
+  url?: string            // given instead of post
+  title?: string
+  outside?: boolean       // comes from a page outside Atoll
+  replies?: Post[]        // the first replies to this reply
+  more?: number           // how many further ones; post_get on this reply returns them
+  mention_id?: number     // own posts: for mention_moderate
+  status?: 'visible' | 'hidden' | 'pending'   // own posts
+}
+```
+
+### Person
+
+```ts
+interface Person {
+  domain: string
+  name?: string
+  avatar?: string
+  summary?: string
+}
+
+// A person and how they relate to the owner.
+interface Connection extends Person {
+  atoll: boolean          // the domain runs Atoll
+  self?: boolean          // this is the owner
+  following: boolean
+  silent?: boolean        // followed without telling them
+  follows_you: boolean
+  moved_to?: string       // the domain they say they have moved to
+  last_error?: string     // why their feed could not be pulled last time
+}
+
+// The owner.
+interface Profile {
+  domain: string
+  name: string
+  summary: string
+  avatar?: string
+  moved_to?: string
+  moved_from?: string[]
+}
+```
+
+### Group
+
+```ts
+interface Group {
+  url: string
+  owner: Person
+  mine: boolean           // the owner runs this group
+  name: string
+  summary?: string
+  icon?: string
+  visibility: 'public' | 'private'   // private: only members and invited people
+                                     // can see that it exists
+  join: 'invite' | 'request'         // request: people can also ask to join;
+                                     // public groups only
+  members_public: boolean            // non-members can see the member list;
+                                     // public groups only
+  status?: 'invited' | 'requested' | 'active' | 'left' | 'removed'   // where the owner stands
+  members?: (Person & { status: 'active' | 'invited' | 'requested' })[]
+  member_count?: number   // in group_list
+}
+```
+
+`members` is present when the owner may see the list. Only in the owner's own groups does it include people who are invited or have asked to join.
+
+### Notification
+
+```ts
+interface Notification {
+  id: number
+  kind: string
+  actor: Person           // who caused it
+  reactors?: Reactor[]    // for reaction
+  post?: Post             // what the actor wrote
+  target?: Post           // the owner's post it is about
+  url?: string            // for outside_mention
+  group?: { url: string, name?: string }
+  moved_to?: string       // for moved
+  created_at: string
+  read: boolean
+}
+```
+
+| `kind` | |
+|---|---|
+| `reply`, `quote`, `mention` | Someone wrote a post that refers to the owner or their post |
+| `reaction` | All reactions to one post together |
+| `follow` | A new follower |
+| `invite`, `group_joined` | The owner was invited to a group, or let into one |
+| `join_request`, `member_joined`, `member_left` | Something changed in a group the owner runs |
+| `moved` | Someone the owner follows now publishes from another domain |
+| `outside_mention` | A page outside Atoll mentions the owner's post and waits for approval |
+
+## Operations
+
+In the tables, `?` marks optional input. Operations without a result answer `{ "ok": true }`.
+
+### Reading
+
+| Operation | Input | Result |
+|---|---|---|
+| `timeline_get` | `view?`, `scope?`, `group?`, `since?`, `before?`, `limit?` | `Timeline` |
+| `timeline_refresh` | | |
+| `post_get` | `url` | `Thread` |
+| `post_list` | `only?`, `before?`, `limit?` | `PostList` of the owner's own posts |
+| `person_posts` | `domain`, `before?`, `limit?` | `PostList` |
+| `group_posts` | `url?`, `before?`, `limit?` | `PostList`; of all groups the owner is in without `url` |
+
+- `view`: `curated`, the default, applies what the owner's agent arranged and shows replies under what they reply to. `chronological` is every post by itself, in time order.
+- `scope`: `all`, the default, `following` (nothing from groups) or `groups`.
+- `group`: only posts in the group with this URL.
+- `since`: only posts published after this time.
+- `only`: `posts` (no replies) or `replies`.
+
+`timeline_refresh` pulls all followed feeds and groups now. Apart from that, the instance updates by itself what is being looked at, waiting at most a moment or finishing in the background, so a later call can return newer content.
+
+### Publishing
+
+| Operation | Input | Result |
+|---|---|---|
+| `post_create` | `content?`, `type?`, `title?`, `media?`, `refs?`, `audience?`, `to?`, `audience_group?`, `group?`, `published_at?` | `Post` |
+| `post_update` | `url`, `content?`, `type?`, `title?`, `media?`, `audience?`, `to?`, `audience_group?` | `Post` |
+| `post_delete` | `url` | |
+| `react` | `url`, `emoji`, `public?` | `reaction?`: `emoji`, `public` |
+| `reactions_list` | `url` | `reactors`: `Reactor[]` |
+
+- `content`: Markdown. `@domain` mentions someone.
+- `media`: ids of uploaded files, in order.
+- `published_at`: when it was originally written, for importing old content.
+- `audience`: who can see the post:
+  - `public`, the default
+  - `following`: the people the owner follows
+  - `direct`: the domains in `to`
+  - `group`: the members of the group whose URL is in `audience_group`, without posting in the group
+- `group`: URL of a group to post in. Whoever can read the group can then see the post, and `audience` is ignored.
+
+**Replies** are posts with a ref:
+
+```json
+{ "content": "Where was that?", "refs": [{ "rel": "reply", "url": "https://bob.example/posts/x3n8v5t2r6yc" }] }
+```
+
+Without an audience of its own, a reply goes to the same circle as the post it replies to.
+
+**Reactions**: the owner has one reaction per post, so a new one replaces the old one and an empty `emoji` takes it back. Only the post's author sees who reacted, unless `public` is set; a public reaction also brings the post to the owner's followers.
+
+### Media
+
+Upload a file first, then use its `id` in `media` of a post, as the `avatar` of the profile or as the `icon` of a group.
+
+`POST /api/upload` takes a multipart form with the `file` and optionally `alt`, its description, and returns `Media`. Files can be up to 64 MB: JPEG, PNG, GIF and WebP images, MP4 and WebM video, MP3, WAV and Ogg audio.
+
+| Operation | Input | Result |
+|---|---|---|
+| `media_import` | `url?` or `data?`, `alt?` | `Media` |
+
+It stores a file from the web address in `url`, or a small one given in `data` as base64.
+
+### People
+
+| Operation | Input | Result |
+|---|---|---|
+| `profile_get` | | `Profile` |
+| `profile_update` | `name?`, `summary?`, `avatar?`, `moved_to?`, `moved_from?` | `Profile` |
+| `person_lookup` | `domain` | `Connection` |
+| `follow` | `domain`, `silent?` | `Connection` |
+| `unfollow` | `domain` | |
+| `following_list` | | `people`: `Connection[]` |
+| `followers_list` | | `people`: `Connection[]` |
+
+- `silent`: follow without telling them.
+- `moved_to` is the domain the owner has moved to, `moved_from` the list of their earlier domains. See "Pointing to Another Domain" in `PROTOCOL.md`.
+- An empty `avatar` or `moved_to` removes it.
+
+A domain can redirect to another one, so `person_lookup` and `follow` may answer with a different `domain`. Use that one from there on.
+
+### Groups
+
+| Operation | Input | Result |
+|---|---|---|
+| `group_list` | | `groups`: `Group[]` the owner runs, is in, asked to join or is invited to |
+| `group_get` | `url` | `Group`, also a public one the owner has no relation to |
+| `group_create` | `slug`, `name`, `summary?`, `icon?`, `visibility?`, `join?`, `members_public?` | `Group` |
+| `group_update` | `url`, `name?`, `summary?`, `icon?`, `visibility?`, `join?`, `members_public?` | `Group` |
+| `group_delete` | `url` | |
+| `group_invite` | `url`, `domain` | |
+| `group_member_set` | `url`, `domain`, `action` | |
+| `group_join` | `url` | `Group` |
+| `group_leave` | `url` | |
+
+- `slug`: the last part of the group's URL, of lowercase letters, digits and hyphens. It can never be changed.
+- `visibility` is `private` and `join` is `invite` by default. Only a public group can have `join` set to `request` or `members_public` set. Making a group private resets both and drops pending requests.
+- `action`: `approve` or `reject` a request to join, or `remove` a member or an invitation.
+
+`group_join` and `group_leave` are for other people's groups; the other changes only work on groups the owner runs. `group_join` accepts an invitation or asks to join, and `status` in its result tells whether the owner is in (`active`) or waiting (`requested`). `group_leave` also declines an invitation or withdraws a request.
+
+### Notifications
+
+| Operation | Input | Result |
+|---|---|---|
+| `notifications_list` | `before?`, `limit?` | `notifications`: `Notification[]`, `unread`, `next?` |
+| `notifications_read` | | |
+| `mention_moderate` | `mention_id`, `action` | |
+
+`notifications_read` marks all as read. There is no push yet; clients ask again, for example through `unread` of the session.
+
+`mention_moderate` decides whether a reply is shown under one of the owner's posts: `action` is `approve` (one from outside Atoll that is pending), `hide` or `show`.
+
+### Curation
+
+How the timeline is arranged is normally decided by the owner's agent over MCP. Clients mostly show the result and pass on what the owner thinks of it:
+
+| Operation | Input | Result |
+|---|---|---|
+| `curation_get` | | `instructions`, `feedback`: `Feedback[]`, `reviewed_until?`, `unreviewed` |
+| `curation_instructions_set` | `instructions` | |
+| `curation_feedback_add` | `url`, `kind`, `note?` | |
+| `curation_topics_get` | | `topics`: `{ summary, posts: Post[] }[]`, `updated_at?` |
+| `curation_stack_delete` | `id` | |
+| `curation_clear` | | |
+
+- `instructions`: what the owner told their agent about the timeline, as text.
+- `Feedback`: `id`, `kind` (`more` or `less` posts like this one), `note?`, `post?`, `created_at`. `curation_feedback_add` takes the post's `url`.
+- `reviewed_until` and `unreviewed`: how far the agent has looked at the timeline, and how many posts came after that.
+- `topics`: what people are talking about, shown beside the timeline.
+- `curation_stack_delete` lets the posts of a stack appear on their own again, `curation_clear` removes everything the agent arranged.
+
+The agent arranges the timeline with these:
+
+| Operation | Input | Result |
+|---|---|---|
+| `curation_annotate` | `items`: `{ url, emphasis?, tags?, reason?, replies? }[]` | |
+| `curation_stack_save` | `id?`, `title`, `summary?`, `items` | `Stack` |
+| `curation_stack_list` | | `stacks`: `Stack[]` |
+| `curation_topics_set` | `topics`: `{ summary, items }[]` | Same as `curation_topics_get` |
+| `curation_feedback_resolve` | `ids` | |
+| `curation_mark_reviewed` | `until?` | |
+
+In stacks and topics, `items` are post URLs. `curation_stack_save` with an `id` replaces that stack.
+
+## Without Signing In
+
+These operations serve visitors of the owner's website. They return only public content and are not offered over MCP.
+
+| Operation | Input | Result |
+|---|---|---|
+| `public_profile` | | `profile`: `Profile`, `following`, `followers`, `feed_url` |
+| `public_timeline` | `only?`, `before?`, `limit?` | `PostList` |
+| `public_thread` | `url` | `Thread` of one of the owner's posts |
+| `public_reactions` | `url` | `reactors`: `Reactor[]` |
+| `public_group` | `slug`, `before?` | `group`: `Group`, `posts`: `Post[]`, `next?`; public groups only |
+
+`following` and `followers` are numbers here.

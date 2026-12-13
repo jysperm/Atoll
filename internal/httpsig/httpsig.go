@@ -23,7 +23,7 @@ import (
 
 const (
 	Tag         = "web-bot-auth"
-	MaxValidity = 5 * time.Minute
+	MaxValidity = 30 * time.Minute
 	clockSkew   = time.Minute
 
 	label = "sig"

@@ -21,7 +21,7 @@ function stored<T extends string>(key: string, fallback: T): T {
   }
 }
 
-export function HomePage() {
+export function TimelinePage() {
   const refresh = useRefresh()
   const toast = useToast()
   const [view, setViewState] = useState<View>(() => stored('atoll.view', 'curated'))
@@ -64,7 +64,7 @@ export function HomePage() {
 
   return (
     <>
-      <PageHeader title="Home">
+      <PageHeader title="Timeline">
         <Segmented<View>
           value={view}
           onChange={setView}
@@ -127,7 +127,7 @@ export function HomePage() {
             entry.kind === 'stack' && entry.stack ? (
               <StackView key={'stack:' + entry.stack.id} stack={entry.stack} />
             ) : entry.post ? (
-              <PostCard key={entry.post.id} post={entry.post} curated={view === 'curated'} />
+              <PostCard key={entry.post.url} post={entry.post} curated={view === 'curated'} />
             ) : null,
           )}
           <LoadMore hasMore={!!hasNextPage} loading={isFetchingNextPage} onLoad={loadMore} />

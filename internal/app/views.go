@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"encoding/json"
-	"net/url"
 	"strings"
 
 	"github.com/jysperm/Atoll/internal/wire"
@@ -30,8 +29,7 @@ type Audience struct {
 // Post is a piece of content as the owner's clients see it, whether the
 // owner wrote it or it came from someone else.
 type Post struct {
-	ID          string       `json:"id" jsonschema:"the item's permanent identifier, a URL"`
-	URL         string       `json:"url"`
+	URL         string       `json:"url" jsonschema:"the post's permanent address, which identifies it"`
 	Author      Person       `json:"author"`
 	Mine        bool         `json:"mine"`
 	Type        string       `json:"type"`
@@ -41,14 +39,14 @@ type Post struct {
 	Media       []Media      `json:"media,omitempty"`
 	Refs        []wire.Ref   `json:"refs,omitempty"`
 	Visibility  string       `json:"visibility" jsonschema:"public or restricted"`
-	Audience    *Audience    `json:"audience,omitempty" jsonschema:"own items only"`
-	Group       *GroupRef    `json:"group,omitempty" jsonschema:"the group the item is posted in"`
+	Audience    *Audience    `json:"audience,omitempty" jsonschema:"own posts only"`
+	Group       *GroupRef    `json:"group,omitempty" jsonschema:"the group the post is posted in"`
 	PublishedAt string       `json:"published_at"`
 	ModifiedAt  string       `json:"modified_at,omitempty"`
 	Deleted     bool         `json:"deleted,omitempty"`
 	Counts      *Counts      `json:"counts,omitempty" jsonschema:"replies and public reactions"`
 	MyReaction  *OwnReaction `json:"my_reaction,omitempty"`
-	Annotation  *Annotation  `json:"annotation,omitempty" jsonschema:"what the owner's agent noted about this item"`
+	Annotation  *Annotation  `json:"annotation,omitempty" jsonschema:"what the owner's agent noted about this post"`
 
 	publishedMs int64
 	disclosed   bool
@@ -58,9 +56,9 @@ type Post struct {
 type ListedPost struct {
 	Post
 
-	ReplyTo    *Post     `json:"reply_to,omitempty" jsonschema:"in lists: the item this one replies to"`
-	TopReplies []*Post   `json:"top_replies,omitempty" jsonschema:"in the curated timeline: a few replies shown under the item, which do not appear on their own"`
-	ReactedBy  []Reactor `json:"reacted_by,omitempty" jsonschema:"in the timeline: people the owner follows whose public reaction brought the item here"`
+	ReplyTo    *Post     `json:"reply_to,omitempty" jsonschema:"in lists: the post this one replies to"`
+	TopReplies []*Post   `json:"top_replies,omitempty" jsonschema:"in the curated timeline: a few replies shown under the post, which do not appear on their own"`
+	ReactedBy  []Reactor `json:"reacted_by,omitempty" jsonschema:"in the timeline: people the owner follows whose public reaction brought the post here"`
 }
 
 type markdownOnlyKey struct{}
@@ -109,8 +107,7 @@ func (a *App) loadOwn(ctx context.Context, tail string, args ...any) ([]*Post, e
 			&groupURL, &p.publishedMs, &modified, &p.Deleted, &p.disclosed); err != nil {
 			return nil, err
 		}
-		p.ID = a.itemURL(localID)
-		p.URL = p.ID
+		p.URL = a.itemURL(localID)
 		p.PublishedAt = wire.FormatTime(p.publishedMs)
 		if modified > p.publishedMs {
 			p.ModifiedAt = wire.FormatTime(modified)
@@ -174,8 +171,8 @@ func (a *App) loadOwn(ctx context.Context, tail string, args ...any) ([]*Post, e
 	return posts, a.decorate(ctx, posts)
 }
 
-const remoteColumns = `r.id, r.domain, r.url, r.type, r.title, r.content, r.attachments, r.refs,
-	r.visibility, r.group_url, r.published_at, r.modified_at, r.deleted, r.replies, r.reactions,
+const remoteColumns = `r.id, r.domain, r.type, r.title, r.content, r.attachments, r.refs,
+	r.visibility, r.group_url, r.published_at, r.modified_at, r.deleted, r.replies,
 	COALESCE(p.name, ''), COALESCE(p.avatar, '')`
 
 // loadRemote loads cached items from other instances matching a condition on "remote_items r".
@@ -188,12 +185,11 @@ func (a *App) loadRemote(ctx context.Context, tail string, args ...any) ([]*Post
 	defer rows.Close()
 	var posts []*Post
 	for rows.Next() {
-		var attachments, refs, groupURL, reactionsJSON string
+		var attachments, refs, groupURL, repliesJSON string
 		var modified int64
-		var replies int
 		p := &Post{}
-		if err := rows.Scan(&p.ID, &p.Author.Domain, &p.URL, &p.Type, &p.Title, &p.Content, &attachments, &refs,
-			&p.Visibility, &groupURL, &p.publishedMs, &modified, &p.Deleted, &replies, &reactionsJSON, &p.Author.Name, &p.Author.Avatar); err != nil {
+		if err := rows.Scan(&p.URL, &p.Author.Domain, &p.Type, &p.Title, &p.Content, &attachments, &refs,
+			&p.Visibility, &groupURL, &p.publishedMs, &modified, &p.Deleted, &repliesJSON, &p.Author.Name, &p.Author.Avatar); err != nil {
 			return nil, err
 		}
 		p.PublishedAt = wire.FormatTime(p.publishedMs)
@@ -201,19 +197,13 @@ func (a *App) loadRemote(ctx context.Context, tail string, args ...any) ([]*Post
 			p.ModifiedAt = wire.FormatTime(modified)
 		}
 		json.Unmarshal([]byte(refs), &p.Refs)
-		var reactions map[string]int
-		json.Unmarshal([]byte(reactionsJSON), &reactions)
-		p.Counts = viewCounts(replies, reactions, 0)
+		var replies []wire.Reply
+		json.Unmarshal([]byte(repliesJSON), &replies)
+		p.Counts = tallyReplies(replies).view(0)
 		var files []wire.Attachment
 		json.Unmarshal([]byte(attachments), &files)
 		for _, f := range files {
-			m := Media{URL: f.URL, Mime: f.MimeType, Alt: f.Title}
-			// The owner's browser cannot sign requests, so media of restricted
-			// items is fetched through this instance.
-			if p.Visibility == wire.VisibilityRestricted {
-				m.URL = "/api/proxy?url=" + url.QueryEscape(f.URL)
-			}
-			p.Media = append(p.Media, m)
+			p.Media = append(p.Media, Media{URL: f.URL, Mime: f.MimeType, Alt: f.Title})
 		}
 		if groupURL != "" {
 			p.Group = &GroupRef{URL: groupURL}
@@ -243,7 +233,7 @@ func (a *App) postsByID(ctx context.Context, ids []string) (map[string]*Post, er
 			return nil, err
 		}
 		for _, p := range posts {
-			out[p.ID] = p
+			out[p.URL] = p
 		}
 	}
 	if len(remote) > 0 {
@@ -252,7 +242,7 @@ func (a *App) postsByID(ctx context.Context, ids []string) (map[string]*Post, er
 			return nil, err
 		}
 		for _, p := range posts {
-			out[p.ID] = p
+			out[p.URL] = p
 		}
 	}
 	return out, nil
@@ -267,10 +257,10 @@ func (a *App) decorate(ctx context.Context, posts []*Post) error {
 	groups := map[string]string{}
 	withHTML := ctx.Value(markdownOnlyKey{}) == nil
 	for _, p := range posts {
-		byID[p.ID] = p
-		ids = append(ids, p.ID)
+		byID[p.URL] = p
+		ids = append(ids, p.URL)
 		if p.Mine {
-			own = append(own, p.ID)
+			own = append(own, p.URL)
 		}
 		if p.Group != nil {
 			groups[p.Group.URL] = ""
@@ -314,10 +304,10 @@ func (a *App) decorate(ctx context.Context, posts []*Post) error {
 	}
 	for _, id := range own {
 		hidden := 0
-		for _, n := range private[id].Reactions {
+		for _, n := range private[id].reactions {
 			hidden += n
 		}
-		byID[id].Counts = viewCounts(counts[id].Replies, counts[id].Reactions, hidden)
+		byID[id].Counts = counts[id].view(hidden)
 	}
 	err = a.each(ctx, `
 		SELECT ir.url, i.content, i.disclosed FROM item_refs ir JOIN items i ON i.id = ir.item_id

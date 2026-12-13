@@ -106,7 +106,7 @@ func (a *App) deliver(ctx context.Context, source, target string) error {
 			return err
 		}
 		if peer.Atoll {
-			endpoint, signed = a.origin(host)+wire.PathWebmention, true
+			endpoint, signed = a.origin(host)+"/webmention", true
 		}
 	}
 	if endpoint == "" {
@@ -134,7 +134,8 @@ func (a *App) deliver(ctx context.Context, source, target string) error {
 	switch {
 	case res.StatusCode >= 200 && res.StatusCode < 300:
 		return nil
-	case res.StatusCode == http.StatusTooManyRequests || res.StatusCode >= 500:
+	case res.StatusCode == http.StatusTooManyRequests || res.StatusCode >= 500,
+		signed && res.StatusCode == http.StatusNotFound: // from a proxy; no instance answers 404 here
 		return fmt.Errorf("%s answered %d", host, res.StatusCode)
 	default:
 		return errPermanent{fmt.Errorf("%s answered %d", host, res.StatusCode)}
@@ -280,6 +281,19 @@ func (a *App) ReceiveWebmention(ctx context.Context, signer, source, target stri
 		return invalid("source or target is too long")
 	}
 	kind := a.targetKind(ctx, target)
+	if kind == "group" {
+		g, err := a.group(ctx, target)
+		if err != nil {
+			return err
+		}
+		known, err := a.mayKnowGroup(ctx, g, signer)
+		if err != nil {
+			return err
+		}
+		if !known {
+			kind = ""
+		}
+	}
 	if kind == "" {
 		return invalid("target is not something on this site")
 	}
@@ -340,7 +354,7 @@ func (a *App) ProcessInbox(ctx context.Context) int {
 }
 
 func (a *App) dropMention(ctx context.Context, source, target string) error {
-	if err := a.touchCounts(ctx, source, target); err != nil {
+	if err := a.touchReplies(ctx, source, target); err != nil {
 		return err
 	}
 	_, err := a.db.ExecContext(ctx, `DELETE FROM mentions WHERE source = ? AND target = ?`, source, target)
@@ -450,8 +464,18 @@ func (a *App) verifyMention(ctx context.Context, signer, source, target string) 
 		}
 		private = !meta.Disclosed
 	}
-	var known bool
-	a.db.QueryRowContext(ctx, `SELECT 1 FROM mentions WHERE source = ? AND target = ?`, source, target).Scan(&known)
+	var known, same bool
+	a.db.QueryRowContext(ctx, `
+		SELECT 1, rel = ? AND visibility = ? AND group_url = ? AND emoji = ? AND private = ? AND published_at = ?
+		FROM mentions WHERE source = ? AND target = ?`,
+		best, visibility, meta.Group, emoji, private, eventAt, source, target).Scan(&known, &same)
+	if same {
+		return nil // nothing that the reply list would show differently
+	}
+	// It may be on lists that the new version keeps it off.
+	if err := a.touchReplies(ctx, source, target); err != nil {
+		return err
+	}
 	_, err = a.db.ExecContext(ctx, `
 		INSERT INTO mentions (source, target, rel, domain, visibility, group_url, emoji, private, published_at, created_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -461,7 +485,7 @@ func (a *App) verifyMention(ctx context.Context, signer, source, target string) 
 	if err != nil {
 		return err
 	}
-	if err := a.touchCounts(ctx, source, target); err != nil {
+	if err := a.touchReplies(ctx, source, target); err != nil {
 		return err
 	}
 	if a.isSelf(signer) {
@@ -489,7 +513,7 @@ func (a *App) verifyMention(ctx context.Context, signer, source, target string) 
 
 func (a *App) fetchItem(ctx context.Context, domain, id string) (*wire.Item, error) {
 	if a.isSelf(domain) {
-		posts, err := a.loadOwn(ctx, `WHERE i.id = ?`, strings.TrimPrefix(id, a.cfg.BaseURL()+"/p/"))
+		posts, err := a.loadOwn(ctx, `WHERE i.id = ?`, strings.TrimPrefix(id, a.itemURL("")))
 		if err != nil {
 			return nil, err
 		}
@@ -499,25 +523,32 @@ func (a *App) fetchItem(ctx context.Context, domain, id string) (*wire.Item, err
 		item := a.wireItem(posts[0])
 		return &item, nil
 	}
-	var feed wire.Feed
-	status, err := a.getJSON(ctx, a.feedURL(domain, url.Values{"id": {id}}), true, &feed)
+	wireID, ok := a.remoteItemID(domain, id)
+	if !ok {
+		return nil, ErrNotFound
+	}
+	var item wire.Item
+	status, err := a.getJSON(ctx, id+".json", true, &item)
 	if err != nil {
 		return nil, err
 	}
-	if status == http.StatusNotFound || status == http.StatusGone {
+	if status == http.StatusNotFound {
+		// Other items leave a marker when they are deleted; reactions do not.
+		if _, err := a.db.ExecContext(ctx, `DELETE FROM remote_items WHERE id = ? AND type = 'reaction'`, id); err != nil {
+			return nil, err
+		}
 		return nil, ErrNotFound
 	}
 	if status != http.StatusOK {
 		return nil, fmt.Errorf("%s answered %d", domain, status)
 	}
-	if len(feed.Items) != 1 || feed.Items[0].ID != id {
+	if item.ID != wireID {
 		return nil, errPermanent{fmt.Errorf("%s returned a different item", domain)}
 	}
-	item := &feed.Items[0]
-	if err := a.storeRemoteItem(ctx, domain, item, false, nil); err != nil {
+	if err := a.storeRemoteItem(ctx, domain, &item, false, nil); err != nil {
 		return nil, err
 	}
-	return item, a.storeCounts(ctx, domain, &feed)
+	return &item, nil
 }
 
 func (a *App) followerEvent(ctx context.Context, domain string, follows bool, eventAt int64) error {

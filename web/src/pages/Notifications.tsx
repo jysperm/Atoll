@@ -1,7 +1,7 @@
 import { useCallback, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
-import { AtSign, Bell, Link2, MessageCircle, Quote, SmilePlus, UserPlus, UsersRound } from 'lucide-react'
+import { ArrowRightLeft, AtSign, Bell, Link2, MessageCircle, Quote, SmilePlus, UserPlus, UsersRound } from 'lucide-react'
 import { call, errorMessage } from '../lib/api'
 import { cx, displayName, groupPath, hostOf, names, personPath, plainText, timeAgo } from '../lib/format'
 import type { Notification, NotificationList } from '../lib/types'
@@ -15,14 +15,14 @@ interface Shape {
   icon: React.ReactNode
   text: React.ReactNode
   excerpt?: string
-  // An address in the interface, or the id of a post.
+  // An address in the interface, or the URL of a post.
   to?: string
 }
 
 function describe(n: Notification, baseURL: string): Shape {
   const who = <b className="font-semibold">{displayName(n.actor)}</b>
   const group = n.group ? <b className="font-semibold">{n.group.name || hostOf(n.group.url)}</b> : 'a group'
-  const postTo = (n.post ?? n.target)?.id
+  const postTo = (n.post ?? n.target)?.url
   const groupTo = n.group ? groupPath(n.group.url, baseURL) : '/groups'
   switch (n.kind) {
     case 'reply':
@@ -40,10 +40,12 @@ function describe(n: Notification, baseURL: string): Shape {
           </>
         ),
         excerpt: n.target && (n.target.title || plainText(n.target)),
-        to: n.target?.id,
+        to: n.target?.url,
       }
     case 'follow':
       return { icon: <UserPlus />, text: <>{who} followed you</>, to: personPath(n.actor.domain) }
+    case 'moved':
+      return { icon: <ArrowRightLeft />, text: <>{who} has moved to {n.moved_to}. Follow them there to keep up.</>, to: n.moved_to && personPath(n.moved_to) }
     case 'invite':
       return { icon: <UsersRound />, text: <>{who} invited you to {group}</>, to: groupTo }
     case 'join_request':
@@ -63,7 +65,7 @@ function describe(n: Notification, baseURL: string): Shape {
           </>
         ),
         excerpt: n.target && (n.target.title || plainText(n.target)),
-        to: n.target?.id,
+        to: n.target?.url,
       }
     default:
       return { icon: <Bell />, text: <>{who}: {n.kind}</>, to: postTo }
@@ -73,7 +75,7 @@ function describe(n: Notification, baseURL: string): Shape {
 export function NotificationsPage() {
   const viewer = useViewer()
   const client = useQueryClient()
-  const { id: openID } = useSidePost()
+  const { url: openURL } = useSidePost()
   const list = useInfiniteQuery({
     queryKey: ['notifications'],
     queryFn: ({ pageParam }) => call<NotificationList>('notifications_list', { before: pageParam || undefined }),
@@ -109,7 +111,7 @@ export function NotificationsPage() {
             const shape = describe(n, viewer.baseURL)
             const row = cx(
               'flex gap-3 border-b border-line px-4 py-3.5 transition-colors hover:bg-sunken/60',
-              openID && openID === shape.to ? 'bg-sunken' : !n.read && 'bg-accent-soft/50',
+              openURL && openURL === shape.to ? 'bg-sunken' : !n.read && 'bg-accent-soft/50',
             )
             const content = (
               <>
@@ -128,7 +130,7 @@ export function NotificationsPage() {
                 {content}
               </Link>
             ) : shape.to ? (
-              <PostLink key={n.id} id={shape.to} className={row}>
+              <PostLink key={n.id} url={shape.to} className={row}>
                 {content}
               </PostLink>
             ) : (

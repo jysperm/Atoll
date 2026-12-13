@@ -1,5 +1,6 @@
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
+import { urlAt } from '../lib/format'
 import { useViewer } from '../lib/viewer'
 import { ThreadView, useThread } from '../components/ThreadView'
 import { IconButton, PageHeader } from '../components/ui'
@@ -8,10 +9,9 @@ export function ThreadPage() {
   const viewer = useViewer()
   const navigate = useNavigate()
   const params = useParams()
-  const [search] = useSearchParams()
-  const id = params.id ? `${viewer.baseURL}/p/${params.id}` : (search.get('id') ?? '')
-  const home = viewer.owner ? '/home' : '/'
-  const title = useThread(id, false).data?.post.title
+  const url = urlAt(viewer.baseURL, 'posts', params.id ?? '', params.domain)
+  const home = viewer.owner ? '/timeline' : '/'
+  const title = useThread(url, false).data?.post.title
   return (
     <>
       <PageHeader
@@ -22,7 +22,7 @@ export function ThreadPage() {
           </IconButton>
         }
       />
-      <ThreadView key={id} id={id} onGone={() => navigate(home)} />
+      <ThreadView key={url} url={url} onGone={() => navigate(home)} />
     </>
   )
 }

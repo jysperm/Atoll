@@ -59,10 +59,10 @@ export function useSidePost() {
   const { wide, enabled } = useSide()
   const location = useLocation()
   const navigate = useNavigate()
-  const id = wide && enabled ? ((location.state as { side?: string } | null)?.side ?? null) : null
+  const url = wide && enabled ? ((location.state as { side?: string } | null)?.side ?? null) : null
   const here = location.pathname + location.search
   const open = useCallback((next: string | null) => navigate(here, { state: next ? { side: next } : null, preventScrollReset: true }), [navigate, here])
-  return { id, open }
+  return { url, open }
 }
 
 export function useOpenPost() {
@@ -70,23 +70,32 @@ export function useOpenPost() {
   const { wide, enabled } = useSide()
   const navigate = useNavigate()
   const { open } = useSidePost()
-  return (id: string) => {
-    if (wide && enabled) open(id)
-    else navigate(itemPath(id, viewer.baseURL))
+  return (url: string) => {
+    if (wide && enabled) open(url)
+    else navigate(itemPath(url, viewer.baseURL))
   }
 }
 
 // PostLink is a link to a post that opens where posts currently open.
-export function PostLink({ id, children, ...rest }: { id: string; children: ReactNode; className?: string; title?: string; 'data-stop'?: boolean }) {
+export function PostLink({ url, children, ...rest }: { url: string; children: ReactNode; className?: string; title?: string; 'data-stop'?: boolean }) {
   const viewer = useViewer()
   const open = useOpenPost()
   const onClick = (event: MouseEvent) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     event.preventDefault()
-    open(id)
+    open(url)
+  }
+  const path = itemPath(url, viewer.baseURL)
+  if (!path.startsWith('/')) {
+    // Not a post but a page elsewhere, which a post can refer to as well.
+    return (
+      <a href={url} target="_blank" rel="noopener noreferrer" {...rest}>
+        {children}
+      </a>
+    )
   }
   return (
-    <Link to={itemPath(id, viewer.baseURL)} onClick={onClick} {...rest}>
+    <Link to={path} onClick={onClick} {...rest}>
       {children}
     </Link>
   )

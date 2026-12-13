@@ -2,7 +2,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Maximize2, Sparkle, X } from 'lucide-react'
 import { call } from '../lib/api'
-import { displayName, fullTime, groupPath, itemPath, plainText, timeAgo } from '../lib/format'
+import { displayName, fullTime, groupPath, inGroups, itemPath, plainText, timeAgo } from '../lib/format'
 import { PostLink, useSidePost } from '../lib/side'
 import type { Group, Post, PostList, Topics } from '../lib/types'
 import { useViewer } from '../lib/viewer'
@@ -14,14 +14,14 @@ import { Avatar, IconButton } from './ui'
 export function SideColumn() {
   const viewer = useViewer()
   const { pathname } = useLocation()
-  const { id, open } = useSidePost()
-  if (id) {
+  const { url, open } = useSidePost()
+  if (url) {
     return (
       <div className="min-h-full bg-surface">
         <header className="sticky top-0 z-20 flex h-13 items-center gap-1 border-b border-line bg-surface/85 px-4 backdrop-blur-md">
           <h2 className="min-w-0 flex-1 truncate text-[17px] font-semibold">Post</h2>
           <Link
-            to={itemPath(id, viewer.baseURL)}
+            to={itemPath(url, viewer.baseURL)}
             aria-label="Open as a page"
             title="Open as a page"
             className="inline-flex size-8.5 items-center justify-center rounded-full text-muted transition-colors hover:bg-sunken hover:text-ink"
@@ -32,11 +32,11 @@ export function SideColumn() {
             <X className="size-4.5" />
           </IconButton>
         </header>
-        <ThreadView key={id} id={id} onGone={() => open(null)} />
+        <ThreadView key={url} url={url} onGone={() => open(null)} />
       </div>
     )
   }
-  return <div className="px-6 py-4.5">{pathname.startsWith('/group') || pathname.startsWith('/g/') ? <YourGroups /> : <TopicList />}</div>
+  return <div className="px-6 py-4.5">{inGroups(pathname) ? <YourGroups /> : <TopicList />}</div>
 }
 
 function TopicList() {
@@ -53,7 +53,7 @@ function TopicList() {
           <p className="leading-[22px]">{topic.summary}</p>
           <ul className="mt-2.5 space-y-2.5">
             {topic.posts.map((post) => (
-              <li key={post.id}>
+              <li key={post.url}>
                 <Excerpt post={post} />
               </li>
             ))}
@@ -76,7 +76,7 @@ function updated(iso: string): string {
 
 function Excerpt({ post }: { post: Post }) {
   return (
-    <PostLink id={post.id} className="group flex gap-2.5 text-[14px] leading-5">
+    <PostLink url={post.url} className="group flex gap-2.5 text-[14px] leading-5">
       <Avatar person={post.author} size={20} />
       <span className="line-clamp-2 text-muted">
         <b className="font-semibold text-ink group-hover:underline">{displayName(post.author)}</b> {post.title || plainText(post)}
@@ -122,7 +122,7 @@ function YourGroups() {
           )
         })}
       </ul>
-      <Link to="/groups/manage" className="text-sm font-medium text-accent hover:underline">
+      <Link to="/manage-groups" className="text-sm font-medium text-accent hover:underline">
         Manage groups
       </Link>
     </section>

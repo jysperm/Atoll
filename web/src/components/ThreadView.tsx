@@ -10,21 +10,21 @@ import { FocusPost, PostRow } from './PostCard'
 import { ReactorSummary } from './Reactions'
 import { Badge, Button, Empty, ErrorNote, Loading, Spinner, useToast } from './ui'
 
-export function useThread(id: string, enabled = true) {
+export function useThread(url: string, enabled = true) {
   const viewer = useViewer()
   return useQuery({
-    queryKey: ['thread', id, viewer.owner],
-    queryFn: () => call<Thread>(viewer.owner ? 'post_get' : 'public_thread', { id }),
-    enabled: !!id && enabled,
+    queryKey: ['thread', url, viewer.owner],
+    queryFn: () => call<Thread>(viewer.owner ? 'post_get' : 'public_thread', { url }),
+    enabled: !!url && enabled,
     retry: false,
   })
 }
 
 // A post with what it replies to and the replies to it, the same on its own
 // page and in the right column.
-export function ThreadView({ id, onGone }: { id: string; onGone: () => void }) {
+export function ThreadView({ url, onGone }: { url: string; onGone: () => void }) {
   const viewer = useViewer()
-  const thread = useThread(id, viewer.owner || itemPath(id, viewer.baseURL).startsWith('/p/'))
+  const thread = useThread(url, viewer.owner || itemPath(url, viewer.baseURL).startsWith('/posts/'))
   const composer = useRef<HTMLDivElement>(null)
 
   if (thread.isLoading) return <Loading />
@@ -43,7 +43,7 @@ export function ThreadView({ id, onGone }: { id: string; onGone: () => void }) {
       {ancestors.length > 0 && (
         <div className="px-4 pt-3.5">
           {ancestors.map((ancestor, i) => (
-            <PostRow key={ancestor.id} post={ancestor} connected underParent={i > 0 || ancestor !== topmost} />
+            <PostRow key={ancestor.url} post={ancestor} connected underParent={i > 0 || ancestor !== topmost} />
           ))}
         </div>
       )}
@@ -57,7 +57,7 @@ export function ThreadView({ id, onGone }: { id: string; onGone: () => void }) {
       {replies.length === 0 ? (
         <div className="px-4 py-10 text-center text-sm text-muted">No replies yet.</div>
       ) : (
-        replies.map((reply) => <ReplyEntry key={reply.mention_id ?? reply.post?.id ?? reply.url} reply={reply} post={post} />)
+        replies.map((reply) => <ReplyEntry key={reply.mention_id ?? reply.post?.url ?? reply.url} reply={reply} post={post} />)
       )}
     </>
   )
@@ -72,7 +72,7 @@ function ReplyEntry({ reply, post }: { reply: ThreadReply; post: Post }) {
   const refresh = useRefresh()
   const toast = useToast()
   const [all, setAll] = useState(false)
-  const rest = useThread(reply.post?.id ?? '', all)
+  const rest = useThread(reply.post?.url ?? '', all)
   const hidden = reply.status === 'hidden'
   const pending = reply.status === 'pending'
 
@@ -116,7 +116,7 @@ function ReplyEntry({ reply, post }: { reply: ThreadReply; post: Post }) {
           ]}
         />
         {nested.map((child, i) => (
-          <Branch key={child.id} last={i === lines - 1}>
+          <Branch key={child.url} last={i === lines - 1}>
             <PostRow post={child} size="nested" underParent badge={<AuthorBadge of={post} author={child.author} />} className="pb-2" />
           </Branch>
         ))}

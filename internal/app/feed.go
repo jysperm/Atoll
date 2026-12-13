@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"net/url"
 	"strconv"
 	"strings"
@@ -10,7 +11,15 @@ import (
 	"github.com/jysperm/Atoll/internal/wire"
 )
 
-const feedPageSize = 50
+const (
+	feedPageSize = 50
+	// A page also ends once it is this large, whatever the number of items:
+	// long articles and long reply lists must not make a response that
+	// readers refuse for its size (see maxDocumentSize).
+	feedPageBytes = 1 << 20
+	// The most replies and reactions listed for one item.
+	maxListedReplies = 1000
+)
 
 type FeedQuery struct {
 	// Requester is the verified signer, or "" for an anonymous request.
@@ -19,7 +28,6 @@ type FeedQuery struct {
 	// Since is an RFC 3339 time; see newSince.
 	Since  string
 	Before string
-	ID     string
 }
 
 func pageCursor(publishedAt int64, id string) string {
@@ -41,7 +49,7 @@ func (a *App) Feed(ctx context.Context, q FeedQuery) (*wire.Feed, error) {
 		Version:     wire.JSONFeedVersion,
 		Title:       profile.Name,
 		HomePageURL: a.HomeURL(),
-		FeedURL:     a.cfg.BaseURL() + wire.PathFeed,
+		FeedURL:     a.cfg.BaseURL() + "/feed.json",
 		Description: profile.Summary,
 		Icon:        profile.Avatar,
 		Authors:     []wire.Author{{Name: profile.Name, URL: a.HomeURL(), Avatar: profile.Avatar}},
@@ -49,33 +57,6 @@ func (a *App) Feed(ctx context.Context, q FeedQuery) (*wire.Feed, error) {
 	}
 
 	visible, args := visibleTo(q.Requester)
-
-	if q.ID != "" {
-		localID, ok := a.localItemID(q.ID)
-		if !ok {
-			return nil, ErrNotFound
-		}
-		posts, err := a.loadOwn(ctx, `WHERE i.id = ? AND `+visible, append([]any{localID}, args...)...)
-		if err != nil {
-			return nil, err
-		}
-		if len(posts) == 0 {
-			return nil, ErrNotFound
-		}
-		item := a.wireItem(posts[0])
-		if !posts[0].Deleted {
-			replies, err := a.replyList(ctx, posts[0].ID, q.Requester)
-			if err != nil {
-				return nil, err
-			}
-			item.Atoll.Replies = replies
-			if err := a.addCounts(ctx, feed, []string{posts[0].ID}, q.Requester); err != nil {
-				return nil, err
-			}
-		}
-		feed.Items = append(feed.Items, item)
-		return feed, nil
-	}
 
 	// Without a group the feed is the owner's own timeline; with groups it is
 	// what the owner posted in them.
@@ -100,29 +81,12 @@ func (a *App) Feed(ctx context.Context, q FeedQuery) (*wire.Feed, error) {
 	}
 
 	where := `WHERE ` + scope + ` AND ` + visible
-	var counted []string
 	if q.Since != "" {
 		since, err := time.Parse(time.RFC3339, q.Since)
 		if err != nil {
 			return nil, invalid("since must be an RFC 3339 time, such as 2026-12-12T09:30:00Z")
 		}
 		query.Set("since", q.Since)
-		// New replies and reactions do not change an item, so the numbers of
-		// older items are reported separately.
-		if q.Before == "" {
-			err := a.each(ctx, `SELECT i.id FROM items i `+where+` AND i.deleted_at IS NULL AND i.counts_changed_at >= ?
-				ORDER BY i.counts_changed_at DESC LIMIT 1000`, append(args[:len(args):len(args)], since.UnixMilli()), func(s scanner) error {
-				var id string
-				if err := s.Scan(&id); err != nil {
-					return err
-				}
-				counted = append(counted, a.itemURL(id))
-				return nil
-			})
-			if err != nil {
-				return nil, err
-			}
-		}
 		cond, condArgs := newSince(q.Requester, since.UnixMilli())
 		where += ` AND ` + cond
 		args = append(args, condArgs...)
@@ -143,25 +107,67 @@ func (a *App) Feed(ctx context.Context, q FeedQuery) (*wire.Feed, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(posts) > feedPageSize {
-		posts = posts[:feedPageSize]
-		last := posts[feedPageSize-1]
-		localID, _ := a.localItemID(last.ID)
-		query.Set("before", pageCursor(last.publishedMs, localID))
-		feed.NextURL = a.cfg.BaseURL() + wire.PathFeed + "?" + query.Encode()
+	more := len(posts) > feedPageSize
+	posts = posts[:min(len(posts), feedPageSize)]
+	replies, err := a.replyLists(ctx, posts, q.Requester)
+	if err != nil {
+		return nil, err
 	}
-	for _, p := range posts {
-		feed.Items = append(feed.Items, a.wireItem(p))
-		if !p.Deleted && p.Type != typeReaction {
-			counted = append(counted, p.ID)
+	size := 0
+	for i, p := range posts {
+		item := a.wireItem(p)
+		if !p.Deleted {
+			item.Atoll.Replies = replies[p.URL]
+		}
+		feed.Items = append(feed.Items, item)
+		encoded, err := json.Marshal(item)
+		if err != nil {
+			return nil, err
+		}
+		if size += len(encoded); size > feedPageBytes && i < len(posts)-1 {
+			more = true
+			break
 		}
 	}
-	return feed, a.addCounts(ctx, feed, counted, q.Requester)
+	if more {
+		last := posts[len(feed.Items)-1]
+		localID, _ := a.localItemID(last.URL)
+		query.Set("before", pageCursor(last.publishedMs, localID))
+		feed.NextURL = a.cfg.BaseURL() + "/feed.json?" + query.Encode()
+	}
+	return feed, nil
+}
+
+// Item returns one of the owner's items as a requester may see it.
+func (a *App) Item(ctx context.Context, id, requester string) (*wire.Item, error) {
+	visible, args := visibleTo(requester)
+	// A public reaction to an item limited to some people is in no feed,
+	// since only the item's author knows who they are. Those who may know
+	// of it get its id from the author's reply list, and ids cannot be
+	// guessed, so whoever asks by id is answered.
+	posts, err := a.loadOwn(ctx, `WHERE i.id = ? AND (`+visible+`
+		OR (i.type = 'reaction' AND i.disclosed = 1 AND i.audience = 'direct'))`, append([]any{id}, args...)...)
+	if err != nil {
+		return nil, err
+	}
+	if len(posts) == 0 {
+		return nil, ErrNotFound
+	}
+	item := a.wireItem(posts[0])
+	if !posts[0].Deleted {
+		replies, err := a.replyLists(ctx, posts, requester)
+		if err != nil {
+			return nil, err
+		}
+		item.Atoll.Replies = replies[posts[0].URL]
+	}
+	return &item, nil
 }
 
 func (a *App) wireItem(p *Post) wire.Item {
+	localID, _ := a.localItemID(p.URL)
 	item := wire.Item{
-		ID:           p.ID,
+		ID:           localID,
 		URL:          p.URL,
 		DateModified: p.ModifiedAt,
 		Atoll:        &wire.ItemMeta{},
@@ -201,49 +207,53 @@ func (a *App) wireItem(p *Post) wire.Item {
 	return item
 }
 
-func (a *App) addCounts(ctx context.Context, feed *wire.Feed, ids []string, requester string) error {
-	cond, args := listedTo(requester)
-	counts, err := a.countMentions(ctx, ids, cond, args)
-	if err != nil || len(counts) == 0 {
-		return err
+// replyLists collects what a requester may know of the replies and reactions
+// to the owner's items, keyed by item id.
+func (a *App) replyLists(ctx context.Context, posts []*Post, requester string) (map[string][]wire.Reply, error) {
+	out := map[string][]wire.Reply{}
+	if len(posts) == 0 {
+		return out, nil
 	}
-	feed.Atoll = &wire.FeedMeta{}
-	for _, id := range ids {
-		// An id can be there twice: changed, and with changed numbers.
-		if c := counts[id]; c != nil {
-			feed.Atoll.Counts = append(feed.Atoll.Counts, *c)
-			delete(counts, id)
-		}
+	ids := make([]string, len(posts))
+	for i, p := range posts {
+		ids[i] = p.URL
 	}
-	return nil
-}
-
-func (a *App) replyList(ctx context.Context, target, requester string) ([]wire.Reply, error) {
-	var replies []wire.Reply
 	listed, args := listedTo(requester)
 	err := a.each(ctx, `
-		SELECT m.source, m.rel, m.emoji, m.external, m.title, m.published_at FROM mentions m
-		WHERE m.target = ? AND `+listed+`
-		ORDER BY m.rel = 'reaction', m.published_at ASC, m.id ASC LIMIT 1000`, append([]any{target}, args...), func(s scanner) error {
+		SELECT m.target, m.source, m.rel, m.emoji, m.external, m.title, m.published_at FROM mentions m
+		WHERE m.target IN (`+placeholders(len(ids))+`) AND `+listed+`
+		ORDER BY m.rel = 'reaction', m.published_at ASC, m.id ASC`, append(anys(ids), args...), func(s scanner) error {
 		var r wire.Reply
+		var target string
 		var external bool
 		var published int64
-		if err := s.Scan(&r.URL, &r.Rel, &r.Emoji, &external, &r.Title, &published); err != nil {
+		if err := s.Scan(&target, &r.URL, &r.Rel, &r.Emoji, &external, &r.Title, &published); err != nil {
 			return err
 		}
 		if !external {
 			r.Title = ""
 		}
 		r.Date = wire.FormatTime(published)
-		replies = append(replies, r)
+		if len(out[target]) < maxListedReplies {
+			out[target] = append(out[target], r)
+		}
 		return nil
 	})
-	return replies, err
+	return out, err
 }
 
+// GroupDocument answers ErrNotFound only when it is certain, because members'
+// instances then delete the group.
 func (a *App) GroupDocument(ctx context.Context, id, requester string) (*wire.Group, error) {
 	g, err := a.group(ctx, id)
-	if err != nil || !g.Mine {
+	if err != nil {
+		return nil, err
+	}
+	known, err := a.mayKnowGroup(ctx, g, requester)
+	if err != nil {
+		return nil, err
+	}
+	if !g.Mine || !known {
 		return nil, ErrNotFound
 	}
 	doc := &wire.Group{Atoll: wire.Version, ID: g.URL, Name: g.Name, Summary: g.Summary, Icon: g.Icon,
@@ -258,7 +268,7 @@ func (a *App) GroupDocument(ctx context.Context, id, requester string) (*wire.Gr
 			isMember = true
 		}
 	}
-	if g.MembersPublic || isMember {
+	if isMember || (g.MembersPublic && g.Visibility == "public") {
 		doc.Members = members
 	}
 	return doc, nil
@@ -279,7 +289,7 @@ func (a *App) activeMembers(ctx context.Context, groupURL string) ([]string, err
 }
 
 func (a *App) feedURL(domain string, params url.Values) string {
-	u := a.origin(domain) + wire.PathFeed
+	u := a.origin(domain) + "/feed.json"
 	if len(params) > 0 {
 		u += "?" + params.Encode()
 	}

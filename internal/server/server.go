@@ -71,9 +71,10 @@ func (s *Server) Handler() http.Handler {
 	// The protocol between instances.
 	mux.HandleFunc("GET /.well-known/atoll", s.handleInstance)
 	mux.HandleFunc("GET /.well-known/http-message-signatures-directory", s.handleKeys)
-	mux.HandleFunc("GET /atoll/feed", s.handleFeed)
-	mux.HandleFunc("GET /atoll/group", s.handleGroup)
-	mux.HandleFunc("POST /atoll/webmention", s.handleWebmention)
+	mux.HandleFunc("GET /feed.json", s.handleFeed)
+	mux.HandleFunc("GET /posts/{id}", s.pageOrData(s.handleItem))
+	mux.HandleFunc("GET /groups/{id}", s.pageOrData(s.handleGroup))
+	mux.HandleFunc("POST /webmention", s.handleWebmention)
 	mux.HandleFunc("GET /media/{name}", s.handleMedia)
 
 	// The owner's clients.
@@ -89,7 +90,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/auth/tokens/{id}", s.owner(s.handleTokenDelete))
 	mux.HandleFunc("DELETE /api/auth/passkeys/{id}", s.owner(s.handlePasskeyDelete))
 	mux.HandleFunc("POST /api/upload", s.owner(s.handleUpload))
-	mux.HandleFunc("GET /api/proxy", s.owner(s.handleProxy))
 	mux.HandleFunc("POST /api/{op}", s.handleOp)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "no such endpoint")

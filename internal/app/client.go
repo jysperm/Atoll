@@ -33,6 +33,8 @@ const (
 	// A missing key triggers a fresh look at the signer's directory, but not
 	// more often than this, so bad signatures cannot be used to make us hammer a domain.
 	peerKeysMinAge = time.Minute
+
+	maxDomainRedirects = 5
 )
 
 var errBlockedAddress = errors.New("address is not on the public internet")
@@ -165,7 +167,17 @@ func (a *App) getJSON(ctx context.Context, rawURL string, signed bool, out any) 
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		io.Copy(io.Discard, io.LimitReader(res.Body, 1<<16))
+		body, _ := io.ReadAll(io.LimitReader(res.Body, 1<<16))
+		// Signed requests go to instances only. A reverse proxy whose instance
+		// is down may answer 404 to everything, which does not mean that what
+		// was asked for is gone.
+		if signed && res.StatusCode == http.StatusNotFound {
+			var missing wire.Error
+			json.Unmarshal(body, &missing)
+			if missing.Error != wire.NotFound(res.Request.URL.Path) {
+				return res.StatusCode, fmt.Errorf("%s: the 404 is not from an Atoll instance", rawURL)
+			}
+		}
 		return res.StatusCode, nil
 	}
 	data, err := io.ReadAll(io.LimitReader(res.Body, maxDocumentSize+1))
@@ -187,6 +199,11 @@ type Peer struct {
 	Name    string
 	Summary string
 	Avatar  string
+	// Domains this one points to, as its instance document says. See
+	// resolvePeer for the first; the second is only shown to the owner, and
+	// only known here once the new domain has confirmed it.
+	RedirectTo string
+	MovedTo    string
 }
 
 // peer returns what is known about a domain, fetching its instance document
@@ -199,8 +216,8 @@ func (a *App) peer(ctx context.Context, domain string, maxAge time.Duration) (*P
 	p := &Peer{Domain: domain}
 	var fetchedAt int64
 	err := a.db.QueryRowContext(ctx,
-		`SELECT atoll, name, summary, avatar, doc_fetched_at FROM peers WHERE domain = ?`, domain).
-		Scan(&p.Atoll, &p.Name, &p.Summary, &p.Avatar, &fetchedAt)
+		`SELECT atoll, name, summary, avatar, redirect_to, moved_to, doc_fetched_at FROM peers WHERE domain = ?`, domain).
+		Scan(&p.Atoll, &p.Name, &p.Summary, &p.Avatar, &p.RedirectTo, &p.MovedTo, &fetchedAt)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
 	}
@@ -209,7 +226,11 @@ func (a *App) peer(ctx context.Context, domain string, maxAge time.Duration) (*P
 	}
 
 	var doc wire.Instance
-	status, err := a.getJSON(ctx, a.origin(domain)+wire.PathInstance, false, &doc)
+	status, err := a.getJSON(ctx, a.origin(domain)+"/.well-known/atoll", false, &doc)
+	if err == nil && (status >= 500 || (status != http.StatusOK && p.Atoll)) {
+		// A 404 can come from a proxy; see getJSON.
+		err = fmt.Errorf("%s answered %d", domain, status)
+	}
 	if err != nil {
 		if fetchedAt > 0 {
 			return p, nil // keep what we had; the domain may just be down
@@ -224,21 +245,102 @@ func (a *App) peer(ctx context.Context, domain string, maxAge time.Duration) (*P
 			p.Avatar = doc.Avatar
 		}
 	}
+	movedBefore := p.MovedTo
+	p.RedirectTo, p.MovedTo = "", ""
+	if p.Atoll {
+		if to := a.otherDomain(doc.MovedTo, domain); to != "" {
+			confirmed, err := a.confirmsMove(ctx, domain, to)
+			if confirmed || (err != nil && to == movedBefore) {
+				p.MovedTo = to
+			}
+		}
+	}
+	// A domain that only redirects need not say anything else about itself.
+	if p.Atoll || (status == http.StatusOK && doc.Atoll != "" && doc.Domain == "") {
+		p.RedirectTo = a.otherDomain(doc.RedirectTo, domain)
+	}
 	_, err = a.db.ExecContext(ctx, `
-		INSERT INTO peers (domain, atoll, name, summary, avatar, doc_fetched_at) VALUES (?, ?, ?, ?, ?, ?)
+		INSERT INTO peers (domain, atoll, name, summary, avatar, redirect_to, moved_to, doc_fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (domain) DO UPDATE SET atoll = excluded.atoll, name = excluded.name,
-			summary = excluded.summary, avatar = excluded.avatar, doc_fetched_at = excluded.doc_fetched_at`,
-		domain, p.Atoll, p.Name, p.Summary, p.Avatar, a.nowMs())
+			summary = excluded.summary, avatar = excluded.avatar, redirect_to = excluded.redirect_to,
+			moved_to = excluded.moved_to, doc_fetched_at = excluded.doc_fetched_at`,
+		domain, p.Atoll, p.Name, p.Summary, p.Avatar, p.RedirectTo, p.MovedTo, a.nowMs())
+	if err == nil && p.MovedTo != "" && p.MovedTo != movedBefore && a.follows(ctx, domain) {
+		a.notifyAgain(ctx, "moved", domain, "", "", "")
+	}
+	if err == nil && p.MovedTo == "" && movedBefore != "" {
+		_, err = a.db.ExecContext(ctx, `DELETE FROM notifications WHERE kind = 'moved' AND domain = ?`, domain)
+	}
 	return p, err
 }
 
+// confirmsMove asks a domain whether another one moved to it, so that nobody
+// can send their followers to someone who has nothing to do with them.
+func (a *App) confirmsMove(ctx context.Context, from, to string) (bool, error) {
+	var doc wire.Instance
+	if a.isSelf(to) {
+		doc = a.InstanceDocument(ctx)
+	} else {
+		status, err := a.getJSON(ctx, a.origin(to)+"/.well-known/atoll", false, &doc)
+		if err == nil && status >= 500 {
+			err = fmt.Errorf("%s answered %d", to, status)
+		}
+		if err != nil {
+			return false, err
+		}
+		if status != http.StatusOK {
+			return false, nil
+		}
+	}
+	if doc.Atoll == "" || doc.Domain != to {
+		return false, nil
+	}
+	for _, d := range doc.MovedFrom {
+		if a.otherDomain(d, to) == from {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// otherDomain cleans a domain another instance points to. It returns "" for
+// what is not a domain and for one that points to itself.
+func (a *App) otherDomain(s, self string) string {
+	if s == "" {
+		return ""
+	}
+	domain, err := a.NormalizeDomain(s)
+	if err != nil || domain == self {
+		return ""
+	}
+	return domain
+}
+
+// resolvePeer is peer for a domain someone typed in: it follows redirect_to
+// to the domain that is meant.
+func (a *App) resolvePeer(ctx context.Context, domain string) (*Peer, error) {
+	start := domain
+	for range maxDomainRedirects + 1 {
+		p, err := a.peer(ctx, domain, peerDocMaxAge)
+		if err != nil {
+			return nil, &Error{Status: http.StatusBadGateway, Message: fmt.Sprintf("could not reach %s", domain)}
+		}
+		if p.RedirectTo == "" {
+			return p, nil
+		}
+		domain = p.RedirectTo
+	}
+	return nil, invalid("%s redirects too many times", start)
+}
+
+// requirePeer is resolvePeer for when only an Atoll instance will do.
 func (a *App) requirePeer(ctx context.Context, domain string) (*Peer, error) {
-	p, err := a.peer(ctx, domain, peerDocMaxAge)
+	p, err := a.resolvePeer(ctx, domain)
 	if err != nil {
-		return nil, &Error{Status: http.StatusBadGateway, Message: fmt.Sprintf("could not reach %s", domain)}
+		return nil, err
 	}
 	if !p.Atoll {
-		return nil, invalid("%s is not an Atoll instance", domain)
+		return nil, invalid("%s is not an Atoll instance", p.Domain)
 	}
 	return p, nil
 }
@@ -266,7 +368,7 @@ func (a *App) peerKey(ctx context.Context, domain, keyID string) (ed25519.Public
 	}
 
 	var set httpsig.JWKS
-	status, err := a.getJSON(ctx, a.origin(domain)+wire.PathKeys, false, &set)
+	status, err := a.getJSON(ctx, a.origin(domain)+"/.well-known/http-message-signatures-directory", false, &set)
 	if err != nil {
 		return nil, err
 	}
@@ -297,7 +399,7 @@ func (a *App) Authenticate(r *http.Request, body []byte) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	domain, err := sig.SignerDomain(a.cfg.Scheme(), wire.PathKeys)
+	domain, err := sig.SignerDomain(a.cfg.Scheme(), "/.well-known/http-message-signatures-directory")
 	if err != nil {
 		return "", err
 	}
@@ -365,20 +467,4 @@ func clip(s string, n int) string {
 		n--
 	}
 	return s[:n]
-}
-
-// FetchMedia fetches a media file for the owner. The request is signed only
-// when it goes to an Atoll instance, so the owner's identity is not handed
-// to arbitrary hosts.
-func (a *App) FetchMedia(ctx context.Context, rawURL string) (*http.Response, error) {
-	host := a.hostOf(rawURL)
-	signed := false
-	if host != "" && !a.isSelf(host) {
-		a.db.QueryRowContext(ctx, `SELECT atoll FROM peers WHERE domain = ?`, host).Scan(&signed)
-	}
-	res, err := a.do(withRedirects(ctx), request{url: rawURL, signed: signed})
-	if err != nil {
-		return nil, &Error{Status: http.StatusBadGateway, Message: "the media could not be loaded"}
-	}
-	return res, nil
 }

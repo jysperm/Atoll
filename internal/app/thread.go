@@ -12,8 +12,8 @@ import (
 
 type Thread struct {
 	Post      *Post         `json:"post"`
-	Ancestors []*Post       `json:"ancestors,omitempty" jsonschema:"what the item replies to, outermost first"`
-	Replies   []ThreadReply `json:"replies" jsonschema:"replies and other references to the item"`
+	Ancestors []*Post       `json:"ancestors,omitempty" jsonschema:"what the post replies to, outermost first"`
+	Replies   []ThreadReply `json:"replies" jsonschema:"replies and other references to the post"`
 }
 
 type ThreadReply struct {
@@ -42,6 +42,7 @@ const (
 // fetches what this instance does not have yet.
 func (a *App) Thread(ctx context.Context, id string) (*Thread, error) {
 	if localID, ok := a.localItemID(id); ok {
+		a.recheckMentions(ctx, id)
 		post, err := a.OwnPost(ctx, localID)
 		if err != nil {
 			return nil, err
@@ -49,7 +50,7 @@ func (a *App) Thread(ctx context.Context, id string) (*Thread, error) {
 		t := &Thread{Post: post, Replies: []ThreadReply{}}
 		err = a.each(ctx, `
 			SELECT id, source, rel, external, title, status FROM mentions
-			WHERE target = ? AND rel <> 'reaction' ORDER BY published_at ASC, id ASC LIMIT ?`, []any{post.ID, maxThreadReplies}, func(s scanner) error {
+			WHERE target = ? AND rel <> 'reaction' ORDER BY published_at ASC, id ASC LIMIT ?`, []any{post.URL, maxThreadReplies}, func(s scanner) error {
 			var r ThreadReply
 			if err := s.Scan(&r.MentionID, &r.URL, &r.Rel, &r.Outside, &r.Title, &r.Status); err != nil {
 				return err
@@ -67,26 +68,32 @@ func (a *App) Thread(ctx context.Context, id string) (*Thread, error) {
 	if domain == "" {
 		return nil, ErrNotFound
 	}
-	// Ask the author's instance, which alone knows the replies; fall back to
-	// our copy when it cannot be reached.
-	fetchCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	item, _ := a.fetchItem(fetchCtx, domain, id)
-	cancel()
 	posts, err := a.postsByID(ctx, []string{id})
 	if err != nil {
 		return nil, err
+	}
+	// Ask the author's instance for the latest replies; fall back to our copy
+	// when it cannot be reached.
+	if a.claim(id, reopenAge) || posts[id] == nil {
+		fetchCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		a.fetchItem(fetchCtx, domain, id)
+		cancel()
+		if posts, err = a.postsByID(ctx, []string{id}); err != nil {
+			return nil, err
+		}
 	}
 	post := posts[id]
 	if post == nil {
 		return nil, ErrNotFound
 	}
 	t := &Thread{Post: post, Replies: []ThreadReply{}}
-	if item != nil {
-		for _, r := range item.Meta().Replies {
-			if len(t.Replies) >= maxThreadReplies || wire.HostOf(r.URL) == "" || r.Rel == wire.RelReaction {
-				continue
-			}
-			t.Replies = append(t.Replies, ThreadReply{Rel: r.Rel, URL: r.URL, Title: clip(r.Title, 300), Outside: r.Title != ""})
+	lists, err := a.storedReplies(ctx, []string{id})
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range lists[id] {
+		if len(t.Replies) < maxThreadReplies && r.Rel != wire.RelReaction {
+			t.Replies = append(t.Replies, ThreadReply{Rel: r.Rel, URL: r.URL, Title: r.Title, Outside: r.Title != ""})
 		}
 	}
 	return t, a.completeThread(ctx, t)
@@ -94,7 +101,7 @@ func (a *App) Thread(ctx context.Context, id string) (*Thread, error) {
 
 func (a *App) completeThread(ctx context.Context, t *Thread) error {
 	// The author's instance may not have seen the owner's latest reply yet.
-	own, err := a.cachedReplies(ctx, []string{t.Post.ID}, true)
+	own, err := a.cachedReplies(ctx, []string{t.Post.URL}, true)
 	if err != nil {
 		return err
 	}
@@ -102,7 +109,7 @@ func (a *App) completeThread(ctx context.Context, t *Thread) error {
 	for _, r := range t.Replies {
 		listed[r.URL] = true
 	}
-	for _, id := range own[t.Post.ID] {
+	for _, id := range own[t.Post.URL] {
 		if !listed[id] {
 			t.Replies = append(t.Replies, ThreadReply{Rel: wire.RelReply, URL: id})
 		}
@@ -128,16 +135,16 @@ func (a *App) fillReplies(ctx context.Context, replies []ThreadReply) {
 	fresh := a.freshCopies(ctx, ids)
 	var fetch []string
 	for _, id := range ids {
-		// Who replied to it is known only to its author's instance.
-		if p := cached[id]; p == nil || (!p.Mine && (!fresh[id] || (p.Counts != nil && p.Counts.Replies > 0))) {
+		if p := cached[id]; p == nil || (!p.Mine && !fresh[id]) {
 			fetch = append(fetch, id)
 		}
 	}
-	items := a.fetchItems(ctx, fetch)
+	a.fetchItems(ctx, fetch)
 
 	nested := map[string][]string{}
-	for id, item := range items {
-		for _, r := range item.Meta().Replies {
+	lists, _ := a.storedReplies(ctx, ids)
+	for id, list := range lists {
+		for _, r := range list {
 			if r.Rel == wire.RelReply && a.hostOf(r.URL) != "" && r.Title == "" {
 				nested[id] = append(nested[id], r.URL)
 			}
@@ -220,7 +227,7 @@ func (a *App) placeReplies(ctx context.Context, replies []ThreadReply, nested ma
 func (a *App) freshCopies(ctx context.Context, ids []string) map[string]bool {
 	out := map[string]bool{}
 	a.each(ctx, `SELECT id FROM remote_items WHERE id IN (`+placeholders(len(ids))+`) AND (in_timeline = 1 OR fetched_at > ?)`,
-		append(anys(ids), a.now().Add(-5*time.Minute).UnixMilli()), func(s scanner) error {
+		append(anys(ids), a.now().Add(-refreshAge).UnixMilli()), func(s scanner) error {
 			var id string
 			if err := s.Scan(&id); err != nil {
 				return err
@@ -243,7 +250,7 @@ func (a *App) cachedReplies(ctx context.Context, ids []string, ownOnly bool) (ma
 		SELECT ir.url AS target, ? || i.id AS id, i.published_at AS published_at, i.audience = 'public' AS public
 		FROM item_refs ir JOIN items i ON i.id = ir.item_id
 		WHERE ir.rel = 'reply' AND i.deleted_at IS NULL AND ir.url IN ` + in
-	args := append([]any{a.cfg.BaseURL() + "/p/"}, anys(ids)...)
+	args := append([]any{a.itemURL("")}, anys(ids)...)
 	if !ownOnly {
 		query = `SELECT * FROM (` + query + `
 			UNION ALL
@@ -268,7 +275,7 @@ func (a *App) cachedReplies(ctx context.Context, ids []string, ownOnly bool) (ma
 // it stops at the first one this instance does not have.
 func (a *App) ancestors(ctx context.Context, post *Post, fetch bool) []*Post {
 	var chain []*Post
-	seen := map[string]bool{post.ID: true}
+	seen := map[string]bool{post.URL: true}
 	current := post
 	for len(chain) < maxThreadAncestors {
 		parent := current.replyTo()
@@ -313,7 +320,7 @@ func (a *App) PublicThread(ctx context.Context, id string) (*Thread, error) {
 	err = a.each(ctx, `
 		SELECT source, rel, external, title FROM mentions
 		WHERE target = ? AND status = 'visible' AND visibility = 'public' AND rel IN ('reply', 'quote', 'mention')
-		ORDER BY published_at ASC, id ASC LIMIT ?`, []any{post.ID, maxThreadReplies}, func(s scanner) error {
+		ORDER BY published_at ASC, id ASC LIMIT ?`, []any{post.URL, maxThreadReplies}, func(s scanner) error {
 		var r ThreadReply
 		if err := s.Scan(&r.URL, &r.Rel, &r.Outside, &r.Title); err != nil {
 			return err
@@ -345,7 +352,7 @@ func (a *App) PublicThread(ctx context.Context, id string) (*Thread, error) {
 			continue
 		}
 		if r.Post.Visibility != wire.VisibilityPublic {
-			*r = ThreadReply{Rel: r.Rel, URL: r.Post.ID}
+			*r = ThreadReply{Rel: r.Rel, URL: r.Post.URL}
 			continue
 		}
 		if err := a.publicView(ctx, append(r.Replies, r.Post)...); err != nil {
@@ -382,5 +389,5 @@ func (a *App) ModerateMention(ctx context.Context, id int64, action string) erro
 	if err != nil {
 		return err
 	}
-	return a.touchCounts(ctx, source, target)
+	return a.touchReplies(ctx, source, target)
 }

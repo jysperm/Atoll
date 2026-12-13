@@ -139,6 +139,23 @@ func (w *world) fetch(method, url, contentType, body string) *http.Response {
 	return res
 }
 
+// eventually waits for something that a request leaves running.
+func eventually(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	for range 200 {
+		if ok() {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Errorf("did not happen: %s", what)
+}
+
+// byID is the address that serves the item with a URL on its own.
+func byID(itemURL string) string {
+	return itemURL + ".json"
+}
+
 func must[T any](t *testing.T) func(T, error) T {
 	return func(v T, err error) T {
 		t.Helper()

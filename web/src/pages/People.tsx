@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { ArrowLeft, CircleAlert, Ellipsis, ExternalLink, Users } from 'lucide-react'
 import { ApiError, call, errorMessage, useRefresh } from '../lib/api'
@@ -7,7 +7,7 @@ import { displayName, personPath } from '../lib/format'
 import type { Connection, PostList } from '../lib/types'
 import { LoadMore } from '../components/Layout'
 import { PostCard } from '../components/PostCard'
-import { Avatar, Badge, Button, Empty, ErrorNote, IconButton, Input, Loading, Menu, PageHeader, PersonLine, Segmented, useToast } from '../components/ui'
+import { Avatar, Badge, Button, Empty, ErrorNote, IconButton, Input, Loading, Menu, MovedNote, PageHeader, PersonLine, Segmented, useToast } from '../components/ui'
 
 function cleanDomain(value: string): string {
   return value.trim().replace(/^@/, '').replace(/^https?:\/\//, '').replace(/\/.*$/, '').toLowerCase()
@@ -77,6 +77,7 @@ export function PeoplePage() {
                 <CircleAlert className="size-4.5" />
               </span>
             )}
+            {person.moved_to && <Badge tone="accent">Moved</Badge>}
             {tab === 'following' && person.follows_you && <Badge>Follows you</Badge>}
             {tab === 'followers' && person.following && <Badge tone="accent">Following</Badge>}
           </Link>
@@ -90,8 +91,7 @@ export function PersonPage() {
   const navigate = useNavigate()
   const refresh = useRefresh()
   const toast = useToast()
-  const [search] = useSearchParams()
-  const domain = cleanDomain(search.get('domain') ?? '')
+  const domain = cleanDomain(useParams().domain ?? '')
   const [busy, setBusy] = useState(false)
 
   const person = useQuery({
@@ -100,9 +100,11 @@ export function PersonPage() {
     enabled: !!domain,
     retry: false,
   })
+  // The domain looked up can redirect to another one.
+  const address = person.data?.domain ?? domain
   const posts = useInfiniteQuery({
-    queryKey: ['person', 'posts', domain],
-    queryFn: ({ pageParam }) => call<PostList>('person_posts', { domain, before: pageParam || undefined }),
+    queryKey: ['person', 'posts', address],
+    queryFn: ({ pageParam }) => call<PostList>('person_posts', { domain: address, before: pageParam || undefined }),
     initialPageParam: '',
     getNextPageParam: (last) => last.next || undefined,
     enabled: !!person.data?.atoll,
@@ -140,7 +142,7 @@ export function PersonPage() {
   const follow = async (silent: boolean) => {
     setBusy(true)
     try {
-      await call('follow', { domain, silent })
+      await call('follow', { domain: address, silent })
       await refresh('person', 'timeline')
       toast(silent ? `Following ${displayName(who)} quietly` : `Following ${displayName(who)}`)
     } catch (err) {
@@ -152,7 +154,7 @@ export function PersonPage() {
   const unfollow = async () => {
     setBusy(true)
     try {
-      await call('unfollow', { domain })
+      await call('unfollow', { domain: address })
       await refresh('person', 'timeline')
       toast(`Unfollowed ${displayName(who)}`)
     } catch (err) {
@@ -207,6 +209,13 @@ export function PersonPage() {
           {who.follows_you && <Badge>Follows you</Badge>}
         </div>
         {who.summary && <p className="mt-3 whitespace-pre-wrap text-[15px]">{who.summary}</p>}
+        {who.moved_to && (
+          <MovedNote name={displayName(who)}>
+            <Link to={personPath(who.moved_to)} className="font-medium text-accent hover:underline">
+              Go to {who.moved_to}
+            </Link>
+          </MovedNote>
+        )}
         {who.last_error && who.following && (
           <ErrorNote className="mt-3">Their feed could not be read last time: {who.last_error}</ErrorNote>
         )}
@@ -223,7 +232,7 @@ export function PersonPage() {
       ) : (
         <>
           {list.map((post) => (
-            <PostCard key={post.id} post={post} />
+            <PostCard key={post.url} post={post} />
           ))}
           <LoadMore hasMore={!!hasNextPage} loading={isFetchingNextPage} onLoad={loadMore} />
         </>

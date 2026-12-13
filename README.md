@@ -8,7 +8,7 @@ Atoll is a decentralized social network. Each person runs their own instance und
 
 An instance is a single binary with the web interface embedded and a SQLite database. It serves one person.
 
-`DESIGN.md` explains what Atoll is and why it is built this way; `PROTOCOL.md` specifies how instances talk to each other.
+`DESIGN.md` explains what Atoll is and why it is built this way; `PROTOCOL.md` specifies how instances talk to each other; `API.md` describes the API for clients.
 
 ## Build
 

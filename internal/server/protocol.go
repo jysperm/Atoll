@@ -1,12 +1,15 @@
 package server
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/jysperm/Atoll/internal/app"
 	"github.com/jysperm/Atoll/internal/wire"
@@ -55,7 +58,6 @@ func (s *Server) handleFeed(w http.ResponseWriter, r *http.Request) {
 		Groups:    q["group"],
 		Since:     q.Get("since"),
 		Before:    q.Get("before"),
-		ID:        q.Get("id"),
 	})
 	if err != nil {
 		s.fail(w, r, err)
@@ -87,22 +89,46 @@ func (s *Server) handleFeed(w http.ResponseWriter, r *http.Request) {
 	w.Write(body)
 }
 
-func (s *Server) handleGroup(w http.ResponseWriter, r *http.Request) {
-	if !s.limit(w, r, "feed", 600) {
-		return
+// pageOrData serves the page of an item or group at its URL, and its data at
+// the same URL followed by ".json".
+func (s *Server) pageOrData(data func(ctx context.Context, id, requester string) (any, error)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, ok := strings.CutSuffix(r.PathValue("id"), ".json")
+		if !ok {
+			s.handlePage(w, r)
+			return
+		}
+		if !s.limit(w, r, "feed", 600) {
+			return
+		}
+		requester, ok := s.requester(w, r, nil)
+		if !ok {
+			return
+		}
+		doc, err := data(r.Context(), id, requester)
+		if errors.Is(err, app.ErrNotFound) {
+			writeError(w, http.StatusNotFound, wire.NotFound(r.URL.Path))
+			return
+		}
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if requester == "" {
+			w.Header().Set("Access-Control-Allow-Origin", "*")
+		}
+		w.Header().Set("Cache-Control", "private, no-store")
+		w.Header().Set("Vary", "Signature-Agent")
+		writeJSON(w, http.StatusOK, doc)
 	}
-	requester, ok := s.requester(w, r, nil)
-	if !ok {
-		return
-	}
-	doc, err := s.app.GroupDocument(r.Context(), r.URL.Query().Get("id"), requester)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	w.Header().Set("Cache-Control", "private, no-store")
-	w.Header().Set("Vary", "Signature-Agent")
-	writeJSON(w, http.StatusOK, doc)
+}
+
+func (s *Server) handleItem(ctx context.Context, id, requester string) (any, error) {
+	return s.app.Item(ctx, id, requester)
+}
+
+func (s *Server) handleGroup(ctx context.Context, id, requester string) (any, error) {
+	return s.app.GroupDocument(ctx, s.cfg.BaseURL()+"/groups/"+id, requester)
 }
 
 func (s *Server) handleWebmention(w http.ResponseWriter, r *http.Request) {
@@ -134,19 +160,18 @@ func (s *Server) handleWebmention(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleMedia(w http.ResponseWriter, r *http.Request) {
-	requester, ok := s.requester(w, r, nil)
-	if !ok {
-		return
-	}
-	file, err := s.app.OpenMedia(r.Context(), r.PathValue("name"), requester, s.isOwner(r))
+	file, err := s.app.OpenMedia(r.Context(), r.PathValue("name"), s.isOwner(r))
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	h := w.Header()
 	h.Set("Content-Type", file.Mime)
-	// Whether a file may be seen can depend on who asks, so shared caches must not keep it.
-	h.Set("Cache-Control", "private, max-age=86400")
+	if file.Private {
+		h.Set("Cache-Control", "private, no-store")
+	} else {
+		h.Set("Cache-Control", "public, max-age=86400")
+	}
 	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
 	h.Set("Cross-Origin-Resource-Policy", "cross-origin")
 	http.ServeFile(w, r, file.Path)

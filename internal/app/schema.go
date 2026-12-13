@@ -55,11 +55,11 @@ CREATE TABLE items (
   -- When the item last changed here. Unlike published_at and modified_at,
   -- which imported history sets to the past, it answers "what is new since".
   changed_at     INTEGER NOT NULL,
-  -- When the number of replies or reactions others can see last changed.
-  counts_changed_at INTEGER NOT NULL DEFAULT 0
+  -- When the list of replies and reactions others can see last changed.
+  replies_changed_at INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX items_changed ON items (changed_at);
-CREATE INDEX items_counts_changed ON items (counts_changed_at);
+CREATE INDEX items_replies_changed ON items (replies_changed_at);
 CREATE INDEX items_published ON items (published_at DESC);
 CREATE INDEX items_group ON items (group_url, published_at DESC);
 
@@ -104,6 +104,9 @@ CREATE TABLE peers (
   name            TEXT NOT NULL DEFAULT '',
   summary         TEXT NOT NULL DEFAULT '',
   avatar          TEXT NOT NULL DEFAULT '',
+  redirect_to     TEXT NOT NULL DEFAULT '',
+  -- Only once that domain has confirmed it.
+  moved_to        TEXT NOT NULL DEFAULT '',
   doc_fetched_at  INTEGER NOT NULL DEFAULT 0,
   keys            TEXT NOT NULL DEFAULT '',
   keys_fetched_at INTEGER NOT NULL DEFAULT 0
@@ -125,9 +128,8 @@ CREATE TABLE sources (
 
 -- Copies of other people's content.
 CREATE TABLE remote_items (
-  id           TEXT PRIMARY KEY,
+  id           TEXT PRIMARY KEY, -- the item's URL
   domain       TEXT NOT NULL,
-  url          TEXT NOT NULL,
   type         TEXT NOT NULL DEFAULT 'note',
   title        TEXT NOT NULL DEFAULT '',
   content      TEXT NOT NULL DEFAULT '',
@@ -144,9 +146,8 @@ CREATE TABLE remote_items (
   published_at INTEGER NOT NULL DEFAULT 0,
   modified_at  INTEGER NOT NULL DEFAULT 0,
   fetched_at   INTEGER NOT NULL,
-  -- As last reported by the author's instance; reactions is a JSON object of counts by emoji.
-  replies      INTEGER NOT NULL DEFAULT 0,
-  reactions    TEXT NOT NULL DEFAULT '{}'
+  -- The replies and reactions its author's instance last listed, as JSON.
+  replies      TEXT NOT NULL DEFAULT '[]'
 );
 CREATE INDEX remote_items_timeline ON remote_items (in_timeline, published_at DESC);
 CREATE INDEX remote_items_group ON remote_items (group_url, published_at DESC);

@@ -11,7 +11,7 @@ import { Button, ErrorNote, Spinner, ToastProvider } from './components/ui'
 import { LoginPage, SetupPage } from './pages/Auth'
 import { GroupPage } from './pages/Group'
 import { GroupsPage, ManageGroupsPage } from './pages/Groups'
-import { HomePage } from './pages/Home'
+import { TimelinePage } from './pages/Timeline'
 import { NotificationsPage } from './pages/Notifications'
 import { PeoplePage, PersonPage } from './pages/People'
 import { ProfilePage } from './pages/Profile'
@@ -75,19 +75,21 @@ function App() {
 
           <Route element={<SiteLayout />}>
             <Route path="/" element={<ProfilePage />} />
-            <Route path="/p/:id" element={<ThreadPage />} />
-            <Route path="/g/:slug" element={<GroupPage />} />
+            <Route path="/posts/:id" element={<ThreadPage />} />
+            <Route path="/groups/:slug" element={<GroupPage />} />
+            <Route path="/groups/:slug/about" element={<GroupPage about />} />
           </Route>
 
           <Route element={<OwnerOnly />}>
-            <Route path="/home" element={<HomePage />} />
-            <Route path="/thread" element={<ThreadPage />} />
+            <Route path="/timeline" element={<TimelinePage />} />
             <Route path="/notifications" element={<NotificationsPage />} />
             <Route path="/groups" element={<GroupsPage />} />
-            <Route path="/groups/manage" element={<ManageGroupsPage />} />
-            <Route path="/group" element={<GroupPage />} />
+            <Route path="/manage-groups" element={<ManageGroupsPage />} />
             <Route path="/people" element={<PeoplePage />} />
-            <Route path="/person" element={<PersonPage />} />
+            <Route path="/people/:domain" element={<PersonPage />} />
+            <Route path="/people/:domain/posts/:id" element={<ThreadPage />} />
+            <Route path="/people/:domain/groups/:slug" element={<GroupPage />} />
+            <Route path="/people/:domain/groups/:slug/about" element={<GroupPage about />} />
             <Route path="/settings" element={<SettingsPage />} />
           </Route>
 

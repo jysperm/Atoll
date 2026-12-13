@@ -70,7 +70,7 @@ export function StackView({ stack }: { stack: Stack }) {
             </button>
             {open &&
               rest.map((post) => (
-                <div key={post.id} className="border-t border-line">
+                <div key={post.url} className="border-t border-line">
                   <PostCard post={post} curated boxed />
                 </div>
               ))}

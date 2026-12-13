@@ -56,7 +56,7 @@ export function GroupsPage() {
   return (
     <>
       <PageHeader title="Groups">
-        <Link to="/groups/manage" className="inline-flex h-8.5 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-accent transition-colors hover:bg-accent-soft">
+        <Link to="/manage-groups" className="inline-flex h-8.5 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-accent transition-colors hover:bg-accent-soft">
           Manage
           {invited > 0 && <span className="flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-accent px-1 text-[11px] font-semibold text-on-accent">{invited}</span>}
         </Link>
@@ -67,7 +67,7 @@ export function GroupsPage() {
         <ErrorNote className="m-4">{errorMessage(groups.error ?? posts.error)}</ErrorNote>
       ) : joined.length === 0 ? (
         <Empty title="You are not in a group yet" icon={<UsersRound className="size-5" />}>
-          A group is a shared space run by one person. <Link to="/groups/manage" className="text-accent hover:underline">Start or join one</Link>, and what its members post shows up here.
+          A group is a shared space run by one person. <Link to="/manage-groups" className="text-accent hover:underline">Start or join one</Link>, and what its members post shows up here.
         </Empty>
       ) : (
         <>
@@ -76,7 +76,7 @@ export function GroupsPage() {
           </div>
           {posts.list.length === 0 && <Empty title="Nothing posted yet">Be the first to write to a group.</Empty>}
           {posts.list.map((post) => (
-            <PostCard key={post.id} post={post} />
+            <PostCard key={post.url} post={post} />
           ))}
           {posts.more}
         </>
@@ -116,7 +116,9 @@ export function ManageGroupsPage() {
 
   const open = () => {
     const url = address.trim()
-    if (url) navigate(groupPath(url, viewer.baseURL))
+    const path = groupPath(url, viewer.baseURL)
+    if (path.startsWith('/')) navigate(path)
+    else toast('That is not the address of a group.')
   }
 
   return (
@@ -180,7 +182,7 @@ export function ManageGroupsPage() {
                   value={address}
                   onChange={(event) => setAddress(event.target.value)}
                   onKeyDown={(event) => event.key === 'Enter' && open()}
-                  placeholder="https://alice.example/g/reef-divers"
+                  placeholder="https://alice.example/groups/reef-divers"
                   inputMode="url"
                 />
                 <Button onClick={open} disabled={!address.trim()}>
@@ -214,8 +216,10 @@ function GroupRow({ group, note, highlight, children }: { group: Group; note: st
 }
 
 export function GroupForm({ group, onClose, onSaved }: { group?: Group; onClose: () => void; onSaved: (group: Group) => void }) {
+  const viewer = useViewer()
   const refresh = useRefresh()
   const [name, setName] = useState(group?.name ?? '')
+  const [slug, setSlug] = useState('')
   const [summary, setSummary] = useState(group?.summary ?? '')
   const [visibility, setVisibility] = useState<'private' | 'public'>(group?.visibility ?? 'private')
   const [join, setJoin] = useState<'invite' | 'request'>(group?.join ?? 'invite')
@@ -227,8 +231,8 @@ export function GroupForm({ group, onClose, onSaved }: { group?: Group; onClose:
     setBusy(true)
     setError('')
     try {
-      const input = { name: name.trim(), summary: summary.trim(), visibility, join, members_public: membersPublic }
-      const saved = group ? await call<Group>('group_update', { url: group.url, ...input }) : await call<Group>('group_create', input)
+      const input = { name: name.trim(), summary: summary.trim(), visibility, join: visibility === 'public' ? join : 'invite', members_public: visibility === 'public' && membersPublic }
+      const saved = group ? await call<Group>('group_update', { url: group.url, ...input }) : await call<Group>('group_create', { slug, ...input })
       await refresh('group')
       onSaved(saved)
       onClose()
@@ -245,6 +249,18 @@ export function GroupForm({ group, onClose, onSaved }: { group?: Group; onClose:
         <Field label="Name">
           <Input value={name} onChange={(event) => setName(event.target.value)} maxLength={100} autoFocus placeholder="Reef Divers" />
         </Field>
+        {!group && (
+          <Field label="Slug" hint={`Lowercase letters, digits and hyphens. It is part of the group’s address, ${viewer.baseURL}/groups/${slug || '…'}, and cannot be changed later.`}>
+            <Input
+              value={slug}
+              onChange={(event) => setSlug(event.target.value.toLowerCase().replace(/[\s_]+/g, '-').replace(/[^a-z0-9-]/g, ''))}
+              maxLength={64}
+              placeholder="reef-divers"
+              autoCapitalize="none"
+              spellCheck={false}
+            />
+          </Field>
+        )}
         <Field label="About">
           <Textarea value={summary} onChange={(event) => setSummary(event.target.value)} rows={2} maxLength={500} placeholder="What the group is for" />
         </Field>
@@ -255,34 +271,38 @@ export function GroupForm({ group, onClose, onSaved }: { group?: Group; onClose:
             value={visibility}
             onChange={setVisibility}
             options={[
-              { value: 'private', label: 'Members only', hint: 'Only members can read what is posted in the group.' },
+              { value: 'private', label: 'Members only', hint: 'Only members can see the group and what is posted in it. People join by invitation.' },
               { value: 'public', label: 'Anyone', hint: 'Posts in the group are public. Only members can post.' },
             ]}
           />
         </div>
-        <div>
-          <div className="mb-1.5 text-[13px] font-medium text-soft">How people join</div>
-          <Choices
-            name="join"
-            value={join}
-            onChange={setJoin}
-            options={[
-              { value: 'invite', label: 'By invitation', hint: 'You invite people by their domain.' },
-              { value: 'request', label: 'Invitation or request', hint: 'People can also ask to join; you approve each request.' },
-            ]}
-          />
-        </div>
-        <label className="flex cursor-pointer items-start gap-3">
-          <input type="checkbox" className="mt-1 accent-(--color-accent)" checked={membersPublic} onChange={(event) => setMembersPublic(event.target.checked)} />
-          <span>
-            <span className="block text-sm font-medium">Show the member list to everyone</span>
-            <span className="block text-[13px] text-muted">Otherwise only members can see who else is in the group.</span>
-          </span>
-        </label>
+        {visibility === 'public' && (
+          <div>
+            <div className="mb-1.5 text-[13px] font-medium text-soft">How people join</div>
+            <Choices
+              name="join"
+              value={join}
+              onChange={setJoin}
+              options={[
+                { value: 'invite', label: 'By invitation', hint: 'You invite people by their domain.' },
+                { value: 'request', label: 'Invitation or request', hint: 'People can also ask to join; you approve each request.' },
+              ]}
+            />
+          </div>
+        )}
+        {visibility === 'public' && (
+          <label className="flex cursor-pointer items-start gap-3">
+            <input type="checkbox" className="mt-1 accent-(--color-accent)" checked={membersPublic} onChange={(event) => setMembersPublic(event.target.checked)} />
+            <span>
+              <span className="block text-sm font-medium">Show the member list to everyone</span>
+              <span className="block text-[13px] text-muted">Otherwise only members can see who else is in the group.</span>
+            </span>
+          </label>
+        )}
         <ErrorNote>{error}</ErrorNote>
         <div className="flex justify-end gap-2 pt-1">
           <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" busy={busy} disabled={!name.trim()} onClick={save}>
+          <Button variant="primary" busy={busy} disabled={!name.trim() || (!group && !slug)} onClick={save}>
             {group ? 'Save' : 'Create group'}
           </Button>
         </div>

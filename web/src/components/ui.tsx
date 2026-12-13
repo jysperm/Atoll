@@ -224,6 +224,16 @@ export function ErrorNote({ children, className }: { children: ReactNode; classN
   )
 }
 
+// Says that a person now publishes from another domain. children is the link there.
+export function MovedNote({ name, children }: { name: string; children: ReactNode }) {
+  return (
+    <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-xl bg-accent-soft px-3.5 py-2.5 text-sm">
+      <span>{name} has moved to a new domain.</span>
+      {children}
+    </div>
+  )
+}
+
 export function Badge({ children, tone = 'neutral' }: { children: ReactNode; tone?: 'neutral' | 'accent' | 'danger' }) {
   return (
     <span

@@ -23,28 +23,28 @@ type Annotation struct {
 	Emphasis string    `json:"emphasis,omitempty" jsonschema:"highlight, fold, or empty"`
 	Tags     []string  `json:"tags,omitempty"`
 	Reason   string    `json:"reason,omitempty"`
-	Replies  *[]string `json:"replies,omitempty" jsonschema:"the replies chosen to appear under the item, when an agent chose them"`
+	Replies  *[]string `json:"replies,omitempty" jsonschema:"the replies chosen to appear under the post, when an agent chose them"`
 }
 
 type AnnotationInput struct {
-	ID       string    `json:"id" jsonschema:"id of the timeline item"`
-	Emphasis *string   `json:"emphasis,omitempty" jsonschema:"highlight to make the item stand out, fold to collapse it to one line, or an empty string for neither"`
-	Tags     *[]string `json:"tags,omitempty" jsonschema:"a few short topic labels shown on the item"`
-	Reason   *string   `json:"reason,omitempty" jsonschema:"one short sentence, shown to the owner, saying why the item is highlighted or folded"`
-	Replies  *[]string `json:"replies,omitempty" jsonschema:"ids of at most 2 replies to show under the item, when others than the default (the latest from people the owner follows) are more worth reading. An empty list shows none."`
+	URL      string    `json:"url" jsonschema:"URL of the post"`
+	Emphasis *string   `json:"emphasis,omitempty" jsonschema:"highlight to make the post stand out, fold to collapse it to one line, or an empty string for neither"`
+	Tags     *[]string `json:"tags,omitempty" jsonschema:"a few short topic labels shown on the post"`
+	Reason   *string   `json:"reason,omitempty" jsonschema:"one short sentence, shown to the owner, saying why the post is highlighted or folded"`
+	Replies  *[]string `json:"replies,omitempty" jsonschema:"URLs of at most 2 replies to show under the post, when others than the default (the latest from people the owner follows) are more worth reading. An empty list shows none."`
 }
 
 // Annotate sets what the agent says about individual timeline items. Fields
 // left out keep their value; an item left with nothing set loses its annotation.
 func (a *App) Annotate(ctx context.Context, items []AnnotationInput) error {
 	if len(items) > 500 {
-		return invalid("at most 500 items per call")
+		return invalid("at most 500 posts per call")
 	}
 	return a.tx(ctx, func(tx *sql.Tx) error {
 		for _, in := range items {
 			var an Annotation
 			var tags, replies string
-			err := tx.QueryRowContext(ctx, `SELECT emphasis, tags, reason, replies FROM annotations WHERE item_id = ?`, in.ID).
+			err := tx.QueryRowContext(ctx, `SELECT emphasis, tags, reason, replies FROM annotations WHERE item_id = ?`, in.URL).
 				Scan(&an.Emphasis, &tags, &an.Reason, &replies)
 			if err != nil && !errors.Is(err, sql.ErrNoRows) {
 				return err
@@ -76,19 +76,19 @@ func (a *App) Annotate(ctx context.Context, items []AnnotationInput) error {
 				}
 				for _, id := range *in.Replies {
 					if !a.itemExists(ctx, tx, id) {
-						return invalid("no item %q; load it with post_get first", id)
+						return invalid("no post %q; load it with post_get first", id)
 					}
 				}
 				an.Replies = in.Replies
 			}
 			if an.Emphasis == "" && len(an.Tags) == 0 && an.Reason == "" && an.Replies == nil {
-				if _, err := tx.ExecContext(ctx, `DELETE FROM annotations WHERE item_id = ?`, in.ID); err != nil {
+				if _, err := tx.ExecContext(ctx, `DELETE FROM annotations WHERE item_id = ?`, in.URL); err != nil {
 					return err
 				}
 				continue
 			}
-			if !a.itemExists(ctx, tx, in.ID) {
-				return invalid("no item %q on the timeline", in.ID)
+			if !a.itemExists(ctx, tx, in.URL) {
+				return invalid("no item %q on the timeline", in.URL)
 			}
 			encoded, _ := json.Marshal(an.Tags)
 			if an.Tags == nil {
@@ -99,7 +99,7 @@ func (a *App) Annotate(ctx context.Context, items []AnnotationInput) error {
 				INSERT INTO annotations (item_id, emphasis, tags, reason, replies, updated_at) VALUES (?, ?, ?, ?, ?, ?)
 				ON CONFLICT (item_id) DO UPDATE SET emphasis = excluded.emphasis, tags = excluded.tags,
 					reason = excluded.reason, replies = excluded.replies, updated_at = excluded.updated_at`,
-				in.ID, an.Emphasis, string(encoded), an.Reason, string(chosen), a.nowMs())
+				in.URL, an.Emphasis, string(encoded), an.Reason, string(chosen), a.nowMs())
 			if err != nil {
 				return err
 			}
@@ -125,7 +125,7 @@ type Stack struct {
 	ID        string        `json:"id"`
 	Title     string        `json:"title"`
 	Summary   string        `json:"summary,omitempty"`
-	Posts     []*ListedPost `json:"posts" jsonschema:"the items, in the order the agent gave; the first is the one shown"`
+	Posts     []*ListedPost `json:"posts" jsonschema:"the posts, in the order the agent gave; the first is the one shown"`
 	CreatedAt string        `json:"created_at"`
 
 	// newest is the id of the most recent item, which decides where the stack sits.
@@ -134,9 +134,9 @@ type Stack struct {
 
 type StackInput struct {
 	ID      string   `json:"id,omitempty" jsonschema:"id of an existing stack to replace; leave out to create one"`
-	Title   string   `json:"title" jsonschema:"a short heading saying what the items are about"`
-	Summary string   `json:"summary,omitempty" jsonschema:"only when it tells the owner something the items do not show at a glance: what many repetitive posts amount to, or the gist of one post too involved to skim. Keep it short; the owner prefers reading people's own words."`
-	Items   []string `json:"items" jsonschema:"ids of the timeline items, the one to show first. The others fold away under it. An item belongs to one stack at a time."`
+	Title   string   `json:"title" jsonschema:"a short heading saying what the posts are about"`
+	Summary string   `json:"summary,omitempty" jsonschema:"only when it tells the owner something the posts do not show at a glance: what many repetitive posts amount to, or the gist of one post too involved to skim. Keep it short; the owner prefers reading people's own words."`
+	Items   []string `json:"items" jsonschema:"URLs of the posts, the one to show first. The others fold away under it. A post belongs to one stack at a time."`
 }
 
 func (a *App) SaveStack(ctx context.Context, in StackInput) (*Stack, error) {
@@ -250,7 +250,7 @@ func (a *App) stack(ctx context.Context, id string) (*Stack, error) {
 	c.Posts = listed(found)
 	for _, p := range c.Posts {
 		if c.newest == "" || p.publishedMs >= posts[c.newest].publishedMs {
-			c.newest = p.ID
+			c.newest = p.URL
 		}
 	}
 	return c, a.attachParents(ctx, c.Posts)
@@ -317,7 +317,7 @@ type Topic struct {
 
 type TopicInput struct {
 	Summary string   `json:"summary" jsonschema:"one sentence saying what people are discussing"`
-	Items   []string `json:"items" jsonschema:"ids of 1 to 5 posts that show the discussion best"`
+	Items   []string `json:"items" jsonschema:"URLs of 1 to 5 posts that show the discussion best"`
 }
 
 type storedTopics struct {
@@ -382,7 +382,7 @@ type Feedback struct {
 	ID        int64  `json:"id"`
 	Kind      string `json:"kind" jsonschema:"more or less"`
 	Note      string `json:"note,omitempty"`
-	Post      *Post  `json:"post,omitempty" jsonschema:"the item the owner reacted to"`
+	Post      *Post  `json:"post,omitempty" jsonschema:"the post the owner reacted to"`
 	CreatedAt string `json:"created_at"`
 }
 
@@ -438,7 +438,7 @@ type CurationState struct {
 	Instructions  string     `json:"instructions" jsonschema:"the owner's standing instructions for their timeline, in their own words"`
 	Feedback      []Feedback `json:"feedback" jsonschema:"what the owner has asked for more or less of since feedback was last resolved"`
 	ReviewedUntil string     `json:"reviewed_until,omitempty" jsonschema:"content published up to this time has been looked at by an agent"`
-	Unreviewed    int        `json:"unreviewed" jsonschema:"how many timeline items were published after reviewed_until"`
+	Unreviewed    int        `json:"unreviewed" jsonschema:"how many timeline posts were published after reviewed_until"`
 }
 
 func (a *App) CurationState(ctx context.Context) (*CurationState, error) {

@@ -102,40 +102,30 @@ func (a *App) ImportMedia(ctx context.Context, rawURL, alt string) (*Media, erro
 type MediaFile struct {
 	Path string
 	Mime string
+	// Private files are served to the owner only, so nothing in between may keep them.
+	Private bool
 }
 
-// OpenMedia resolves "/media/{name}" for a requester. A file is served when
-// it is public, when the owner asks, or when it belongs to an item the
-// requester may see.
-func (a *App) OpenMedia(ctx context.Context, name, requester string, owner bool) (*MediaFile, error) {
+// OpenMedia resolves "/media/{name}". Files in use are served to whoever has
+// the address, which cannot be guessed, whatever the audience of the item they
+// belong to. Uploads not posted yet, and those of deleted items, are the owner's alone.
+func (a *App) OpenMedia(ctx context.Context, name string, owner bool) (*MediaFile, error) {
 	id, ext, ok := strings.Cut(name, ".")
 	if !ok || strings.ContainsAny(name, "/\\") {
 		return nil, ErrNotFound
 	}
 	var mime, storedExt string
-	var public bool
-	err := a.db.QueryRowContext(ctx, `SELECT mime, ext, public FROM media WHERE id = ?`, id).Scan(&mime, &storedExt, &public)
-	if errors.Is(err, sql.ErrNoRows) || (err == nil && storedExt != ext) {
+	var inUse bool
+	err := a.db.QueryRowContext(ctx, `
+		SELECT mime, ext, public OR EXISTS (SELECT 1 FROM item_media im WHERE im.media_id = media.id)
+		FROM media WHERE id = ?`, id).Scan(&mime, &storedExt, &inUse)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && (storedExt != ext || (!inUse && !owner))) {
 		return nil, ErrNotFound
 	}
 	if err != nil {
 		return nil, err
 	}
-	if !public && !owner {
-		cond, args := visibleTo(requester)
-		var one int
-		err := a.db.QueryRowContext(ctx, `
-			SELECT 1 FROM item_media im JOIN items i ON i.id = im.item_id
-			WHERE im.media_id = ? AND i.deleted_at IS NULL AND `+cond+` LIMIT 1`,
-			append([]any{id}, args...)...).Scan(&one)
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, ErrNotFound
-		}
-		if err != nil {
-			return nil, err
-		}
-	}
-	return &MediaFile{Path: filepath.Join(a.cfg.DataDir, "media", id+"."+ext), Mime: mime}, nil
+	return &MediaFile{Path: filepath.Join(a.cfg.DataDir, "media", id+"."+ext), Mime: mime, Private: !inUse}, nil
 }
 
 // visibleTo returns a SQL condition, on the items table aliased i, that holds
@@ -154,16 +144,17 @@ func visibleTo(requester string) (string, []any) {
 }
 
 // newSince returns a SQL condition, to be used together with visibleTo, that
-// holds for the items that changed at or after a time or that the requester
-// gained access to at or after it: the owner followed them, or they became a
-// member of the group. Both are times on this instance's clock, so the
-// instance need not remember what any requester has already fetched.
+// holds for the items that changed at or after a time, whose reply list did,
+// or that the requester gained access to since: the owner followed them, or
+// they became a member of the group. All are times on this instance's clock,
+// so the instance need not remember what any requester has already fetched.
 func newSince(requester string, since int64) (string, []any) {
 	return `(i.changed_at >= ?
+		OR (i.deleted_at IS NULL AND i.replies_changed_at >= ?)
 		OR (i.deleted_at IS NULL AND i.audience = 'following' AND EXISTS (
 			SELECT 1 FROM follows f WHERE f.domain = ? AND f.created_at >= ?))
 		OR (i.deleted_at IS NULL AND i.audience = 'group' AND EXISTS (
 			SELECT 1 FROM group_members gm
 			WHERE gm.group_url = i.audience_group AND gm.domain = ? AND gm.active_since >= ?)))`,
-		[]any{since, requester, since, requester, since}
+		[]any{since, since, requester, since, requester, since}
 }

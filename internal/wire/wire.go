@@ -11,12 +11,6 @@ const (
 	Version         = "0.1"
 	JSONFeedVersion = "https://jsonfeed.org/version/1.1"
 
-	PathInstance   = "/.well-known/atoll"
-	PathKeys       = "/.well-known/http-message-signatures-directory"
-	PathFeed       = "/atoll/feed"
-	PathGroup      = "/atoll/group"
-	PathWebmention = "/atoll/webmention"
-
 	FeedContentType = "application/feed+json"
 	KeysContentType = "application/http-message-signatures-directory+json"
 )
@@ -54,29 +48,39 @@ type Instance struct {
 	Name    string `json:"name,omitempty"`
 	Summary string `json:"summary,omitempty"`
 	Avatar  string `json:"avatar,omitempty"`
+
+	RedirectTo string   `json:"redirect_to,omitempty"`
+	MovedTo    string   `json:"moved_to,omitempty"`
+	MovedFrom  []string `json:"moved_from,omitempty"`
+}
+
+// Error is the body of an error.
+type Error struct {
+	Error string `json:"error"`
+}
+
+// NotFound is the error text of a 404 for the data of an item or a group, given
+// the path it was asked for at. The protocol fixes it, because it tells an
+// instance's 404 from that of a proxy in front of it.
+func NotFound(path string) string {
+	kind := "item"
+	if strings.HasPrefix(path, "/groups/") {
+		kind = "group"
+	}
+	id := strings.TrimSuffix(path[strings.LastIndex(path, "/")+1:], ".json")
+	return kind + " " + id + " not found"
 }
 
 type Feed struct {
-	Version     string    `json:"version"`
-	Title       string    `json:"title"`
-	HomePageURL string    `json:"home_page_url,omitempty"`
-	FeedURL     string    `json:"feed_url,omitempty"`
-	Description string    `json:"description,omitempty"`
-	Icon        string    `json:"icon,omitempty"`
-	NextURL     string    `json:"next_url,omitempty"`
-	Authors     []Author  `json:"authors,omitempty"`
-	Items       []Item    `json:"items"`
-	Atoll       *FeedMeta `json:"_atoll,omitempty"`
-}
-
-type FeedMeta struct {
-	Counts []Counts `json:"counts,omitempty"`
-}
-
-type Counts struct {
-	ID        string         `json:"id"`
-	Replies   int            `json:"replies"`
-	Reactions map[string]int `json:"reactions,omitempty"`
+	Version     string   `json:"version"`
+	Title       string   `json:"title"`
+	HomePageURL string   `json:"home_page_url,omitempty"`
+	FeedURL     string   `json:"feed_url,omitempty"`
+	Description string   `json:"description,omitempty"`
+	Icon        string   `json:"icon,omitempty"`
+	NextURL     string   `json:"next_url,omitempty"`
+	Authors     []Author `json:"authors,omitempty"`
+	Items       []Item   `json:"items"`
 }
 
 type Author struct {
@@ -85,6 +89,8 @@ type Author struct {
 	Avatar string `json:"avatar,omitempty"`
 }
 
+// Item is a piece of content. Its ID is unique on its author's domain only;
+// the app package identifies items by their URL instead.
 type Item struct {
 	ID            string       `json:"id"`
 	URL           string       `json:"url,omitempty"`

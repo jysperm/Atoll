@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"net/http"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/jysperm/Atoll/internal/app"
@@ -54,7 +55,7 @@ func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	head, root := s.pageContent(r.Context(), r.URL.Path)
+	head, root, found := s.pageContent(r.Context(), r.URL.Path)
 	page := strings.Replace(s.index, headSlot, head, 1)
 	page = strings.Replace(page, rootSlot, root, 1)
 
@@ -62,9 +63,18 @@ func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("Cache-Control", "no-cache")
 	h.Set("Content-Security-Policy", contentSecurityPolicy)
-	h.Add("Link", `<`+s.cfg.BaseURL()+wire.PathWebmention+`>; rel="webmention"`)
+	h.Add("Link", `<`+s.cfg.BaseURL()+`/webmention>; rel="webmention"`)
+	// What a visitor cannot see looks the same as what does not exist. The
+	// owner's interface can show more than is known here.
+	if !found && !s.isOwner(r) {
+		w.WriteHeader(http.StatusNotFound)
+	}
 	w.Write([]byte(page))
 }
+
+// appPages are the first parts of the paths that the interface in web/ shows
+// something at, besides those that pageContent knows more about.
+var appPages = []string{"timeline", "notifications", "groups", "manage-groups", "people", "settings", "login", "setup"}
 
 type pageMeta struct {
 	title       string
@@ -102,13 +112,16 @@ func (m pageMeta) html(feedURL string) string {
 	return b.String()
 }
 
-func (s *Server) pageContent(ctx context.Context, urlPath string) (head, root string) {
+// pageContent returns what goes into the page at a path, and whether there is
+// anything public there or it is one of the interface's own pages.
+func (s *Server) pageContent(ctx context.Context, urlPath string) (head, root string, found bool) {
 	profile := s.app.Profile(ctx)
-	feedURL := s.cfg.BaseURL() + wire.PathFeed
+	feedURL := s.cfg.BaseURL() + "/feed.json"
 	meta := pageMeta{title: "Atoll", kind: "website"}
 
 	switch {
 	case urlPath == "/":
+		found = true
 		meta.title = profile.Name + " (@" + profile.Domain + ")"
 		meta.description = profile.Summary
 		meta.image = profile.Avatar
@@ -124,13 +137,14 @@ func (s *Server) pageContent(ctx context.Context, urlPath string) (head, root st
 		b.WriteString(`</div>`)
 		root = b.String()
 
-	case strings.HasPrefix(urlPath, "/p/"):
-		thread, err := s.app.PublicThread(ctx, strings.TrimPrefix(urlPath, "/p/"))
+	case strings.HasPrefix(urlPath, "/posts/"):
+		thread, err := s.app.PublicThread(ctx, strings.TrimPrefix(urlPath, "/posts/"))
 		if err != nil {
 			// Not public, or not there: say nothing either way. The owner's
 			// own interface loads it through the API.
 			break
 		}
+		found = true
 		p := thread.Post
 		text := strings.Join(strings.Fields(s.app.PlainText(p.Content)), " ")
 		meta.title = profile.Name + ": " + excerpt(text, 70)
@@ -150,18 +164,23 @@ func (s *Server) pageContent(ctx context.Context, urlPath string) (head, root st
 		}
 		root = staticPost(p, profile)
 
-	case strings.HasPrefix(urlPath, "/g/"):
-		g, err := s.app.PublicGroup(ctx, strings.TrimPrefix(urlPath, "/g/"), "")
+	case strings.HasPrefix(urlPath, "/groups/"):
+		g, err := s.app.PublicGroup(ctx, strings.TrimSuffix(strings.TrimPrefix(urlPath, "/groups/"), "/about"), "")
 		if err != nil {
 			break
 		}
+		found = true
 		meta.title = g.Group.Name + " · a group by " + profile.Name
 		meta.description = g.Group.Summary
 		meta.image = g.Group.Icon
 		meta.url = g.Group.URL
 		root = `<h1>` + html.EscapeString(g.Group.Name) + `</h1><p>` + html.EscapeString(g.Group.Summary) + `</p>`
+
+	default:
+		first, _, _ := strings.Cut(strings.TrimPrefix(urlPath, "/"), "/")
+		found = slices.Contains(appPages, first)
 	}
-	return meta.html(feedURL), root
+	return meta.html(feedURL), root, found
 }
 
 func excerpt(text string, n int) string {

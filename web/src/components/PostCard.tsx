@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronRight, CornerDownRight, Ellipsis, ExternalLink, Link2, Lock, MessageCircle, Pencil, Sparkle, ThumbsDown, ThumbsUp, Trash2, Users } from 'lucide-react'
 import { call, errorMessage, useRefresh } from '../lib/api'
-import { cx, displayName, fullTime, groupPath, hostOf, mediaSrc, names, plainText, shortURL, timeAgo } from '../lib/format'
+import { cx, displayName, fullTime, groupPath, hostOf, names, plainText, shortURL, timeAgo } from '../lib/format'
 import { PostLink, useOpenPost, useSidePost } from '../lib/side'
 import type { Post, Thread } from '../lib/types'
 import { useViewer } from '../lib/viewer'
@@ -39,14 +39,14 @@ interface RowProps {
 // few replies below it.
 export function PostCard({ post, curated = false, boxed = false }: { post: Post; curated?: boolean; boxed?: boolean }) {
   const viewer = useViewer()
-  const { id: openID } = useSidePost()
+  const { url: openURL } = useSidePost()
   const [unfolded, setUnfolded] = useState(false)
   const annotation = curated ? post.annotation : undefined
   const parent = post.reply_to
   const below = [...(parent ? [post] : []), ...(post.top_replies ?? [])]
   const lead = parent ?? post
   const chosen = new Set(curated ? (post.annotation?.replies ?? []) : [])
-  const selected = !!openID && (openID === lead.id || below.some((p) => p.id === openID))
+  const selected = !!openURL && (openURL === lead.url || below.some((p) => p.url === openURL))
   const frame = cx(!boxed && 'border-b border-line', selected ? 'bg-sunken' : 'bg-surface')
 
   if (annotation?.emphasis === 'fold' && !unfolded) {
@@ -94,12 +94,12 @@ export function PostCard({ post, curated = false, boxed = false }: { post: Post;
       <PostRow post={lead} above={above} connected={below.length > 0} />
       {below.map((reply, i) => (
         <PostRow
-          key={reply.id}
+          key={reply.url}
           post={reply}
           size="small"
           connected={i < below.length - 1}
-          underParent={[lead, ...below.slice(0, i)].some((p) => p.id === replyTarget(reply))}
-          badge={chosen.has(reply.id) && <Sparkle className="size-3.5 shrink-0 text-accent" aria-label="Chosen by your agent" />}
+          underParent={[lead, ...below.slice(0, i)].some((p) => p.url === replyTarget(reply))}
+          badge={chosen.has(reply.url) && <Sparkle className="size-3.5 shrink-0 text-accent" aria-label="Chosen by your agent" />}
         />
       ))}
       {annotation?.tags && annotation.tags.length > 0 && (
@@ -151,7 +151,7 @@ export function PostRow({ post, size = 'list', connected, underParent, above, ba
     // or the reader is selecting text.
     if ((event.target as HTMLElement).closest('a, button, video, audio, input, textarea, [role="dialog"], [data-stop]')) return
     if (window.getSelection()?.toString()) return
-    open(post.id)
+    open(post.url)
   }
   const time = (
     <time dateTime={post.published_at} title={fullTime(post.published_at)}>
@@ -179,7 +179,7 @@ export function PostRow({ post, size = 'list', connected, underParent, above, ba
             <span className="shrink-0 text-[14px] text-muted">
               {size === 'list' && '· '}
               {here ? (
-                <PostLink id={post.id} className="hover:underline">
+                <PostLink url={post.url} className="hover:underline">
                   {time}
                 </PostLink>
               ) : (
@@ -298,7 +298,7 @@ function PostMenu({ post, extra, onDeleted }: { post: Post; extra?: MenuEntry[];
 
   const feedback = async (kind: 'more' | 'less') => {
     try {
-      await call('curation_feedback_add', { id: post.id, kind })
+      await call('curation_feedback_add', { url: post.url, kind })
       toast(kind === 'more' ? 'Noted: more like this' : 'Noted: less like this')
     } catch (err) {
       toast(errorMessage(err))
@@ -314,11 +314,11 @@ function PostMenu({ post, extra, onDeleted }: { post: Post; extra?: MenuEntry[];
             label: 'Copy link',
             icon: <Link2 />,
             onSelect: async () => {
-              await navigator.clipboard?.writeText(post.url || post.id)
+              await navigator.clipboard?.writeText(post.url)
               toast('Link copied')
             },
           },
-          !post.mine && { label: `Open on ${hostOf(post.url || post.id)}`, icon: <ExternalLink />, onSelect: () => window.open(post.url || post.id, '_blank', 'noopener') },
+          !post.mine && { label: `Open on ${hostOf(post.url)}`, icon: <ExternalLink />, onSelect: () => window.open(post.url, '_blank', 'noopener') },
           viewer.owner && !post.mine && { label: 'More like this', icon: <ThumbsUp />, onSelect: () => feedback('more') },
           viewer.owner && !post.mine && { label: 'Less like this', icon: <ThumbsDown />, onSelect: () => feedback('less') },
           ...(extra ?? []),
@@ -337,7 +337,7 @@ function PostMenu({ post, extra, onDeleted }: { post: Post; extra?: MenuEntry[];
         title="Delete this post?"
         action="Delete"
         onConfirm={async () => {
-          await call('post_delete', { id: post.id })
+          await call('post_delete', { url: post.url })
           await refresh()
           toast('Post deleted')
           onDeleted?.()
@@ -377,7 +377,7 @@ function Body({ post, underParent, focus }: { post: Post; underParent?: boolean;
           <CornerDownRight className="size-3.5" />
           Replying to{' '}
           {viewer.owner ? (
-            <PostLink id={replyTo} className="text-accent hover:underline">
+            <PostLink url={replyTo} className="text-accent hover:underline">
               {hostOf(replyTo)}
             </PostLink>
           ) : (
@@ -406,7 +406,7 @@ function Body({ post, underParent, focus }: { post: Post; underParent?: boolean;
       )}
       {truncated &&
         (viewer.owner || post.mine ? (
-          <PostLink id={post.id} className={more}>
+          <PostLink url={post.url} className={more}>
             Read more
           </PostLink>
         ) : (
@@ -425,7 +425,7 @@ function Embedded({ url }: { url: string }) {
   const viewer = useViewer()
   const thread = useQuery({
     queryKey: ['thread', url],
-    queryFn: () => call<Thread>('post_get', { id: url }),
+    queryFn: () => call<Thread>('post_get', { url }),
     enabled: viewer.owner,
     retry: false,
     staleTime: 5 * 60_000,
@@ -450,7 +450,7 @@ function Embedded({ url }: { url: string }) {
   const text = plainText(post)
   return (
     <PostLink
-      id={post.id}
+      url={post.url}
       data-stop
       className="mt-2.5 block overflow-hidden rounded-2xl border border-line transition-colors hover:bg-sunken/60"
     >
@@ -464,7 +464,7 @@ function Embedded({ url }: { url: string }) {
         {post.title && <div className="mt-1 font-semibold">{post.title}</div>}
         {text && <div className="mt-1 line-clamp-6 text-[14.5px] text-soft">{text}</div>}
       </div>
-      {image && <img src={mediaSrc(post, image, viewer.owner)} alt={image.alt ?? ''} loading="lazy" className="max-h-72 w-full border-t border-line object-cover" />}
+      {image && <img src={image.url} alt={image.alt ?? ''} loading="lazy" className="max-h-72 w-full border-t border-line object-cover" />}
     </PostLink>
   )
 }

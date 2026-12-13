@@ -16,7 +16,13 @@ type Connection struct {
 	Following  bool   `json:"following" jsonschema:"the owner follows this person"`
 	Silent     bool   `json:"silent,omitempty" jsonschema:"the owner follows them without having told them"`
 	FollowsYou bool   `json:"follows_you" jsonschema:"this person has announced that they follow the owner"`
+	MovedTo    string `json:"moved_to,omitempty" jsonschema:"the domain this person says they have moved to; following them there is up to the owner"`
 	LastError  string `json:"last_error,omitempty" jsonschema:"why their feed could not be pulled last time, if it failed"`
+}
+
+func (a *App) follows(ctx context.Context, domain string) bool {
+	var one int
+	return a.db.QueryRowContext(ctx, `SELECT 1 FROM follows WHERE domain = ?`, domain).Scan(&one) == nil
 }
 
 func (a *App) connection(ctx context.Context, p Person, atoll bool) Connection {
@@ -25,20 +31,33 @@ func (a *App) connection(ctx context.Context, p Person, atoll bool) Connection {
 		c.Following = true
 	}
 	a.db.QueryRowContext(ctx, `SELECT active FROM followers WHERE domain = ?`, p.Domain).Scan(&c.FollowsYou)
+	a.db.QueryRowContext(ctx, `SELECT moved_to FROM peers WHERE domain = ?`, p.Domain).Scan(&c.MovedTo)
 	a.db.QueryRowContext(ctx, `SELECT last_error FROM sources WHERE domain = ? AND group_url = ''`, p.Domain).Scan(&c.LastError)
 	return c
 }
 
+// LookupPerson finds out who is behind a domain. A domain that redirects
+// stands for the one it redirects to, so the result can have another domain;
+// someone the owner already follows is shown as they are.
 func (a *App) LookupPerson(ctx context.Context, domain string) (*Connection, error) {
 	domain, err := a.NormalizeDomain(domain)
 	if err != nil {
 		return nil, err
 	}
-	peer, err := a.peer(ctx, domain, peerDocMaxAge)
+	var peer *Peer
+	if a.follows(ctx, domain) {
+		peer, err = a.peer(ctx, domain, peerDocMaxAge)
+	} else {
+		peer, err = a.resolvePeer(ctx, domain)
+	}
 	if err != nil {
+		var known *Error
+		if errors.As(err, &known) {
+			return nil, err
+		}
 		return nil, &Error{Status: 502, Message: "could not reach " + domain}
 	}
-	c := a.connection(ctx, Person{Domain: domain, Name: peer.Name, Avatar: peer.Avatar, Summary: peer.Summary}, peer.Atoll)
+	c := a.connection(ctx, Person{Domain: peer.Domain, Name: peer.Name, Avatar: peer.Avatar, Summary: peer.Summary}, peer.Atoll)
 	return &c, nil
 }
 
@@ -48,11 +67,15 @@ func (a *App) Follow(ctx context.Context, domain string, silent bool) (*Connecti
 	if err != nil {
 		return nil, err
 	}
+	if !a.follows(ctx, domain) {
+		peer, err := a.requirePeer(ctx, domain)
+		if err != nil {
+			return nil, err
+		}
+		domain = peer.Domain
+	}
 	if a.isSelf(domain) {
 		return nil, invalid("you cannot follow yourself")
-	}
-	if _, err := a.requirePeer(ctx, domain); err != nil {
-		return nil, err
 	}
 	err = a.tx(ctx, func(tx *sql.Tx) error {
 		var wasSilent bool
@@ -79,7 +102,7 @@ func (a *App) Follow(ctx context.Context, domain string, silent bool) (*Connecti
 		if silent {
 			return nil
 		}
-		return a.actionItem(ctx, tx, domain, "Followed "+domain+".", wire.Ref{Rel: wire.RelFollow, URL: a.homeOf(domain)})
+		return a.actionItem(ctx, tx, domain, wire.Ref{Rel: wire.RelFollow, URL: a.homeOf(domain)})
 	})
 	if err != nil {
 		return nil, err
@@ -117,7 +140,7 @@ func (a *App) Unfollow(ctx context.Context, domain string) error {
 		if silent {
 			return nil
 		}
-		return a.actionItem(ctx, tx, domain, "Unfollowed "+domain+".", wire.Ref{Rel: wire.RelUnfollow, URL: a.homeOf(domain)})
+		return a.actionItem(ctx, tx, domain, wire.Ref{Rel: wire.RelUnfollow, URL: a.homeOf(domain)})
 	})
 	if err != nil {
 		return err
@@ -170,9 +193,7 @@ func (a *App) PersonPosts(ctx context.Context, domain, before string, limit int)
 		return a.OwnPosts(ctx, "", before, limit)
 	}
 	limit = clampLimit(limit)
-	var following int
-	a.db.QueryRowContext(ctx, `SELECT 1 FROM follows WHERE domain = ?`, domain).Scan(&following)
-	if following == 0 && before == "" {
+	if before == "" && !a.follows(ctx, domain) {
 		if feed, err := a.getFeed(ctx, a.feedURL(domain, url.Values{})); err == nil {
 			empty := ""
 			for i := range feed.Items {
@@ -198,7 +219,7 @@ func (a *App) PersonPosts(ctx context.Context, domain, before string, limit int)
 	if len(posts) > limit {
 		out.Posts = out.Posts[:limit]
 		last := out.Posts[limit-1]
-		out.Next = pageCursor(last.publishedMs, last.ID)
+		out.Next = pageCursor(last.publishedMs, last.URL)
 	}
 	return out, a.attachParents(ctx, out.Posts)
 }

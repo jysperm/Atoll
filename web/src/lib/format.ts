@@ -1,4 +1,4 @@
-import type { Media, Person, Post } from './types'
+import type { Person, Post } from './types'
 
 const day = 86_400_000
 
@@ -84,33 +84,36 @@ export function shortURL(url: string): string {
   }
 }
 
-// Where the interface shows a post: the owner's own items at their public
-// address, everyone else's through the thread view.
-export function itemPath(id: string, baseURL: string): string {
-  const prefix = baseURL + '/p/'
-  if (id.startsWith(prefix)) return '/p/' + id.slice(prefix.length)
-  return '/thread?id=' + encodeURIComponent(id)
+// Where the interface shows posts and groups: the owner's own at their public
+// address, everyone else's under that person. What is not the address of one
+// is returned as it is.
+function localPath(url: string, kind: 'posts' | 'groups', baseURL: string): string {
+  const [, origin, domain, id] = url.match(new RegExp(`^(https?://([^/]+))/${kind}/([^/?#]+)/?$`)) ?? []
+  if (!id) return url
+  return (origin === baseURL ? '' : personPath(domain)) + `/${kind}/${id}`
+}
+
+export function itemPath(url: string, baseURL: string): string {
+  return localPath(url, 'posts', baseURL)
 }
 
 // groupPath leads to what is posted in a group, or to its details: who is in
 // it, its settings, and joining or leaving it.
 export function groupPath(url: string, baseURL: string, about = false): string {
-  const prefix = baseURL + '/g/'
-  if (url.startsWith(prefix)) return '/g/' + url.slice(prefix.length) + (about ? '?about=1' : '')
-  return '/group?url=' + encodeURIComponent(url) + (about ? '&about=1' : '')
+  return localPath(url, 'groups', baseURL) + (about ? '/about' : '')
+}
+
+// urlAt is the opposite of the two: what a page with these parameters is about.
+export function urlAt(baseURL: string, kind: 'posts' | 'groups', id: string, domain?: string): string {
+  return (domain ? baseURL.replace(/\/\/.*/, '//' + domain) : baseURL) + `/${kind}/${id}`
+}
+
+export function inGroups(pathname: string): boolean {
+  return /^(\/people\/[^/]+)?\/groups(\/|$)/.test(pathname) || pathname === '/manage-groups'
 }
 
 export function personPath(domain: string): string {
-  return '/person?domain=' + encodeURIComponent(domain)
-}
-
-// Media of other people's restricted items is only served to a signed
-// request, which the instance makes on the owner's behalf.
-export function mediaSrc(post: Pick<Post, 'mine' | 'visibility'>, media: Media, owner: boolean): string {
-  if (owner && !post.mine && post.visibility === 'restricted') {
-    return '/api/proxy?url=' + encodeURIComponent(media.url)
-  }
-  return media.url
+  return '/people/' + domain
 }
 
 // A post's text without markup, for previews and one-line summaries.

@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
-	"net/url"
 	"regexp"
 	"strings"
 	"time"
@@ -77,6 +76,18 @@ func (a *App) isMember(ctx context.Context, groupURL, domain string) bool {
 	return err == nil
 }
 
+// mayKnowGroup reports whether a requester may learn that one of the owner's
+// groups exists. A private one is known to its members and to those invited.
+func (a *App) mayKnowGroup(ctx context.Context, g *Group, requester string) (bool, error) {
+	if g.Visibility == "public" || a.isSelf(requester) {
+		return true, nil
+	}
+	var known bool
+	err := a.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM group_members WHERE group_url = ? AND domain = ? AND status IN ('active', 'invited'))`,
+		g.URL, requester).Scan(&known)
+	return known, err
+}
+
 // servesGroupTo decides whether a feed request for a group gets that group's
 // content. The answer for "no" must not differ from an empty group.
 func (a *App) servesGroupTo(ctx context.Context, groupURL, requester string) bool {
@@ -102,16 +113,15 @@ func (a *App) servesGroupTo(ctx context.Context, groupURL, requester string) boo
 }
 
 var slugPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?$`)
-var slugStrip = regexp.MustCompile(`[^a-z0-9]+`)
 
 type GroupInput struct {
-	Slug          string `json:"slug,omitempty" jsonschema:"the last part of the group's URL; derived from the name when left out"`
+	Slug          string `json:"slug" jsonschema:"the last part of the group's URL, such as reef-divers: lowercase letters, digits and hyphens. It can never be changed, unlike the name, so let the owner choose it."`
 	Name          string `json:"name"`
 	Summary       string `json:"summary,omitempty"`
 	Icon          string `json:"icon,omitempty" jsonschema:"id of an uploaded image"`
-	Visibility    string `json:"visibility,omitempty" jsonschema:"private (default): only members read the group. public: anyone can."`
-	JoinMode      string `json:"join,omitempty" jsonschema:"invite (default): the owner adds people. request: people may also ask to join and the owner approves."`
-	MembersPublic bool   `json:"members_public,omitempty" jsonschema:"let non-members see the member list"`
+	Visibility    string `json:"visibility,omitempty" jsonschema:"private (default): only members and people invited can see that the group exists. public: anyone can read it."`
+	JoinMode      string `json:"join,omitempty" jsonschema:"invite (default): the owner adds people. request, for public groups only: people may also ask to join and the owner approves."`
+	MembersPublic bool   `json:"members_public,omitempty" jsonschema:"let non-members see the member list; public groups only"`
 }
 
 func (a *App) CreateGroup(ctx context.Context, in GroupInput) (*Group, error) {
@@ -120,19 +130,15 @@ func (a *App) CreateGroup(ctx context.Context, in GroupInput) (*Group, error) {
 		return nil, invalid("the group name must be between 1 and 100 characters")
 	}
 	slug := strings.TrimSpace(in.Slug)
-	if slug == "" {
-		slug = strings.Trim(slugStrip.ReplaceAllString(strings.ToLower(name), "-"), "-")
-		if slug == "" {
-			slug = NewID(8)
-		}
-		slug = strings.Trim(clip(slug, 48), "-")
-	}
 	if !slugPattern.MatchString(slug) {
-		return nil, invalid("the slug may hold lowercase letters, digits and hyphens")
+		return nil, invalid("the last part of the group's URL must be 1 to 64 lowercase letters, digits and hyphens, such as reef-divers")
 	}
 	visibility, joinMode, err := groupSettings(in.Visibility, in.JoinMode, "private", "invite")
 	if err != nil {
 		return nil, err
+	}
+	if visibility == "private" && in.MembersPublic {
+		return nil, errPrivateMembers
 	}
 	icon, err := a.groupIcon(ctx, in.Icon)
 	if err != nil {
@@ -162,6 +168,8 @@ func (a *App) CreateGroup(ctx context.Context, in GroupInput) (*Group, error) {
 	return a.GroupDetail(ctx, groupURL)
 }
 
+var errPrivateMembers = invalid("only a public group can show its member list to everyone")
+
 func groupSettings(visibility, joinMode, defaultVisibility, defaultJoin string) (string, string, error) {
 	if visibility == "" {
 		visibility = defaultVisibility
@@ -174,6 +182,9 @@ func groupSettings(visibility, joinMode, defaultVisibility, defaultJoin string) 
 	}
 	if joinMode != "invite" && joinMode != "request" {
 		return "", "", invalid("join must be invite or request")
+	}
+	if visibility == "private" && joinMode == "request" {
+		return "", "", invalid("only a public group can take requests to join")
 	}
 	return visibility, joinMode, nil
 }
@@ -221,7 +232,9 @@ func (a *App) UpdateGroup(ctx context.Context, in GroupUpdate) (*Group, error) {
 		}
 	}
 	if in.Visibility != nil {
-		g.Visibility = *in.Visibility
+		if g.Visibility = *in.Visibility; g.Visibility == "private" {
+			g.JoinMode, g.MembersPublic = "invite", false
+		}
 	}
 	if in.JoinMode != nil {
 		g.JoinMode = *in.JoinMode
@@ -230,11 +243,21 @@ func (a *App) UpdateGroup(ctx context.Context, in GroupUpdate) (*Group, error) {
 		return nil, err
 	}
 	if in.MembersPublic != nil {
-		g.MembersPublic = *in.MembersPublic
+		if g.MembersPublic = *in.MembersPublic; g.MembersPublic && g.Visibility == "private" {
+			return nil, errPrivateMembers
+		}
 	}
-	_, err = a.db.ExecContext(ctx, `
-		UPDATE groups SET name = ?, summary = ?, icon = ?, visibility = ?, join_mode = ?, members_public = ? WHERE url = ?`,
-		g.Name, g.Summary, g.Icon, g.Visibility, g.JoinMode, g.MembersPublic, g.URL)
+	err = a.tx(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `
+			UPDATE groups SET name = ?, summary = ?, icon = ?, visibility = ?, join_mode = ?, members_public = ? WHERE url = ?`,
+			g.Name, g.Summary, g.Icon, g.Visibility, g.JoinMode, g.MembersPublic, g.URL)
+		if err != nil || g.Visibility == "public" {
+			return err
+		}
+		// Whoever asked to join while the group was public can no longer see it.
+		_, err = tx.ExecContext(ctx, `DELETE FROM group_members WHERE group_url = ? AND status = 'requested'`, g.URL)
+		return err
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -369,11 +392,14 @@ func (a *App) fetchGroupDoc(ctx context.Context, groupURL string) (*wire.Group, 
 	if domain == "" {
 		return nil, invalid("%q is not a group URL", groupURL)
 	}
+	if slug, ok := strings.CutPrefix(groupURL, a.origin(domain)+"/groups/"); !ok || !slugPattern.MatchString(slug) {
+		return nil, invalid("%q is not a group URL", groupURL)
+	}
 	if a.isSelf(domain) {
 		return nil, ErrNotFound
 	}
 	var doc wire.Group
-	status, err := a.getJSON(ctx, a.origin(domain)+wire.PathGroup+"?id="+url.QueryEscape(groupURL), true, &doc)
+	status, err := a.getJSON(ctx, groupURL+".json", true, &doc)
 	if err != nil {
 		return nil, &Error{Status: http.StatusBadGateway, Message: "could not reach " + domain}
 	}
@@ -389,7 +415,7 @@ func (a *App) fetchGroupDoc(ctx context.Context, groupURL string) (*wire.Group, 
 	if doc.Visibility != "public" {
 		doc.Visibility = "private"
 	}
-	if doc.Join != "request" {
+	if doc.Join != "request" || doc.Visibility == "private" {
 		doc.Join = "invite"
 	}
 	doc.Name, doc.Summary = clip(doc.Name, 200), clip(doc.Summary, 2000)
@@ -416,7 +442,7 @@ func (a *App) refreshGroup(ctx context.Context, groupURL string, minAge time.Dur
 
 	doc, err := a.fetchGroupDoc(ctx, groupURL)
 	if errors.Is(err, ErrNotFound) {
-		// The group no longer exists.
+		// The group no longer exists, or it is private and no longer ours to see.
 		return a.tx(ctx, func(tx *sql.Tx) error {
 			return a.forgetGroup(ctx, tx, groupURL, true)
 		})
@@ -512,9 +538,9 @@ func (a *App) syncGroupSources(ctx context.Context, tx *sql.Tx, groupURL string)
 // --- What the owner of a group does ---
 
 // actionItem publishes an item that only carries a follow, invitation or
-// membership change, addressed to the one party concerned.
-func (a *App) actionItem(ctx context.Context, tx *sql.Tx, to, text string, refs ...wire.Ref) error {
-	_, err := a.insertItem(ctx, tx, &itemSpec{typ: typeNote, content: text,
+// membership change, visible to the one party concerned.
+func (a *App) actionItem(ctx context.Context, tx *sql.Tx, to string, refs ...wire.Ref) error {
+	_, err := a.insertItem(ctx, tx, &itemSpec{typ: typeNote,
 		audience: audienceDirect, to: []string{to}, refs: refs, publishedAt: a.nowMs(), listed: false, notify: true})
 	return err
 }
@@ -527,11 +553,12 @@ func (a *App) InviteToGroup(ctx context.Context, groupURL, domain string) error 
 	if domain, err = a.NormalizeDomain(domain); err != nil {
 		return err
 	}
-	if a.isSelf(domain) {
-		return invalid("you are already in your own group")
-	}
-	if _, err := a.requirePeer(ctx, domain); err != nil {
+	peer, err := a.requirePeer(ctx, domain)
+	if err != nil {
 		return err
+	}
+	if domain = peer.Domain; a.isSelf(domain) {
+		return invalid("you are already in your own group")
 	}
 	err = a.tx(ctx, func(tx *sql.Tx) error {
 		var status string
@@ -554,7 +581,7 @@ func (a *App) InviteToGroup(ctx context.Context, groupURL, domain string) error 
 		if err != nil {
 			return err
 		}
-		return a.actionItem(ctx, tx, domain, "Invited "+domain+" to join "+g.Name+".",
+		return a.actionItem(ctx, tx, domain,
 			wire.Ref{Rel: wire.RelInvite, URL: g.URL}, wire.Ref{Rel: wire.RelMention, URL: a.homeOf(domain)})
 	})
 	if err != nil {
@@ -728,7 +755,7 @@ func (a *App) JoinGroup(ctx context.Context, groupURL string) (*Group, error) {
 		if err != nil {
 			return err
 		}
-		return a.actionItem(ctx, tx, owner, "Asked to join "+doc.Name+".", wire.Ref{Rel: wire.RelJoin, URL: groupURL})
+		return a.actionItem(ctx, tx, owner, wire.Ref{Rel: wire.RelJoin, URL: groupURL})
 	})
 	if err != nil {
 		return nil, err
@@ -778,7 +805,7 @@ func (a *App) LeaveGroup(ctx context.Context, groupURL string) error {
 		if err := a.forgetGroup(ctx, tx, g.URL, false); err != nil {
 			return err
 		}
-		return a.actionItem(ctx, tx, g.Owner.Domain, "Left "+g.Name+".", wire.Ref{Rel: wire.RelLeave, URL: g.URL})
+		return a.actionItem(ctx, tx, g.Owner.Domain, wire.Ref{Rel: wire.RelLeave, URL: g.URL})
 	})
 	if err != nil {
 		return err
@@ -837,7 +864,7 @@ func (a *App) PublicGroup(ctx context.Context, slug, before string) (*PublicGrou
 	if err != nil {
 		return nil, err
 	}
-	if !g.Mine {
+	if !g.Mine || g.Visibility != "public" {
 		return nil, ErrNotFound
 	}
 	g.Status = ""
@@ -851,9 +878,6 @@ func (a *App) PublicGroup(ctx context.Context, slug, before string) (*PublicGrou
 		}
 	}
 	out := &PublicGroup{Group: g, Posts: []*ListedPost{}}
-	if g.Visibility != "public" {
-		return out, nil
-	}
 	list, err := a.GroupPosts(ctx, g.URL, before, 30)
 	if err != nil {
 		return nil, err

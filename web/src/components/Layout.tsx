@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { Link, NavLink, Navigate, Outlet, useLocation } from 'react-router-dom'
-import { Bell, House, Settings, Users, UsersRound } from 'lucide-react'
-import { cx, displayName } from '../lib/format'
+import { Bell, Rows3, Settings, Users, UsersRound } from 'lucide-react'
+import { cx, displayName, inGroups } from '../lib/format'
 import { useSide } from '../lib/side'
 import { useViewer } from '../lib/viewer'
 import { SideColumn } from './SideColumn'
@@ -12,21 +12,20 @@ export function Mark({ size = 28 }: { size?: number }) {
   return <img src="/icon-192.png" alt="" width={size} height={size} style={{ borderRadius: size * 0.26 }} className="shrink-0" />
 }
 
-// also: paths that belong to a section without sitting under its address.
 const nav = [
-  { to: '/home', label: 'Home', icon: House, also: [] as string[] },
-  { to: '/notifications', label: 'Notifications', icon: Bell, also: [] },
-  { to: '/groups', label: 'Groups', icon: UsersRound, also: ['/group', '/groups/', '/g/'] },
-  { to: '/people', label: 'People', icon: Users, also: ['/person'] },
+  { to: '/timeline', label: 'Timeline', icon: Rows3 },
+  { to: '/notifications', label: 'Notifications', icon: Bell },
+  { to: '/groups', label: 'Groups', icon: UsersRound },
+  { to: '/people', label: 'People', icon: Users },
   // The owner's own page, shown with their avatar and name.
-  { to: '/', label: undefined, icon: undefined, also: [] },
-  { to: '/settings', label: 'Settings', icon: Settings, also: [] },
+  { to: '/', label: undefined, icon: undefined },
+  { to: '/settings', label: 'Settings', icon: Settings },
 ]
 
 function useActive() {
   const { pathname } = useLocation()
-  return (item: (typeof nav)[number]) =>
-    item.to === '/' ? pathname === '/' : pathname === item.to || item.also.some((prefix) => pathname.startsWith(prefix))
+  const section = inGroups(pathname) ? '/groups' : /^\/people\/[^/]+\/posts\//.test(pathname) ? '' : pathname
+  return (item: (typeof nav)[number]) => section === item.to || (item.to !== '/' && section.startsWith(item.to + '/'))
 }
 
 function NavIcon({ item, size }: { item: (typeof nav)[number]; size: number }) {
@@ -49,7 +48,7 @@ export function OwnerLayout() {
   return (
     <div className={cx('mx-auto flex justify-center', split && 'max-w-[1760px]')}>
       <aside className="sticky top-0 hidden h-dvh w-18 shrink-0 flex-col px-3 py-4 md:flex full:w-57">
-        <Link to="/home" aria-label="Atoll" className="mb-3 flex items-center justify-center gap-2.5 py-1.5 full:justify-start full:px-2.5">
+        <Link to="/timeline" aria-label="Atoll" className="mb-3 flex items-center justify-center gap-2.5 py-1.5 full:justify-start full:px-2.5">
           <Mark />
           <span className="hidden text-lg font-semibold tracking-tight full:inline">Atoll</span>
         </Link>

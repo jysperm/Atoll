@@ -25,7 +25,7 @@ export function SetupPage({ needed }: { needed: boolean }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
-  if (viewer.owner) return <Navigate to="/home" replace />
+  if (viewer.owner) return <Navigate to="/timeline" replace />
 
   if (!token) {
     return (
@@ -50,7 +50,7 @@ export function SetupPage({ needed }: { needed: boolean }) {
     try {
       await registerPasskey({ token, name: name.trim(), label: 'First passkey' })
       await client.invalidateQueries({ queryKey: ['session'] })
-      navigate('/home', { replace: true })
+      navigate('/timeline', { replace: true })
     } catch (err) {
       setError(errorMessage(err))
     } finally {
@@ -119,7 +119,7 @@ export function LoginPage() {
   const viewer = useViewer()
   const navigate = useNavigate()
   const [search] = useSearchParams()
-  const next = safeNext(search.get('next'), '/home')
+  const next = safeNext(search.get('next'), '/timeline')
   if (viewer.owner) return <Navigate to={next} replace />
   return (
     <Panel title="Sign in" subtitle={<>Only the owner of <b className="font-semibold text-ink">{viewer.domain}</b> signs in here.</>}>

@@ -11,7 +11,7 @@ import (
 )
 
 type TimelineQuery struct {
-	View   string `json:"view,omitempty" jsonschema:"curated (default) applies the agent's stacks and annotations and shows replies under what they reply to; chronological is every item in time order with nothing merged"`
+	View   string `json:"view,omitempty" jsonschema:"curated (default) applies the agent's stacks and annotations and shows replies under what they reply to; chronological is every post in time order with nothing merged"`
 	Scope  string `json:"scope,omitempty" jsonschema:"all (default), following (only content outside groups) or groups (only group content)"`
 	Group  string `json:"group,omitempty" jsonschema:"only content posted in this group"`
 	Since  string `json:"since,omitempty" jsonschema:"only content published after this RFC 3339 time"`
@@ -59,7 +59,7 @@ func (a *App) onTimeline(scope, group string) (string, []any, error) {
 		WHERE r.disclosed = 1 AND r.in_timeline = 1 AND r.deleted = 0
 			AND t.in_timeline = 0 AND t.deleted = 0 AND t.listed = 1
 		GROUP BY t.id`
-	args := []any{a.cfg.BaseURL() + "/p/"}
+	args := []any{a.itemURL("")}
 	switch {
 	case group != "":
 		own += ` AND i.group_url = ?`
@@ -89,7 +89,12 @@ func (a *App) Timeline(ctx context.Context, q TimelineQuery) (*Timeline, error) 
 	if q.View != viewCurated && q.View != viewChronological {
 		return nil, invalid("view must be curated or chronological")
 	}
-	return a.timeline(ctx, q)
+	tl, err := a.timeline(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	a.refreshShown(ctx, tl)
+	return tl, nil
 }
 
 func (a *App) timeline(ctx context.Context, q TimelineQuery) (*Timeline, error) {
@@ -210,7 +215,7 @@ func (a *App) attachReactors(ctx context.Context, posts []*ListedPost) error {
 	byID := map[string]*ListedPost{}
 	for _, p := range posts {
 		if !p.Mine {
-			byID[p.ID] = p
+			byID[p.URL] = p
 		}
 	}
 	var ids, domains []string
@@ -431,7 +436,7 @@ func (a *App) replyLinks(ctx context.Context, column string, ids []string) ([]re
 			SELECT ? || ir.item_id AS id, ir.url AS parent FROM item_refs ir WHERE ir.rel = 'reply'
 			UNION ALL
 			SELECT rr.item_id, rr.url FROM remote_refs rr WHERE rr.rel = 'reply'
-		) WHERE `+column+` IN (`+placeholders(len(ids))+`)`, append([]any{a.cfg.BaseURL() + "/p/"}, anys(ids)...), func(s scanner) error {
+		) WHERE `+column+` IN (`+placeholders(len(ids))+`)`, append([]any{a.itemURL("")}, anys(ids)...), func(s scanner) error {
 		var l replyLink
 		if err := s.Scan(&l.id, &l.parent); err != nil {
 			return err
@@ -470,7 +475,7 @@ func (a *App) stacksFor(ctx context.Context, ids []string) (map[string]*Stack, e
 			continue
 		}
 		for _, p := range stack.Posts {
-			out[p.ID] = stack
+			out[p.URL] = stack
 		}
 	}
 	return out, nil
@@ -510,7 +515,7 @@ func (a *App) publicView(ctx context.Context, posts ...*Post) error {
 	for _, p := range posts {
 		p.Audience, p.Annotation, p.MyReaction = nil, nil, nil
 		if p.Mine {
-			own = append(own, p.ID)
+			own = append(own, p.URL)
 		}
 	}
 	cond, args := listedTo("")
@@ -519,8 +524,8 @@ func (a *App) publicView(ctx context.Context, posts ...*Post) error {
 		return err
 	}
 	for _, p := range posts {
-		if c := counts[p.ID]; c != nil {
-			p.Counts = viewCounts(c.Replies, c.Reactions, 0)
+		if c := counts[p.URL]; c != nil {
+			p.Counts = c.view(0)
 		}
 	}
 	return nil

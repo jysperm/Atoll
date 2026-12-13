@@ -6,7 +6,6 @@ import (
 	"encoding/base64"
 
 	"github.com/jysperm/Atoll/internal/app"
-	"github.com/jysperm/Atoll/internal/wire"
 )
 
 // mcpContext prepares a context for an operation called by an agent: agents
@@ -25,7 +24,7 @@ func New(a *app.App) *Registry {
 			return a.Profile(ctx), nil
 		}, readOnly())
 
-	add(r, "profile_update", "Change the owner's name, summary or avatar. Fields left out are unchanged.",
+	add(r, "profile_update", "Change the owner's name, summary or avatar, or say that they moved to or from another domain. Fields left out are unchanged.",
 		func(ctx context.Context, in app.ProfileUpdate) (app.Profile, error) {
 			return a.UpdateProfile(ctx, in)
 		})
@@ -34,7 +33,7 @@ func New(a *app.App) *Registry {
 
 	add(r, "post_create", `Publish new content as the owner. Everything the owner publishes is a post: a short note, a long article, a photo, a reply to or comment on something, a change in their life.
 
-To reply to or comment on something, add a ref with rel "reply" and its URL (an Atoll item id or any web page). A reply with no audience of its own goes to the same circle as what it replies to: the same group, or only the author when the original was restricted.
+To reply to or comment on something, add a ref with rel "reply" and its URL (an Atoll post or any web page). A reply with no audience of its own goes to the same circle as what it replies to: the same group, or only the author when the original was restricted.
 
 To import history from elsewhere, set published_at to when it was originally written.`,
 		func(ctx context.Context, in app.PostInput) (*app.Post, error) {
@@ -46,17 +45,17 @@ To import history from elsewhere, set published_at to when it was originally wri
 			return a.UpdatePost(ctx, in)
 		})
 
-	type postID struct {
-		ID string `json:"id" jsonschema:"the post's id (a URL)"`
+	type postURL struct {
+		URL string `json:"url" jsonschema:"the post's URL"`
 	}
 	add(r, "post_delete", "Delete one of the owner's own posts. The content is erased and people who had it are told it is gone. Copies others already hold cannot be recalled.",
-		func(ctx context.Context, in postID) (OK, error) {
-			return ok, a.DeletePost(ctx, in.ID)
+		func(ctx context.Context, in postURL) (OK, error) {
+			return ok, a.DeletePost(ctx, in.URL)
 		}, destructive())
 
 	add(r, "post_get", "Get one post, the owner's or anyone else's, with the conversation around it: what it replies to and the replies to it.",
-		func(ctx context.Context, in postID) (*app.Thread, error) {
-			return a.Thread(ctx, in.ID)
+		func(ctx context.Context, in postURL) (*app.Thread, error) {
+			return a.Thread(ctx, in.URL)
 		}, readOnly())
 
 	type listInput struct {
@@ -85,8 +84,8 @@ To import history from elsewhere, set published_at to when it was originally wri
 		Reactors []app.Reactor `json:"reactors"`
 	}
 	add(r, "reactions_list", "List who reacted to a post and with what. On the owner's own posts this includes the reactions only the owner can see.",
-		func(ctx context.Context, in postID) (reactors, error) {
-			list, err := a.Reactors(ctx, in.ID)
+		func(ctx context.Context, in postURL) (reactors, error) {
+			list, err := a.Reactors(ctx, in.URL)
 			return reactors{Reactors: list}, err
 		}, readOnly())
 
@@ -129,7 +128,7 @@ Each entry is either a single post, or a stack in which an agent gathered posts 
 	type domainInput struct {
 		Domain string `json:"domain" jsonschema:"the person's domain, such as alice.example"`
 	}
-	add(r, "person_lookup", "Find out who is behind a domain: whether it runs Atoll, their name and summary, and how they relate to the owner.",
+	add(r, "person_lookup", "Find out who is behind a domain: whether it runs Atoll, their name and summary, and how they relate to the owner. A domain can redirect, so the answer may be about another one: use the domain in it from there on.",
 		func(ctx context.Context, in domainInput) (*app.Connection, error) {
 			return a.LookupPerson(ctx, in.Domain)
 		}, readOnly())
@@ -341,13 +340,13 @@ Choose what several people are discussing with each other, or what one discussio
 		})
 
 	type feedbackInput struct {
-		ID   string `json:"id" jsonschema:"id of the post the owner reacted to"`
+		URL  string `json:"url" jsonschema:"URL of the post the owner reacted to"`
 		Kind string `json:"kind" jsonschema:"more or less"`
 		Note string `json:"note,omitempty"`
 	}
 	add(r, "curation_feedback_add", "Record that the owner wants to see more or less of posts like a given one.",
 		func(ctx context.Context, in feedbackInput) (OK, error) {
-			return ok, a.AddFeedback(ctx, in.ID, in.Kind, in.Note)
+			return ok, a.AddFeedback(ctx, in.URL, in.Kind, in.Note)
 		})
 
 	type feedbackIDs struct {
@@ -376,7 +375,7 @@ Choose what several people are discussing with each other, or what one discussio
 	}
 	add(r, "public_profile", "",
 		func(ctx context.Context, _ none) (publicProfile, error) {
-			out := publicProfile{Profile: a.Profile(ctx), FeedURL: a.BaseURL() + wire.PathFeed}
+			out := publicProfile{Profile: a.Profile(ctx), FeedURL: a.BaseURL() + "/feed.json"}
 			a.DB().QueryRowContext(ctx, `SELECT COUNT(*) FROM follows`).Scan(&out.Following)
 			a.DB().QueryRowContext(ctx, `SELECT COUNT(*) FROM followers WHERE active = 1`).Scan(&out.Followers)
 			return out, nil
@@ -388,14 +387,14 @@ Choose what several people are discussing with each other, or what one discussio
 		}, public())
 
 	add(r, "public_reactions", "",
-		func(ctx context.Context, in postID) (reactors, error) {
-			list, err := a.PublicReactors(ctx, in.ID)
+		func(ctx context.Context, in postURL) (reactors, error) {
+			list, err := a.PublicReactors(ctx, in.URL)
 			return reactors{Reactors: list}, err
 		}, public())
 
 	add(r, "public_thread", "",
-		func(ctx context.Context, in postID) (*app.Thread, error) {
-			return a.PublicThread(ctx, in.ID)
+		func(ctx context.Context, in postURL) (*app.Thread, error) {
+			return a.PublicThread(ctx, in.URL)
 		}, public())
 
 	type publicGroupInput struct {

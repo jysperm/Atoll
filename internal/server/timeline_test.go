@@ -55,28 +55,28 @@ func TestRepliesOnTheTimeline(t *testing.T) {
 	follow(t, w, "reader>alice", "reader>bob")
 
 	unknown := must[*app.Post](t)(stranger.app.CreatePost(ctx, app.PostInput{Content: "question"}))
-	reply(t, w, bob, unknown.ID, "answer")
+	reply(t, w, bob, unknown.URL, "answer")
 	root := must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "root"}))
 	w.settle()
 	must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "between"}))
 	w.settle()
-	first := reply(t, w, bob, root.ID, "first")
+	first := reply(t, w, bob, root.URL, "first")
 
 	// The reply to someone the reader does not follow comes with what it
 	// answers; the one to Alice is shown under her post, once.
 	wantOutline(t, reader, "curated", "root > first", "between", "question < answer")
 	wantOutline(t, reader, "chronological", "root < first", "between", "root", "question < answer")
 
-	reply(t, w, bob, root.ID, "second")
+	reply(t, w, bob, root.URL, "second")
 	wantOutline(t, reader, "curated", "root > first > second", "between", "question < answer")
-	nested := reply(t, w, alice, first.ID, "nested")
+	nested := reply(t, w, alice, first.URL, "nested")
 	wantOutline(t, reader, "curated", "root > first > nested", "between", "question < answer")
 
 	// The agent can choose others, or none.
-	must[*app.Thread](t)(reader.app.Thread(ctx, nested.ID))
-	check(t, reader.app.Annotate(ctx, []app.AnnotationInput{{ID: root.ID, Replies: &[]string{nested.ID}}}))
+	must[*app.Thread](t)(reader.app.Thread(ctx, nested.URL))
+	check(t, reader.app.Annotate(ctx, []app.AnnotationInput{{URL: root.URL, Replies: &[]string{nested.URL}}}))
 	wantOutline(t, reader, "curated", "root > nested", "between", "question < answer")
-	check(t, reader.app.Annotate(ctx, []app.AnnotationInput{{ID: root.ID, Replies: &[]string{}}}))
+	check(t, reader.app.Annotate(ctx, []app.AnnotationInput{{URL: root.URL, Replies: &[]string{}}}))
 	wantOutline(t, reader, "curated", "between", "root", "question < answer")
 }
 
@@ -84,12 +84,12 @@ func TestThreadShowsTwoLevels(t *testing.T) {
 	w := newWorld(t, "reader", "alice", "bob")
 	reader, alice, bob := w.get("reader"), w.get("alice"), w.get("bob")
 	root := must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "root"}))
-	first := reply(t, w, bob, root.ID, "first")
+	first := reply(t, w, bob, root.URL, "first")
 	for _, text := range []string{"one", "two", "three"} {
-		reply(t, w, alice, first.ID, text)
+		reply(t, w, alice, first.URL, text)
 	}
 	for _, in := range []*instance{reader, alice, bob} {
-		thread := must[*app.Thread](t)(in.app.Thread(ctx, root.ID))
+		thread := must[*app.Thread](t)(in.app.Thread(ctx, root.URL))
 		if len(thread.Replies) != 1 || thread.Replies[0].Post == nil {
 			t.Fatalf("%s sees replies %+v", in.domain, thread.Replies)
 		}
@@ -98,7 +98,7 @@ func TestThreadShowsTwoLevels(t *testing.T) {
 			t.Errorf("%s sees under the reply %+v and %d more", in.domain, r.Replies, r.More)
 		}
 	}
-	visitor := must[*app.Thread](t)(alice.app.PublicThread(ctx, root.ID))
+	visitor := must[*app.Thread](t)(alice.app.PublicThread(ctx, root.URL))
 	if len(visitor.Replies) != 1 || len(visitor.Replies[0].Replies) != 2 {
 		t.Errorf("a visitor sees %+v", visitor.Replies)
 	}
@@ -110,7 +110,7 @@ func TestOwnPostsAndReplies(t *testing.T) {
 	post := must[*app.Post](t)(bob.app.CreatePost(ctx, app.PostInput{Content: "bob's"}))
 	must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "alice's"}))
 	follow(t, w, "alice>bob")
-	reply(t, w, alice, post.ID, "a reply")
+	reply(t, w, alice, post.URL, "a reply")
 	for only, want := range map[string]string{"posts": "alice's", "replies": "a reply"} {
 		for _, list := range []*app.PostList{
 			must[*app.PostList](t)(alice.app.OwnPosts(ctx, only, "", 0)),
@@ -129,15 +129,15 @@ func TestTopics(t *testing.T) {
 	w := newWorld(t, "alice")
 	alice := w.get("alice")
 	post := must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "hello"}))
-	must[*app.Topics](t)(alice.app.SetTopics(ctx, []app.TopicInput{{Summary: "People say hello.", Items: []string{post.ID}}}))
+	must[*app.Topics](t)(alice.app.SetTopics(ctx, []app.TopicInput{{Summary: "People say hello.", Items: []string{post.URL}}}))
 	topics := must[*app.Topics](t)(alice.app.Topics(ctx))
 	if len(topics.Topics) != 1 || len(topics.Topics[0].Posts) != 1 || topics.UpdatedAt != wire.FormatTime(w.clock().UnixMilli()) {
 		t.Errorf("topics = %+v", topics)
 	}
-	if _, err := alice.app.SetTopics(ctx, []app.TopicInput{{Summary: "Nothing.", Items: []string{"https://alice.test/p/none"}}}); err == nil {
+	if _, err := alice.app.SetTopics(ctx, []app.TopicInput{{Summary: "Nothing.", Items: []string{"https://alice.test/posts/none"}}}); err == nil {
 		t.Error("a topic about a missing post was accepted")
 	}
-	check(t, alice.app.DeletePost(ctx, post.ID))
+	check(t, alice.app.DeletePost(ctx, post.URL))
 	if topics := must[*app.Topics](t)(alice.app.Topics(ctx)); len(topics.Topics) != 0 {
 		t.Errorf("a topic with nothing left to show remains: %+v", topics.Topics)
 	}

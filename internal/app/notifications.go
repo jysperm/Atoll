@@ -9,14 +9,15 @@ import (
 
 type Notification struct {
 	ID    int64  `json:"id"`
-	Kind  string `json:"kind" jsonschema:"reply, reaction, quote, mention, follow, invite (to a group), join_request, member_joined, member_left, group_joined (the owner was admitted) or outside_mention (a page outside Atoll, awaiting approval)"`
+	Kind  string `json:"kind" jsonschema:"reply, reaction, quote, mention, follow, invite (to a group), join_request, member_joined, member_left, group_joined (the owner was admitted), moved (someone the owner follows now has another domain) or outside_mention (a page outside Atoll, awaiting approval)"`
 	Actor Person `json:"actor" jsonschema:"who did it; on reactions, the first of reactors"`
 	// All reactions to one item are told together.
 	Reactors  []Reactor `json:"reactors,omitempty" jsonschema:"who reacted to the target, public reactions first"`
 	Post      *Post     `json:"post,omitempty" jsonschema:"what the actor wrote"`
-	Target    *Post     `json:"target,omitempty" jsonschema:"the owner's item it refers to"`
+	Target    *Post     `json:"target,omitempty" jsonschema:"the owner's post it refers to"`
 	URL       string    `json:"url,omitempty" jsonschema:"the page, for a mention from outside Atoll"`
 	Group     *GroupRef `json:"group,omitempty"`
+	MovedTo   string    `json:"moved_to,omitempty" jsonschema:"on moved, the new domain; following it is up to the owner"`
 	CreatedAt string    `json:"created_at"`
 	Read      bool      `json:"read"`
 }
@@ -33,7 +34,8 @@ func (a *App) notify(ctx context.Context, kind, domain, source, target, group st
 }
 
 // notifyAgain is for events that can truly happen more than once, such as
-// someone following again, and for reactions, which share a notification: it brings the notification back as unread.
+// someone following again, and for reactions, which share a notification: it
+// brings the notification back as unread.
 func (a *App) notifyAgain(ctx context.Context, kind, domain, source, target, group string) {
 	_, err := a.db.ExecContext(ctx, `
 		INSERT INTO notifications (kind, domain, source, target, group_url, created_at) VALUES (?, ?, ?, ?, ?, ?)
@@ -110,13 +112,16 @@ func (a *App) Notifications(ctx context.Context, before string, limit int) (*Not
 		n := r.n
 		n.Actor = people[n.Actor.Domain]
 		if n.Kind == wire.RelReaction {
-			if n.Reactors, err = a.Reactors(ctx, r.target); err != nil {
+			if n.Reactors, err = a.allOwnReactors(ctx, r.target); err != nil {
 				return nil, err
 			}
 			if len(n.Reactors) == 0 {
 				continue
 			}
 			n.Actor = n.Reactors[0].Person
+		}
+		if n.Kind == "moved" {
+			a.db.QueryRowContext(ctx, `SELECT moved_to FROM peers WHERE domain = ?`, n.Actor.Domain).Scan(&n.MovedTo)
 		}
 		if n.Kind == "outside_mention" {
 			n.URL = r.source

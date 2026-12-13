@@ -23,7 +23,6 @@ import (
 
 	"github.com/jysperm/Atoll/internal/config"
 	"github.com/jysperm/Atoll/internal/httpsig"
-	"github.com/jysperm/Atoll/internal/wire"
 )
 
 type App struct {
@@ -43,9 +42,17 @@ type App struct {
 	refreshMu  sync.Mutex
 	refreshing map[string]time.Time
 
-	// references holds when each referenced item was last asked for; see claimReference.
-	referencesMu sync.Mutex
-	references   map[string]time.Time
+	// asked holds when each item was last asked for; see claim.
+	askedMu sync.Mutex
+	asked   map[string]time.Time
+	// denied holds when a reaction that someone else's instance lists was last
+	// found not to exist, or could not be checked; see checkReactions.
+	denied map[string]time.Time
+
+	// What a request leaves running; Close ends it. See refreshInBackground.
+	background       sync.WaitGroup
+	backgroundCtx    context.Context
+	cancelBackground context.CancelFunc
 }
 
 type Options struct {
@@ -95,8 +102,10 @@ func Open(cfg *config.Config, opts Options) (*App, error) {
 		wakeOutbox: make(chan struct{}, 1),
 		wakeInbox:  make(chan struct{}, 1),
 		refreshing: map[string]time.Time{},
-		references: map[string]time.Time{},
+		asked:      map[string]time.Time{},
+		denied:     map[string]time.Time{},
 	}
+	a.backgroundCtx, a.cancelBackground = context.WithCancel(context.Background())
 	if a.log == nil {
 		a.log = slog.Default()
 	}
@@ -117,7 +126,11 @@ func Open(cfg *config.Config, opts Options) (*App, error) {
 	return a, nil
 }
 
-func (a *App) Close() error { return a.db.Close() }
+func (a *App) Close() error {
+	a.cancelBackground()
+	a.background.Wait()
+	return a.db.Close()
+}
 
 func (a *App) Config() *config.Config { return a.cfg }
 
@@ -183,9 +196,20 @@ func (a *App) BaseURL() string { return a.cfg.BaseURL() }
 
 func (a *App) HomeURL() string { return a.cfg.BaseURL() + "/" }
 
-func (a *App) itemURL(localID string) string { return a.cfg.BaseURL() + "/p/" + localID }
+func (a *App) itemURL(localID string) string { return a.itemURLAt(a.cfg.Domain, localID) }
 
-func (a *App) groupURL(slug string) string { return a.cfg.BaseURL() + "/g/" + slug }
+// itemURLAt is the URL of an item of any instance: the protocol fixes the path.
+func (a *App) itemURLAt(domain, id string) string { return a.origin(domain) + "/posts/" + id }
+
+var itemIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+
+// remoteItemID is the opposite of itemURLAt.
+func (a *App) remoteItemID(domain, itemURL string) (string, bool) {
+	id, ok := strings.CutPrefix(itemURL, a.itemURLAt(domain, ""))
+	return id, ok && itemIDPattern.MatchString(id)
+}
+
+func (a *App) groupURL(slug string) string { return a.cfg.BaseURL() + "/groups/" + slug }
 
 func (a *App) mediaURL(id, ext string) string { return a.cfg.BaseURL() + "/media/" + id + "." + ext }
 
@@ -194,11 +218,7 @@ func (a *App) origin(domain string) string { return a.cfg.Scheme() + "://" + dom
 func (a *App) homeOf(domain string) string { return a.origin(domain) + "/" }
 
 func (a *App) localItemID(id string) (string, bool) {
-	rest, ok := strings.CutPrefix(id, a.cfg.BaseURL()+"/p/")
-	if !ok || rest == "" || strings.ContainsAny(rest, "/?#") {
-		return "", false
-	}
-	return rest, true
+	return a.remoteItemID(a.cfg.Domain, id)
 }
 
 func (a *App) isSelf(domain string) bool { return domain == a.cfg.Domain }
@@ -316,7 +336,9 @@ func (a *App) KeyDirectory(ctx context.Context) (*httpsig.JWKS, error) {
 	return set, rows.Err()
 }
 
-func (a *App) keyDirectoryURL() string { return a.cfg.BaseURL() + wire.PathKeys }
+func (a *App) keyDirectoryURL() string {
+	return a.cfg.BaseURL() + "/.well-known/http-message-signatures-directory"
+}
 
 func wake(ch chan struct{}) {
 	select {

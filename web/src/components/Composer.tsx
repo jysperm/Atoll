@@ -146,7 +146,7 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
       let post: Post
       if (edit) {
         post = await call<Post>('post_update', {
-          id: edit.id,
+          url: edit.url,
           content,
           title: articleTitle,
           type: articleTitle ? 'article' : edit.type === 'article' ? 'note' : edit.type,
@@ -159,7 +159,7 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
           title: articleTitle || undefined,
           type: articleTitle ? 'article' : undefined,
           media,
-          refs: replyTo ? [{ rel: 'reply', url: replyTo.id }] : undefined,
+          refs: replyTo ? [{ rel: 'reply', url: replyTo.url }] : undefined,
           group: group?.url,
           ...(fixedAudience ? {} : { audience, to: parseDomains(to), audience_group: audienceGroup || undefined }),
         })

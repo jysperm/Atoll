@@ -191,10 +191,10 @@ func TestMCP(t *testing.T) {
 	if len(entries) != 2 {
 		t.Fatalf("the agent sees %d timeline entries, want 2", len(entries))
 	}
-	var ids []string
+	var urls []string
 	for _, e := range entries {
 		post := e.(map[string]any)["post"].(map[string]any)
-		ids = append(ids, post["id"].(string))
+		urls = append(urls, post["url"].(string))
 		if _, hasHTML := post["html"]; hasHTML {
 			t.Error("agents should get Markdown, not HTML")
 		}
@@ -206,8 +206,8 @@ func TestMCP(t *testing.T) {
 	}
 
 	callTool("curation_annotate", map[string]any{"items": []any{
-		map[string]any{"id": ids[0], "emphasis": "fold", "reason": "repeats the earlier post"}}})
-	callTool("curation_stack_save", map[string]any{"title": "Bob on the tide", "items": ids})
+		map[string]any{"url": urls[0], "emphasis": "fold", "reason": "repeats the earlier post"}}})
+	callTool("curation_stack_save", map[string]any{"title": "Bob on the tide", "items": urls})
 	curated := must[*app.Timeline](t)(alice.app.Timeline(ctx, app.TimelineQuery{}))
 	stacks, posts := 0, 0
 	for _, e := range curated.Entries {
@@ -260,7 +260,7 @@ func TestWebmentionOutsideAtoll(t *testing.T) {
 			rw.Header().Set("Content-Type", "text/html")
 			rw.Header().Set("Link", `</webmention>; rel="webmention"`)
 			io.WriteString(rw, `<html><head><title>A blog post about tide pools</title></head>
-				<body><p>Worth reading: <a href="`+post.ID+`">these notes</a>.</p></body></html>`)
+				<body><p>Worth reading: <a href="`+post.URL+`">these notes</a>.</p></body></html>`)
 		case "/unrelated":
 			rw.Header().Set("Content-Type", "text/html")
 			io.WriteString(rw, `<html><body>nothing to see</body></html>`)
@@ -276,8 +276,8 @@ func TestWebmentionOutsideAtoll(t *testing.T) {
 		}
 	})
 	mention := func(source string) int {
-		return w.fetch("POST", "https://alice.test/atoll/webmention", "application/x-www-form-urlencoded",
-			url.Values{"source": {source}, "target": {post.ID}}.Encode()).StatusCode
+		return w.fetch("POST", "https://alice.test/webmention", "application/x-www-form-urlencoded",
+			url.Values{"source": {source}, "target": {post.URL}}.Encode()).StatusCode
 	}
 
 	// Receiving: verified by reading the page, then held for approval.
@@ -288,7 +288,7 @@ func TestWebmentionOutsideAtoll(t *testing.T) {
 		t.Fatalf("the webmention answered %d", status)
 	}
 	w.settle()
-	thread := must[*app.Thread](t)(alice.app.Thread(ctx, post.ID))
+	thread := must[*app.Thread](t)(alice.app.Thread(ctx, post.URL))
 	if len(thread.Replies) != 1 {
 		t.Fatalf("recorded %d mentions, want only the page that links here: %+v", len(thread.Replies), thread.Replies)
 	}
@@ -296,13 +296,13 @@ func TestWebmentionOutsideAtoll(t *testing.T) {
 	if !entry.Outside || entry.Status != "pending" || entry.Title != "A blog post about tide pools" {
 		t.Errorf("the mention = %+v, want pending with the page's title", entry)
 	}
-	public := must[*app.Thread](t)(alice.app.PublicThread(ctx, post.ID))
+	public := must[*app.Thread](t)(alice.app.PublicThread(ctx, post.URL))
 	if len(public.Replies) != 0 {
 		t.Error("a pending mention from outside is shown to visitors")
 	}
 	check(t, alice.app.ModerateMention(ctx, entry.MentionID, "approve"))
-	feed := readFeed(t, w.fetch("GET", "https://alice.test/atoll/feed?id="+url.QueryEscape(post.ID), "", ""))
-	replies := feed.Items[0].Meta().Replies
+	item := readJSON[wire.Item](t, w.fetch("GET", byID(post.URL), "", ""))
+	replies := item.Meta().Replies
 	if len(replies) != 1 || replies[0].URL != "https://blog.test/article" || replies[0].Title == "" {
 		t.Errorf("reply list after approval = %+v", replies)
 	}
@@ -314,10 +314,10 @@ func TestWebmentionOutsideAtoll(t *testing.T) {
 	w.settle()
 	mu.Lock()
 	defer mu.Unlock()
-	if len(received) != 1 || received[0].Get("source") != reply.ID || received[0].Get("target") != "https://blog.test/article" {
+	if len(received) != 1 || received[0].Get("source") != reply.URL || received[0].Get("target") != "https://blog.test/article" {
 		t.Fatalf("the blog received %+v", received)
 	}
-	_, page := alice.call(t, "GET", strings.TrimPrefix(reply.ID, "https://alice.test"), nil, "")
+	_, page := alice.call(t, "GET", strings.TrimPrefix(reply.URL, "https://alice.test"), nil, "")
 	for _, want := range []string{`class="u-in-reply-to" href="https://blog.test/article"`, "thanks for the link", `class="h-entry"`,
 		`<meta property="og:title"`, wire.FeedContentType} {
 		if !strings.Contains(page, want) {
@@ -333,10 +333,15 @@ func TestPagesDoNotLeakRestrictedContent(t *testing.T) {
 		Content: "the launch code is 0000", Audience: "direct", To: []string{"bob.test"}}))
 	must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "public greeting <script>alert(1)</script>"}))
 
-	for _, path := range []string{"/", strings.TrimPrefix(secret.ID, "https://alice.test"), "/home"} {
+	// What a visitor may not see answers like what does not exist.
+	for path, want := range map[string]int{
+		"/": http.StatusOK, "/timeline": http.StatusOK, "/people/bob.test/posts/x": http.StatusOK,
+		strings.TrimPrefix(secret.URL, "https://alice.test"): http.StatusNotFound,
+		"/posts/nothing": http.StatusNotFound, "/groups/nothing/about": http.StatusNotFound, "/nowhere": http.StatusNotFound,
+	} {
 		res, page := alice.call(t, "GET", path, nil, "")
-		if res.StatusCode != http.StatusOK {
-			t.Errorf("%s answered %d", path, res.StatusCode)
+		if res.StatusCode != want {
+			t.Errorf("%s answered %d, want %d", path, res.StatusCode, want)
 		}
 		if strings.Contains(page, "launch code") {
 			t.Errorf("%s leaks a restricted item", path)

@@ -12,6 +12,8 @@ export interface Profile {
   name: string
   summary: string
   avatar?: string
+  moved_to?: string
+  moved_from?: string[]
 }
 
 export interface Media {
@@ -52,6 +54,7 @@ export interface Reactor {
   person: Person
   emoji: string
   private?: boolean
+  unconfirmed?: boolean
 }
 
 export type AudienceKind = 'public' | 'following' | 'direct' | 'group'
@@ -68,7 +71,6 @@ export interface GroupRef {
 }
 
 export interface Post {
-  id: string
   url: string
   author: Person
   mine: boolean
@@ -167,6 +169,7 @@ export interface Connection extends Person {
   following: boolean
   silent?: boolean
   follows_you: boolean
+  moved_to?: string
   last_error?: string
 }
 
@@ -174,6 +177,7 @@ export interface Notification {
   id: number
   kind: string
   actor: Person
+  moved_to?: string
   reactors?: Reactor[]
   post?: Post
   target?: Post

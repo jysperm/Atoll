@@ -19,6 +19,7 @@ export function SettingsPage() {
       <TimelineSection />
       <AgentsSection />
       <PasskeysSection />
+      <MoveSection />
       <SessionSection />
     </>
   )
@@ -90,14 +91,59 @@ function ProfileSection() {
           <Field label="About you">
             <Textarea value={summary} onChange={(event) => setSummary(event.target.value)} rows={3} maxLength={500} />
           </Field>
-          <Field label="Domain" hint="Your identity on Atoll. It is set when the instance starts.">
-            <Input value={viewer.domain} readOnly className="text-muted" />
-          </Field>
           <ErrorNote>{error}</ErrorNote>
           <Button variant="primary" busy={busy || uploading} disabled={!changed || !name.trim()} onClick={save}>
             Save profile
           </Button>
         </div>
+      </div>
+    </Section>
+  )
+}
+
+function MoveSection() {
+  const viewer = useViewer()
+  const client = useQueryClient()
+  const toast = useToast()
+  const savedTo = viewer.profile.moved_to ?? ''
+  const savedFrom = (viewer.profile.moved_from ?? []).join(', ')
+  const [to, setTo] = useState(savedTo)
+  const [from, setFrom] = useState(savedFrom)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  const save = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      const saved = await call<Profile>('profile_update', { moved_to: to, moved_from: from.split(/[\s,]+/).filter(Boolean) })
+      setTo(saved.moved_to ?? '')
+      setFrom((saved.moved_from ?? []).join(', '))
+      await Promise.all([client.invalidateQueries({ queryKey: ['session'] }), client.invalidateQueries({ queryKey: ['public'] })])
+      toast('Saved')
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Section
+      title="Moving to another domain"
+      description="Your followers are told once both domains say so, and can then follow the new one. Nothing is carried over, and the old domain keeps working."
+    >
+      <div className="space-y-4">
+        <Field label="Moved to" hint="Set this on the old domain.">
+          <Input value={to} onChange={(event) => setTo(event.target.value)} placeholder="new.example" autoCapitalize="none" spellCheck={false} inputMode="url" />
+        </Field>
+        <Field label="Moved from" hint="Set this on the new domain, to confirm the move.">
+          <Input value={from} onChange={(event) => setFrom(event.target.value)} placeholder="old.example" autoCapitalize="none" spellCheck={false} inputMode="url" />
+        </Field>
+        <ErrorNote>{error}</ErrorNote>
+        <Button variant="primary" busy={busy} disabled={to.trim() === savedTo && from.trim() === savedFrom} onClick={save}>
+          Save
+        </Button>
       </div>
     </Section>
   )

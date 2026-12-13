@@ -1,9 +1,9 @@
 import { useRef, useState } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, Ellipsis, Globe, ImagePlus, Link2, Lock, Pencil, Settings, Trash2, UserPlus } from 'lucide-react'
 import { ApiError, call, errorMessage, upload, useRefresh } from '../lib/api'
-import { displayName, groupPath, personPath, plural } from '../lib/format'
+import { displayName, groupPath, personPath, plural, urlAt } from '../lib/format'
 import type { Group, GroupMember, PostList } from '../lib/types'
 import { useViewer } from '../lib/viewer'
 import { Composer } from '../components/Composer'
@@ -18,19 +18,18 @@ interface PublicGroup {
   next?: string
 }
 
-export function GroupPage() {
+export function GroupPage({ about = false }: { about?: boolean }) {
   const viewer = useViewer()
   const navigate = useNavigate()
   const params = useParams()
-  const [search] = useSearchParams()
-  const url = params.slug ? `${viewer.baseURL}/g/${params.slug}` : (search.get('url') ?? '')
+  const url = urlAt(viewer.baseURL, 'groups', params.slug ?? '', params.domain)
 
   const back = (
     <IconButton label="Back" className="-ml-2" onClick={() => (window.history.length > 1 ? navigate(-1) : navigate(viewer.owner ? '/groups' : '/'))}>
       <ArrowLeft className="size-5" />
     </IconButton>
   )
-  return viewer.owner ? <OwnerGroup key={url} url={url} about={search.has('about')} back={back} /> : <VisitorGroup slug={params.slug ?? ''} back={back} />
+  return viewer.owner ? <OwnerGroup key={url} url={url} about={about} back={back} /> : <VisitorGroup slug={params.slug ?? ''} back={back} />
 }
 
 function GroupHeader({ group, children }: { group: Group; children?: React.ReactNode }) {
@@ -84,11 +83,9 @@ function VisitorGroup({ slug, back }: { slug: string; back: React.ReactNode }) {
       <PageHeader title={group.data.group.name} back={back} />
       <GroupHeader group={group.data.group} />
       {posts.length === 0 ? (
-        <Empty title={group.data.group.visibility === 'private' ? 'Members only' : 'No posts yet'}>
-          {group.data.group.visibility === 'private' ? 'What is posted here is only shown to the group’s members.' : 'Nothing has been posted in this group.'}
-        </Empty>
+        <Empty title="No posts yet">Nothing has been posted in this group.</Empty>
       ) : (
-        posts.map((post) => <PostCard key={post.id} post={post} />)
+        posts.map((post) => <PostCard key={post.url} post={post} />)
       )}
     </>
   )
@@ -185,7 +182,7 @@ function OwnerGroup({ url, about, back }: { url: string; about: boolean; back: R
         ) : (
           <>
             {posts.list.map((post) => (
-              <PostCard key={post.id} post={{ ...post, group: undefined }} />
+              <PostCard key={post.url} post={{ ...post, group: undefined }} />
             ))}
             {posts.more}
           </>

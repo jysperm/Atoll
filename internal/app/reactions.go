@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -13,12 +14,12 @@ import (
 	"github.com/jysperm/Atoll/internal/wire"
 )
 
-// Counts are kept by the author's instance; on other people's items they are
-// what it last reported.
+// Counts are numbers of what is in an item's reply list, which its author's
+// instance keeps.
 type Counts struct {
 	Replies   int             `json:"replies"`
 	Reactions []ReactionCount `json:"reactions,omitempty" jsonschema:"public reactions, the most used emoji first"`
-	Private   int             `json:"private,omitempty" jsonschema:"own items only: reactions only the owner can see, not included in the others"`
+	Private   int             `json:"private,omitempty" jsonschema:"own posts only: reactions only the owner can see, not included in the others"`
 }
 
 type ReactionCount struct {
@@ -28,17 +29,19 @@ type ReactionCount struct {
 
 type OwnReaction struct {
 	Emoji  string `json:"emoji"`
-	Public bool   `json:"public" jsonschema:"whether anyone but the item's author can see who reacted"`
+	Public bool   `json:"public" jsonschema:"whether anyone but the post's author can see who reacted"`
 }
 
 type Reactor struct {
 	Person  Person `json:"person"`
 	Emoji   string `json:"emoji"`
 	Private bool   `json:"private,omitempty" jsonschema:"only the owner can see this reaction"`
+	// The author's instance says so, but the person's own does not.
+	Unconfirmed bool `json:"unconfirmed,omitempty" jsonschema:"this person's own instance did not confirm the reaction, so it may have been taken back or never existed"`
 }
 
 type ReactInput struct {
-	URL    string `json:"url" jsonschema:"id of the post"`
+	URL    string `json:"url" jsonschema:"URL of the post"`
 	Emoji  string `json:"emoji" jsonschema:"a single emoji, such as 👍 👎 ❤️ 😂 😍 😅 🎉 👏 🔥 💯 💡 🙏 🤗 🤔 👀 😮 😱 😢 😡. It replaces an earlier reaction to the same post. Empty takes the reaction back."`
 	Public bool   `json:"public,omitempty" jsonschema:"let everyone who can see the post know that the owner reacted, which also brings the post to the owner's followers. Otherwise only the post's author knows. A public reaction stays public until it is taken back."`
 }
@@ -84,18 +87,11 @@ func (a *App) React(ctx context.Context, in ReactInput) (*OwnReaction, error) {
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
 	}
-	change := map[string]int{}
-	if wasPublic {
-		change[oldEmoji]--
-	}
 	if in.Emoji == "" {
 		if existing == "" {
 			return nil, nil
 		}
-		if err := a.DeletePost(ctx, existing); err != nil {
-			return nil, err
-		}
-		return nil, a.tx(ctx, func(tx *sql.Tx) error { return a.adjustCounts(ctx, tx, in.URL, 0, change) })
+		return nil, a.DeletePost(ctx, existing)
 	}
 	if !isEmoji(in.Emoji) {
 		return nil, invalid("a reaction is a single emoji")
@@ -111,21 +107,22 @@ func (a *App) React(ctx context.Context, in ReactInput) (*OwnReaction, error) {
 	if existing != "" && oldEmoji == out.Emoji && wasPublic == out.Public {
 		return out, nil
 	}
-	if out.Public {
-		change[out.Emoji]++
-	}
 	spec := &itemSpec{typ: typeReaction, content: out.Emoji, publishedAt: a.nowMs(), disclosed: out.Public, notify: true,
 		refs: []wire.Ref{{Rel: wire.RelReaction, URL: in.URL}}, audience: audienceDirect, to: []string{target.Author.Domain}}
 	if out.Public {
 		a.discloseTo(ctx, spec, target)
 	}
 
+	ownEntry := func(id string) wire.Reply {
+		return wire.Reply{URL: a.itemURL(id), Rel: wire.RelReaction, Emoji: out.Emoji, Date: wire.FormatTime(a.nowMs())}
+	}
 	err = a.tx(ctx, func(tx *sql.Tx) error {
 		if existing == "" {
-			if _, err := a.insertItem(ctx, tx, spec); err != nil {
+			id, err := a.insertItem(ctx, tx, spec)
+			if err != nil || !out.Public {
 				return err
 			}
-			return a.adjustCounts(ctx, tx, in.URL, 0, change)
+			return a.listOwn(ctx, tx, in.URL, ownEntry(id))
 		}
 		now := a.nowMs()
 		// To everyone else a reaction begins when it is made public.
@@ -144,7 +141,10 @@ func (a *App) React(ctx context.Context, in ReactInput) (*OwnReaction, error) {
 		if err := a.queueWebmention(ctx, tx, a.itemURL(existing), in.URL); err != nil {
 			return err
 		}
-		return a.adjustCounts(ctx, tx, in.URL, 0, change)
+		if !out.Public {
+			return nil
+		}
+		return a.listOwn(ctx, tx, in.URL, ownEntry(existing))
 	})
 	if err != nil {
 		return nil, err
@@ -217,15 +217,20 @@ func listedTo(requester string) (string, []any) {
 		[]any{requester, requester}
 }
 
+type tally struct {
+	replies   int
+	reactions map[string]int
+}
+
 // countMentions counts the replies and reactions to the owner's items that
 // satisfy a condition on "mentions m", keyed by item id.
-func (a *App) countMentions(ctx context.Context, ids []string, cond string, args []any) (map[string]*wire.Counts, error) {
-	out := map[string]*wire.Counts{}
+func (a *App) countMentions(ctx context.Context, ids []string, cond string, args []any) (map[string]*tally, error) {
+	out := map[string]*tally{}
 	if len(ids) == 0 {
 		return out, nil
 	}
 	for _, id := range ids {
-		out[id] = &wire.Counts{ID: id, Reactions: map[string]int{}}
+		out[id] = &tally{reactions: map[string]int{}}
 	}
 	err := a.each(ctx, `
 		SELECT m.target, m.rel, m.emoji, COUNT(*) FROM mentions m
@@ -237,21 +242,35 @@ func (a *App) countMentions(ctx context.Context, ids []string, cond string, args
 			return err
 		}
 		if rel == wire.RelReply {
-			out[id].Replies += n
+			out[id].replies += n
 		} else {
-			out[id].Reactions[emoji] += n
+			out[id].reactions[emoji] += n
 		}
 		return nil
 	})
 	return out, err
 }
 
-func viewCounts(replies int, reactions map[string]int, private int) *Counts {
-	if replies == 0 && private == 0 && len(reactions) == 0 {
+// tallyReplies counts the replies and reactions in a list.
+func tallyReplies(list []wire.Reply) *tally {
+	t := &tally{reactions: map[string]int{}}
+	for _, r := range list {
+		switch r.Rel {
+		case wire.RelReply:
+			t.replies++
+		case wire.RelReaction:
+			t.reactions[r.Emoji]++
+		}
+	}
+	return t
+}
+
+func (t *tally) view(private int) *Counts {
+	if t.replies == 0 && private == 0 && len(t.reactions) == 0 {
 		return nil
 	}
-	c := &Counts{Replies: replies, Private: private}
-	for emoji, n := range reactions {
+	c := &Counts{Replies: t.replies, Private: private}
+	for emoji, n := range t.reactions {
 		c.Reactions = append(c.Reactions, ReactionCount{Emoji: emoji, Count: n})
 	}
 	sort.Slice(c.Reactions, func(i, j int) bool {
@@ -261,86 +280,93 @@ func viewCounts(replies int, reactions map[string]int, private int) *Counts {
 	return c
 }
 
-// touchCounts notes that the numbers of one of the owner's items changed, so
-// that instances with a copy are told. It looks at the recorded reference:
-// call it after recording one and before dropping one. References only the
-// owner knows of change no number anyone else sees.
-func (a *App) touchCounts(ctx context.Context, source, target string) error {
+// touchReplies notes that the reply list of one of the owner's items changed,
+// so that instances with a copy get it again. It looks at the recorded
+// reference: call it after recording one and before dropping one. References
+// only the owner knows of are in no list anyone else sees.
+func (a *App) touchReplies(ctx context.Context, source, target string) error {
 	localID, ok := a.localItemID(target)
 	if !ok {
 		return nil
 	}
 	_, err := a.db.ExecContext(ctx, `
-		UPDATE items SET counts_changed_at = ? WHERE id = ? AND EXISTS (
+		UPDATE items SET replies_changed_at = ? WHERE id = ? AND EXISTS (
 			SELECT 1 FROM mentions m WHERE m.source = ? AND m.target = ? AND m.private = 0
 				AND (m.visibility = 'public' OR m.rel = 'reaction' OR m.group_url <> ''))`,
 		a.nowMs(), localID, source, target)
 	return err
 }
 
-// storeCounts keeps the numbers an instance reports for its own items.
-func (a *App) storeCounts(ctx context.Context, domain string, feed *wire.Feed) error {
-	if feed.Atoll == nil {
-		return nil
-	}
-	return a.tx(ctx, func(tx *sql.Tx) error {
-		for _, c := range feed.Atoll.Counts {
-			reactions := map[string]int{}
-			for emoji, n := range c.Reactions {
-				if isEmoji(emoji) && n > 0 && len(reactions) < 100 {
-					reactions[emoji] = n
-				}
-			}
-			encoded, _ := json.Marshal(reactions)
-			if _, err := tx.ExecContext(ctx, `UPDATE remote_items SET replies = ?, reactions = ? WHERE id = ? AND domain = ?`,
-				max(c.Replies, 0), string(encoded), c.ID, domain); err != nil {
-				return err
-			}
+// cleanReplies keeps the usable entries of a reply list another instance sent.
+// Whoever reacted counts once, whatever the list says.
+func (a *App) cleanReplies(in []wire.Reply) []wire.Reply {
+	out := []wire.Reply{}
+	reacted := map[string]bool{}
+	for _, r := range in {
+		if wire.HostOf(r.URL) == "" || len(r.URL) > 2000 || len(r.Rel) > 32 || len(out) >= maxListedReplies {
+			continue
 		}
-		return nil
-	})
+		if r.Rel == wire.RelReaction {
+			domain := a.hostOf(r.URL)
+			if domain == "" || !isEmoji(r.Emoji) || reacted[domain] {
+				continue
+			}
+			reacted[domain] = true
+		} else {
+			r.Emoji = ""
+		}
+		r.Title, r.Date = clip(r.Title, 300), clip(r.Date, 40)
+		out = append(out, r)
+	}
+	return out
 }
 
-// adjustCounts applies what the owner just did to the stored numbers of
-// someone else's item, until its author's instance reports them again.
-func (a *App) adjustCounts(ctx context.Context, tx *sql.Tx, id string, replies int, change map[string]int) error {
-	var stored string
-	err := tx.QueryRowContext(ctx, `SELECT reactions FROM remote_items WHERE id = ?`, id).Scan(&stored)
+// storedReplies returns the reply lists that came with other people's items,
+// keyed by item id.
+func (a *App) storedReplies(ctx context.Context, ids []string) (map[string][]wire.Reply, error) {
+	out := map[string][]wire.Reply{}
+	err := a.each(ctx, `SELECT id, replies FROM remote_items WHERE id IN (`+placeholders(len(ids))+`)`, anys(ids), func(s scanner) error {
+		var id, raw string
+		if err := s.Scan(&id, &raw); err != nil {
+			return err
+		}
+		var list []wire.Reply
+		json.Unmarshal([]byte(raw), &list)
+		out[id] = list
+		return nil
+	})
+	return out, err
+}
+
+// listOwn puts the owner's own reply or reaction on the stored list of
+// someone else's item, until its author's instance sends the list again.
+// An entry without a relation takes it off.
+func (a *App) listOwn(ctx context.Context, tx *sql.Tx, target string, entry wire.Reply) error {
+	var raw string
+	err := tx.QueryRowContext(ctx, `SELECT replies FROM remote_items WHERE id = ?`, target).Scan(&raw)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	reactions := map[string]int{}
-	json.Unmarshal([]byte(stored), &reactions)
-	for emoji, n := range change {
-		if reactions[emoji] += n; reactions[emoji] <= 0 {
-			delete(reactions, emoji)
-		}
+	list := []wire.Reply{}
+	json.Unmarshal([]byte(raw), &list)
+	list = slices.DeleteFunc(list, func(r wire.Reply) bool { return r.URL == entry.URL })
+	if entry.Rel != "" {
+		list = append(list, entry)
 	}
-	encoded, _ := json.Marshal(reactions)
-	_, err = tx.ExecContext(ctx, `UPDATE remote_items SET replies = MAX(replies + ?, 0), reactions = ? WHERE id = ?`,
-		replies, string(encoded), id)
+	encoded, _ := json.Marshal(list)
+	_, err = tx.ExecContext(ctx, `UPDATE remote_items SET replies = ? WHERE id = ?`, string(encoded), target)
 	return err
-}
-
-func (a *App) adjustReplyCounts(ctx context.Context, tx *sql.Tx, refs []wire.Ref, by int) error {
-	for _, ref := range refs {
-		if ref.Rel == wire.RelReply {
-			if err := a.adjustCounts(ctx, tx, ref.URL, by, nil); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
 }
 
 // Reactors lists who reacted to an item: those everyone may know of first,
 // then, on the owner's own items, the private ones.
 func (a *App) Reactors(ctx context.Context, id string) ([]Reactor, error) {
 	if _, ok := a.localItemID(id); ok {
-		return a.ownReactors(ctx, id, `m.status = 'visible'`, nil)
+		a.recheckMentions(ctx, id)
+		return a.allOwnReactors(ctx, id)
 	}
 	domain := a.hostOf(id)
 	if domain == "" {
@@ -348,19 +374,41 @@ func (a *App) Reactors(ctx context.Context, id string) ([]Reactor, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	item, err := a.fetchItem(ctx, domain, id)
+	if !a.freshCopies(ctx, []string{id})[id] {
+		if _, err := a.fetchItem(ctx, domain, id); err != nil {
+			return nil, err
+		}
+	}
+	lists, err := a.storedReplies(ctx, []string{id})
 	if err != nil {
 		return nil, err
 	}
-	list := []Reactor{}
-	replies := item.Meta().Replies
-	for i := len(replies) - 1; i >= 0; i-- {
-		r := replies[i]
-		if d := a.hostOf(r.URL); r.Rel == wire.RelReaction && d != "" && isEmoji(r.Emoji) {
-			list = append(list, Reactor{Person: Person{Domain: d}, Emoji: r.Emoji})
+	var urls []string
+	for _, r := range slices.Backward(lists[id]) {
+		if r.Rel == wire.RelReaction {
+			urls = append(urls, r.URL)
 		}
 	}
+	checked := a.checkReactions(ctx, id, urls)
+	list := []Reactor{}
+	for _, r := range slices.Backward(lists[id]) {
+		if r.Rel != wire.RelReaction {
+			continue
+		}
+		reactor := Reactor{Person: Person{Domain: a.hostOf(r.URL)}, Emoji: r.Emoji}
+		if emoji, ok := checked[r.URL]; ok {
+			reactor.Unconfirmed = emoji == ""
+			if emoji != "" {
+				reactor.Emoji = emoji
+			}
+		}
+		list = append(list, reactor)
+	}
 	return list, a.nameReactors(ctx, list, true)
+}
+
+func (a *App) allOwnReactors(ctx context.Context, id string) ([]Reactor, error) {
+	return a.ownReactors(ctx, id, `m.status = 'visible'`, nil)
 }
 
 // PublicReactors is what a visitor may know of who reacted to one of the

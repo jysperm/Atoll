@@ -29,11 +29,11 @@ type PostInput struct {
 	Content       string     `json:"content,omitempty" jsonschema:"the body, in Markdown. Write @domain to mention someone."`
 	Audience      string     `json:"audience,omitempty" jsonschema:"who may see it: public (default), following (only people the owner follows), direct (only the domains in 'to') or group (only members of 'audience_group'). Ignored when 'group' is set."`
 	To            []string   `json:"to,omitempty" jsonschema:"domains that may see it, when audience is direct"`
-	AudienceGroup string     `json:"audience_group,omitempty" jsonschema:"URL of the group whose members may see it, when audience is group. The item still appears on the owner's own timeline, not in the group."`
-	Group         string     `json:"group,omitempty" jsonschema:"URL of a group to post in. The item then appears in the group and is visible to whoever may read the group."`
-	Refs          []wire.Ref `json:"refs,omitempty" jsonschema:"what this content refers to. rel is reply (a reply to or comment on the URL), quote or mention; url is an Atoll item or any web page."`
+	AudienceGroup string     `json:"audience_group,omitempty" jsonschema:"URL of the group whose members may see it, when audience is group. The post still appears on the owner's own timeline, not in the group."`
+	Group         string     `json:"group,omitempty" jsonschema:"URL of a group to post in. The post then appears in the group and is visible to whoever may read the group."`
+	Refs          []wire.Ref `json:"refs,omitempty" jsonschema:"what this content refers to. rel is reply (a reply to or comment on the URL), quote or mention; url is an Atoll post or any web page."`
 	Media         []string   `json:"media,omitempty" jsonschema:"ids of uploaded media to attach, in order"`
-	PublishedAt   string     `json:"published_at,omitempty" jsonschema:"RFC 3339 time the content was originally written, for imported history. Items older than a day do not notify the people they refer to."`
+	PublishedAt   string     `json:"published_at,omitempty" jsonschema:"RFC 3339 time the content was originally written, for imported history. Posts older than a day do not notify the people they refer to."`
 }
 
 type itemSpec struct {
@@ -58,7 +58,15 @@ func (a *App) CreatePost(ctx context.Context, in PostInput) (*Post, error) {
 		if id, err = a.insertItem(ctx, tx, spec); err != nil {
 			return err
 		}
-		return a.adjustReplyCounts(ctx, tx, spec.refs, 1)
+		for _, ref := range spec.refs {
+			if ref.Rel == wire.RelReply {
+				entry := wire.Reply{URL: a.itemURL(id), Rel: wire.RelReply, Date: wire.FormatTime(spec.publishedAt)}
+				if err := a.listOwn(ctx, tx, ref.URL, entry); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, err
@@ -310,7 +318,7 @@ func (a *App) writeItemParts(ctx context.Context, tx *sql.Tx, id string, spec *i
 }
 
 type PostUpdate struct {
-	ID            string    `json:"id" jsonschema:"id of one of the owner's own items"`
+	URL           string    `json:"url" jsonschema:"URL of one of the owner's own posts"`
 	Type          *string   `json:"type,omitempty"`
 	Title         *string   `json:"title,omitempty"`
 	Content       *string   `json:"content,omitempty" jsonschema:"the new body, in Markdown"`
@@ -321,7 +329,7 @@ type PostUpdate struct {
 }
 
 func (a *App) UpdatePost(ctx context.Context, in PostUpdate) (*Post, error) {
-	existing, err := a.OwnPost(ctx, in.ID)
+	existing, err := a.OwnPost(ctx, in.URL)
 	if err != nil {
 		return nil, err
 	}
@@ -331,7 +339,7 @@ func (a *App) UpdatePost(ctx context.Context, in PostUpdate) (*Post, error) {
 	if existing.Type == typeReaction {
 		return nil, invalid("use react to change a reaction")
 	}
-	localID, _ := a.localItemID(existing.ID)
+	localID, _ := a.localItemID(existing.URL)
 
 	merged := PostInput{Type: existing.Type, Title: existing.Title, Content: existing.Content,
 		Audience: existing.Audience.Kind, To: existing.Audience.To, AudienceGroup: existing.Audience.Group}
@@ -400,7 +408,7 @@ func (a *App) UpdatePost(ctx context.Context, in PostUpdate) (*Post, error) {
 			targets[ref.URL] = true
 		}
 		for target := range targets {
-			if err := a.queueWebmention(ctx, tx, existing.ID, target); err != nil {
+			if err := a.queueWebmention(ctx, tx, existing.URL, target); err != nil {
 				return err
 			}
 		}
@@ -415,6 +423,7 @@ func (a *App) UpdatePost(ctx context.Context, in PostUpdate) (*Post, error) {
 
 // DeletePost turns one of the owner's items into a deletion marker: the id
 // and the audience stay, so those who had it learn it is gone; the content is erased.
+// A reaction has no content worth a marker and is removed outright.
 func (a *App) DeletePost(ctx context.Context, id string) error {
 	existing, err := a.OwnPost(ctx, id)
 	if err != nil {
@@ -423,13 +432,17 @@ func (a *App) DeletePost(ctx context.Context, id string) error {
 	if existing.Deleted {
 		return nil
 	}
-	localID, _ := a.localItemID(existing.ID)
+	localID, _ := a.localItemID(existing.URL)
 	err = a.tx(ctx, func(tx *sql.Tx) error {
 		now := a.nowMs()
-		_, err = tx.ExecContext(ctx, `
-			UPDATE items SET title = '', content = '', listed = 0,
-				deleted_at = ?, modified_at = ?, changed_at = ?
-			WHERE id = ?`, now, now, now, localID)
+		if existing.Type == typeReaction {
+			_, err = tx.ExecContext(ctx, `DELETE FROM items WHERE id = ?`, localID)
+		} else {
+			_, err = tx.ExecContext(ctx, `
+				UPDATE items SET title = '', content = '', listed = 0,
+					deleted_at = ?, modified_at = ?, changed_at = ?
+				WHERE id = ?`, now, now, now, localID)
+		}
 		if err != nil {
 			return err
 		}
@@ -439,21 +452,21 @@ func (a *App) DeletePost(ctx context.Context, id string) error {
 			}
 		}
 		for _, ref := range existing.Refs {
-			if err := a.queueWebmention(ctx, tx, existing.ID, ref.URL); err != nil {
+			if err := a.queueWebmention(ctx, tx, existing.URL, ref.URL); err != nil {
+				return err
+			}
+			if err := a.listOwn(ctx, tx, ref.URL, wire.Reply{URL: existing.URL}); err != nil {
 				return err
 			}
 		}
-		if err := a.adjustReplyCounts(ctx, tx, existing.Refs, -1); err != nil {
-			return err
-		}
 		// References others made to it have nothing left to point at.
-		if _, err := tx.ExecContext(ctx, `DELETE FROM mentions WHERE target = ?`, existing.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM mentions WHERE target = ?`, existing.URL); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM notifications WHERE kind = 'reaction' AND target = ?`, existing.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM notifications WHERE kind = 'reaction' AND target = ?`, existing.URL); err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `DELETE FROM annotations WHERE item_id = ?`, existing.ID)
+		_, err = tx.ExecContext(ctx, `DELETE FROM annotations WHERE item_id = ?`, existing.URL)
 		return err
 	})
 	if err != nil {
@@ -526,7 +539,7 @@ func (a *App) ownPosts(ctx context.Context, cond, only, before string, limit int
 	if len(posts) > limit {
 		out.Posts = out.Posts[:limit]
 		last := out.Posts[limit-1]
-		localID, _ := a.localItemID(last.ID)
+		localID, _ := a.localItemID(last.URL)
 		out.Next = pageCursor(last.publishedMs, localID)
 	}
 	return out, a.attachParents(ctx, out.Posts)

@@ -128,6 +128,9 @@ func (a *App) syncOne(ctx context.Context, src source) {
 	started := a.nowMs()
 	err := a.pull(ctx, src)
 	now := a.now()
+	// Also after a failed pull: a domain that has been left behind may serve
+	// nothing but the document that says where its owner moved.
+	defer a.peer(ctx, src.domain, peerDocMaxAge)
 	if err != nil {
 		a.log.Debug("pulling feed", "domain", src.domain, "group", src.group, "error", err)
 		backoff := a.cfg.PollInterval << min(src.failures, 10)
@@ -143,7 +146,6 @@ func (a *App) syncOne(ctx context.Context, src source) {
 	a.db.ExecContext(ctx, `
 		UPDATE sources SET failures = 0, last_error = '', last_fetched_at = ?, next_fetch_at = ? WHERE id = ?`,
 		started, next.UnixMilli(), src.id)
-	a.peer(ctx, src.domain, peerDocMaxAge)
 }
 
 // pull fetches what is new in a feed since the last pull, or, the first
@@ -169,7 +171,7 @@ func (a *App) pull(ctx context.Context, src source) error {
 		}
 		next = ""
 		if u, err := url.Parse(feed.NextURL); err == nil && feed.NextURL != "" &&
-			a.hostOf(feed.NextURL) == src.domain && u.Path == wire.PathFeed {
+			a.hostOf(feed.NextURL) == src.domain && u.Path == "/feed.json" {
 			next = feed.NextURL
 		}
 	}
@@ -194,26 +196,27 @@ func (a *App) storeFeed(ctx context.Context, domain string, feed *wire.Feed, gro
 			return err
 		}
 	}
-	return a.storeCounts(ctx, domain, feed)
+	return nil
 }
 
-// fetchReferenced gets what items on the timeline reply or react to, since
-// they are shown together, and refreshes earlier copies of it.
+// fetchReferenced gets what items on the timeline reply or react to and this
+// instance does not have yet, since they are shown together. Copies it already
+// has are brought up to date when the owner looks at them; see refresh.go.
 func (a *App) fetchReferenced(ctx context.Context) {
 	var ids []string
 	a.each(ctx, `
 		SELECT DISTINCT rr.url FROM remote_refs rr
 		JOIN remote_items r ON r.id = rr.item_id
-		LEFT JOIN remote_items t ON t.id = rr.url
 		WHERE r.in_timeline = 1 AND r.deleted = 0 AND r.published_at > ?
 			AND (rr.rel = 'reply' OR (rr.rel = 'reaction' AND r.disclosed = 1))
-			AND (t.id IS NULL OR (t.in_timeline = 0 AND t.deleted = 0 AND t.fetched_at < ?))`,
-		[]any{a.now().Add(-14 * 24 * time.Hour).UnixMilli(), a.now().Add(-6 * time.Hour).UnixMilli()}, func(s scanner) error {
+			AND NOT EXISTS (SELECT 1 FROM remote_items t WHERE t.id = rr.url)`,
+		[]any{a.now().Add(-14 * 24 * time.Hour).UnixMilli()}, func(s scanner) error {
 			var id string
 			if err := s.Scan(&id); err != nil {
 				return err
 			}
-			if a.claimReference(id) {
+			// What cannot be fetched is not asked for at every pull.
+			if a.claim(id, time.Hour) {
 				ids = append(ids, id)
 			}
 			return nil
@@ -221,33 +224,17 @@ func (a *App) fetchReferenced(ctx context.Context) {
 	a.fetchItems(ctx, ids)
 }
 
-// claimReference allows one attempt per hour at each id, so that what cannot
-// be fetched is not asked for at every pull.
-func (a *App) claimReference(id string) bool {
-	a.referencesMu.Lock()
-	defer a.referencesMu.Unlock()
-	now := a.now()
-	for k, t := range a.references {
-		if now.Sub(t) >= time.Hour {
-			delete(a.references, k)
-		}
-	}
-	if _, tried := a.references[id]; tried {
-		return false
-	}
-	a.references[id] = now
-	return true
-}
-
 // storeRemoteItem keeps a copy of an item received from domain. Items that
-// claim to be someone else's, or do not belong in the feed they came from,
-// are dropped without error. group is the group of the feed being pulled
-// ("" for a personal feed), or nil when the item was fetched on its own.
+// do not belong in the feed they came from are dropped without error. group is
+// the group of the feed being pulled ("" for a personal feed), or nil when the
+// item was fetched on its own.
 func (a *App) storeRemoteItem(ctx context.Context, domain string, item *wire.Item, inTimeline bool, group *string) error {
-	// The domain an item was fetched from is the only authority for it.
-	if a.hostOf(item.ID) != domain || len(item.ID) > 2000 {
+	if !itemIDPattern.MatchString(item.ID) {
 		return nil
 	}
+	// Derived from where the item was fetched, never from what it says, so
+	// no instance can pass off an item as someone else's.
+	id := a.itemURLAt(domain, item.ID)
 	meta := item.Meta()
 	if group != nil && meta.Group != *group {
 		return nil
@@ -258,25 +245,21 @@ func (a *App) storeRemoteItem(ctx context.Context, domain string, item *wire.Ite
 		return a.tx(ctx, func(tx *sql.Tx) error {
 			if _, err := tx.ExecContext(ctx, `
 				UPDATE remote_items SET deleted = 1, listed = 0, title = '', content = '',
-					attachments = '[]', refs = '[]', modified_at = ?, fetched_at = ?
-				WHERE id = ? AND domain = ?`, now, now, item.ID, domain); err != nil {
+					attachments = '[]', refs = '[]', replies = '[]', modified_at = ?, fetched_at = ?
+				WHERE id = ? AND domain = ?`, now, now, id, domain); err != nil {
 				return err
 			}
-			if _, err := tx.ExecContext(ctx, `DELETE FROM remote_refs WHERE item_id = ?`, item.ID); err != nil {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM remote_refs WHERE item_id = ?`, id); err != nil {
 				return err
 			}
-			if _, err := tx.ExecContext(ctx, `DELETE FROM annotations WHERE item_id = ?`, item.ID); err != nil {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM annotations WHERE item_id = ?`, id); err != nil {
 				return err
 			}
-			_, err := tx.ExecContext(ctx, `DELETE FROM stack_items WHERE item_id = ?`, item.ID)
+			_, err := tx.ExecContext(ctx, `DELETE FROM stack_items WHERE item_id = ?`, id)
 			return err
 		})
 	}
 
-	itemURL := item.URL
-	if a.hostOf(itemURL) != domain {
-		itemURL = item.ID
-	}
 	content := ""
 	if item.ContentText != nil {
 		content = clip(*item.ContentText, 1<<20)
@@ -327,31 +310,43 @@ func (a *App) storeRemoteItem(ctx context.Context, domain string, item *wire.Ite
 		modified = published
 	}
 
+	repliesJSON, _ := json.Marshal(a.cleanReplies(meta.Replies))
+
 	disclosed := typ == typeReaction && meta.Disclosed && isEmoji(content)
 
 	return a.tx(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `
-			INSERT INTO remote_items (id, domain, url, type, title, content, attachments, refs,
-				visibility, group_url, listed, disclosed, in_timeline, deleted, published_at, modified_at, fetched_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)
-			ON CONFLICT (id) DO UPDATE SET url = excluded.url, type = excluded.type, title = excluded.title,
+			INSERT INTO remote_items (id, domain, type, title, content, attachments, refs,
+				visibility, group_url, listed, disclosed, in_timeline, deleted, published_at, modified_at, fetched_at, replies)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
+			ON CONFLICT (id) DO UPDATE SET type = excluded.type, title = excluded.title,
 				content = excluded.content,
 				attachments = excluded.attachments, refs = excluded.refs, visibility = excluded.visibility,
 				group_url = excluded.group_url, listed = excluded.listed, disclosed = excluded.disclosed,
 				in_timeline = MAX(remote_items.in_timeline, excluded.in_timeline), deleted = 0,
-				published_at = excluded.published_at, modified_at = excluded.modified_at, fetched_at = excluded.fetched_at
+				published_at = excluded.published_at, modified_at = excluded.modified_at, fetched_at = excluded.fetched_at,
+				replies = excluded.replies
 			WHERE remote_items.domain = excluded.domain`,
-			item.ID, domain, itemURL, typ, clip(item.Title, 300), content, string(attachmentsJSON), string(refsJSON),
-			visibility, meta.Group, listed, disclosed, inTimeline, published, modified, now)
+			id, domain, typ, clip(item.Title, 300), content, string(attachmentsJSON), string(refsJSON),
+			visibility, meta.Group, listed, disclosed, inTimeline, published, modified, now, string(repliesJSON))
 		if err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM remote_refs WHERE item_id = ?`, item.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM remote_refs WHERE item_id = ?`, id); err != nil {
 			return err
 		}
 		for _, ref := range refs {
+			if ref.Rel == wire.RelReaction && typ == typeReaction {
+				// Someone has one reaction per item, and a reaction taken
+				// back is not announced: a new one replaces what is left of it.
+				if _, err := tx.ExecContext(ctx, `
+					DELETE FROM remote_items WHERE domain = ? AND type = 'reaction' AND id IN (
+						SELECT item_id FROM remote_refs WHERE rel = 'reaction' AND url = ?)`, domain, ref.URL); err != nil {
+					return err
+				}
+			}
 			if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO remote_refs (item_id, rel, url) VALUES (?, ?, ?)`,
-				item.ID, ref.Rel, ref.URL); err != nil {
+				id, ref.Rel, ref.URL); err != nil {
 				return err
 			}
 		}

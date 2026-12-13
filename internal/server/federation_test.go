@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -15,18 +16,23 @@ import (
 
 var ctx = context.Background()
 
-func readFeed(t *testing.T, res *http.Response) wire.Feed {
+func readJSON[T any](t *testing.T, res *http.Response) T {
 	t.Helper()
 	defer res.Body.Close()
+	body, _ := io.ReadAll(res.Body)
 	if res.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(res.Body)
-		t.Fatalf("feed answered %d: %s", res.StatusCode, body)
+		t.Fatalf("answered %d: %s", res.StatusCode, body)
 	}
-	var feed wire.Feed
-	if err := json.NewDecoder(res.Body).Decode(&feed); err != nil {
+	var v T
+	if err := json.Unmarshal(body, &v); err != nil {
 		t.Fatal(err)
 	}
-	return feed
+	return v
+}
+
+func readFeed(t *testing.T, res *http.Response) wire.Feed {
+	t.Helper()
+	return readJSON[wire.Feed](t, res)
 }
 
 func feedTexts(feed wire.Feed) []string {
@@ -59,7 +65,7 @@ func TestFollowAndVisibility(t *testing.T) {
 		[]string{"hello world", "for people I follow"}, []string{"just for bob"})
 
 	// An anonymous reader gets an ordinary JSON Feed with public content only.
-	feed := readFeed(t, w.fetch("GET", "https://alice.test/atoll/feed", "", ""))
+	feed := readFeed(t, w.fetch("GET", "https://alice.test/feed.json", "", ""))
 	if feed.Version != wire.JSONFeedVersion || feed.Title == "" {
 		t.Errorf("not a JSON Feed: %+v", feed)
 	}
@@ -97,22 +103,22 @@ func TestEditAndDeletePropagate(t *testing.T) {
 	wantTexts(t, timelineTexts(t, bob, app.TimelineQuery{}), []string{"first draft", "staying"}, nil)
 
 	edited := "second draft"
-	must[*app.Post](t)(alice.app.UpdatePost(ctx, app.PostUpdate{ID: post.ID, Content: &edited}))
+	must[*app.Post](t)(alice.app.UpdatePost(ctx, app.PostUpdate{URL: post.URL, Content: &edited}))
 	w.settle()
 	wantTexts(t, timelineTexts(t, bob, app.TimelineQuery{}), []string{"second draft", "staying"}, []string{"first draft"})
 
-	check(t, alice.app.DeletePost(ctx, post.ID))
+	check(t, alice.app.DeletePost(ctx, post.URL))
 	w.settle()
 	wantTexts(t, timelineTexts(t, bob, app.TimelineQuery{}), []string{"staying"}, []string{"second draft"})
 
 	// The deleted item stays as a marker with its content erased, and is left
 	// out of what a plain feed reader gets.
-	feed := readFeed(t, w.fetch("GET", "https://alice.test/atoll/feed?id="+url.QueryEscape(post.ID), "", ""))
-	if len(feed.Items) != 1 || !feed.Items[0].Meta().Deleted || feed.Items[0].ContentHTML != "" {
-		t.Errorf("deleted item = %+v, want a bare marker", feed.Items)
+	item := readJSON[wire.Item](t, w.fetch("GET", byID(post.URL), "", ""))
+	if !item.Meta().Deleted || item.ContentHTML != "" {
+		t.Errorf("deleted item = %+v, want a bare marker", item)
 	}
-	plain := readFeed(t, w.fetch("GET", "https://alice.test/atoll/feed", "", ""))
-	if len(plain.Items) != 1 || plain.Items[0].ID != keep.ID {
+	plain := readFeed(t, w.fetch("GET", "https://alice.test/feed.json", "", ""))
+	if len(plain.Items) != 1 || plain.Items[0].URL != keep.URL || !strings.HasSuffix(keep.URL, "/posts/"+plain.Items[0].ID) {
 		t.Errorf("plain feed has %d items, want only the surviving one", len(plain.Items))
 	}
 }
@@ -126,12 +132,12 @@ func TestReplyReactionAndModeration(t *testing.T) {
 	w.settle()
 
 	reply := must[*app.Post](t)(bob.app.CreatePost(ctx, app.PostInput{
-		Content: "it really is", Refs: []wire.Ref{{Rel: "reply", URL: post.ID}}}))
-	react(t, bob, post.ID, "❤️", true)
-	react(t, bob, post.ID, "🔥", true) // there is one reaction per person
+		Content: "it really is", Refs: []wire.Ref{{Rel: "reply", URL: post.URL}}}))
+	react(t, bob, post.URL, "❤️", true)
+	react(t, bob, post.URL, "🔥", true) // there is one reaction per person
 	w.settle()
 
-	thread := must[*app.Thread](t)(alice.app.Thread(ctx, post.ID))
+	thread := must[*app.Thread](t)(alice.app.Thread(ctx, post.URL))
 	if thread.Post.Counts == nil || thread.Post.Counts.Replies != 1 || reactionText(thread.Post) != "🔥1" {
 		t.Errorf("counts = %+v, want 1 reply and one 🔥", thread.Post.Counts)
 	}
@@ -153,42 +159,42 @@ func TestReplyReactionAndModeration(t *testing.T) {
 	}
 
 	// A third party sees the reply list as links, and reads the reply from Bob.
-	feed := readFeed(t, w.fetch("GET", "https://alice.test/atoll/feed?id="+url.QueryEscape(post.ID), "", ""))
-	replies := feed.Items[0].Meta().Replies
+	item := readJSON[wire.Item](t, w.fetch("GET", byID(post.URL), "", ""))
+	replies := item.Meta().Replies
 	found := false
 	for _, r := range replies {
-		if r.URL == reply.ID && r.Rel == "reply" {
+		if r.URL == reply.URL && r.Rel == "reply" {
 			found = true
 		}
 	}
 	if !found {
-		t.Errorf("reply list = %+v, want a link to %s", replies, reply.ID)
+		t.Errorf("reply list = %+v, want a link to %s", replies, reply.URL)
 	}
-	carolView := must[*app.Thread](t)(carol.app.Thread(ctx, post.ID))
+	carolView := must[*app.Thread](t)(carol.app.Thread(ctx, post.URL))
 	if len(carolView.Replies) == 0 || carolView.Replies[0].Post == nil {
 		t.Errorf("carol cannot read the replies: %+v", carolView.Replies)
 	}
-	// Feed listings carry no reply list, so a new reply is not a change to the item.
-	listing := readFeed(t, w.fetch("GET", "https://alice.test/atoll/feed", "", ""))
-	if len(listing.Items[0].Meta().Replies) != 0 {
-		t.Error("a feed listing should not carry reply lists")
+	// The feed lists the same for the item as fetching it alone does.
+	listing := readFeed(t, w.fetch("GET", "https://alice.test/feed.json", "", ""))
+	if !reflect.DeepEqual(listing.Items[0].Meta().Replies, replies) {
+		t.Errorf("the feed lists %+v, the item alone %+v", listing.Items[0].Meta().Replies, replies)
 	}
 
 	// Alice hides the reply: it leaves the list others are shown.
 	check(t, alice.app.ModerateMention(ctx, replyEntry.MentionID, "hide"))
-	feed = readFeed(t, w.fetch("GET", "https://alice.test/atoll/feed?id="+url.QueryEscape(post.ID), "", ""))
-	for _, r := range feed.Items[0].Meta().Replies {
-		if r.URL == reply.ID {
+	item = readJSON[wire.Item](t, w.fetch("GET", byID(post.URL), "", ""))
+	for _, r := range item.Meta().Replies {
+		if r.URL == reply.URL {
 			t.Error("a hidden reply is still listed")
 		}
 	}
 	check(t, alice.app.ModerateMention(ctx, replyEntry.MentionID, "show"))
 
 	// Bob takes back the reaction and deletes the reply; Alice's side follows.
-	react(t, bob, post.ID, "", false)
-	check(t, bob.app.DeletePost(ctx, reply.ID))
+	react(t, bob, post.URL, "", false)
+	check(t, bob.app.DeletePost(ctx, reply.URL))
 	w.settle()
-	thread = must[*app.Thread](t)(alice.app.Thread(ctx, post.ID))
+	thread = must[*app.Thread](t)(alice.app.Thread(ctx, post.URL))
 	if len(thread.Replies) != 0 {
 		t.Errorf("replies after bob deleted his = %+v", thread.Replies)
 	}
@@ -213,28 +219,24 @@ func TestReplyKeepsToTheSameCircle(t *testing.T) {
 
 	// Bob replies without choosing an audience: the reply goes to Alice alone.
 	reply := must[*app.Post](t)(bob.app.CreatePost(ctx, app.PostInput{
-		Content: "understood", Refs: []wire.Ref{{Rel: "reply", URL: private.ID}}}))
+		Content: "understood", Refs: []wire.Ref{{Rel: "reply", URL: private.URL}}}))
 	if reply.Audience.Kind != "direct" || len(reply.Audience.To) != 1 || reply.Audience.To[0] != "alice.test" {
 		t.Fatalf("reply audience = %+v, want direct to alice", reply.Audience)
 	}
 	w.settle()
 
-	thread := must[*app.Thread](t)(alice.app.Thread(ctx, private.ID))
+	thread := must[*app.Thread](t)(alice.app.Thread(ctx, private.URL))
 	if len(thread.Replies) != 1 || thread.Replies[0].Post == nil {
 		t.Fatalf("alice does not see bob's private reply: %+v", thread.Replies)
 	}
 	// Nobody else learns of the restricted item or the reply.
-	for _, target := range []string{private.ID, reply.ID} {
-		host := "alice.test"
-		if strings.Contains(target, "bob.test") {
-			host = "bob.test"
-		}
-		res := w.fetch("GET", "https://"+host+"/atoll/feed?id="+url.QueryEscape(target), "", "")
+	for _, target := range []string{private.URL, reply.URL} {
+		res := w.fetch("GET", byID(target), "", "")
 		if res.StatusCode != http.StatusNotFound {
 			t.Errorf("anonymous fetch of %s answered %d, want 404", target, res.StatusCode)
 		}
 	}
-	if _, err := w.get("carol").app.Thread(ctx, private.ID); err == nil {
+	if _, err := w.get("carol").app.Thread(ctx, private.URL); err == nil {
 		t.Error("carol could load an item addressed to bob")
 	}
 }
@@ -260,7 +262,28 @@ func TestIncrementalSyncPaging(t *testing.T) {
 		t.Errorf("bob has %d of alice's 120 posts", count)
 	}
 
-	res := w.fetch("GET", "https://alice.test/atoll/feed?since=c999999", "", "")
+	// Long items make for shorter pages, so no response grows without bound.
+	for range 8 {
+		must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: strings.Repeat("long ", 39_000)}))
+	}
+	long := 0
+	for next := "https://alice.test/feed.json"; next != ""; {
+		feed := readFeed(t, w.fetch("GET", next, "", ""))
+		if n := len(feed.Items); n == 8 {
+			t.Error("eight very long posts came in one page")
+		}
+		for _, text := range feedTexts(feed) {
+			if len(text) > 1000 {
+				long++
+			}
+		}
+		next = feed.NextURL
+	}
+	if long != 8 {
+		t.Errorf("read %d of the 8 long posts", long)
+	}
+
+	res := w.fetch("GET", "https://alice.test/feed.json?since=c999999", "", "")
 	if res.StatusCode != http.StatusBadRequest {
 		t.Errorf("a since that is not a time answered %d, want 400", res.StatusCode)
 	}
@@ -300,19 +323,21 @@ func TestSpoofedItemsAreDropped(t *testing.T) {
 	w := newWorld(t, "alice", "bob")
 	alice, bob := w.get("alice"), w.get("bob")
 	victim := must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "genuine"}))
+	_, victimID, _ := strings.Cut(victim.URL, "/posts/")
 
 	// Mallory runs something that looks like an instance and serves a feed
-	// with one item of her own and one claiming to be Alice's.
+	// with one item of her own and two claiming to be Alice's: by URL, and by
+	// an id that Alice's item has too.
 	forged := "forged by mallory"
 	own := "mallory's own\n\n<script>alert(1)</script><img src=x onerror=alert(2)>"
 	w.hosts["mallory.test"] = http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case wire.PathInstance:
+		case "/.well-known/atoll":
 			json.NewEncoder(rw).Encode(wire.Instance{Atoll: wire.Version, Domain: "mallory.test", Name: "Mallory"})
-		case wire.PathFeed:
+		case "/feed.json":
 			json.NewEncoder(rw).Encode(wire.Feed{Version: wire.JSONFeedVersion, Title: "Mallory", Items: []wire.Item{
-				{ID: victim.ID, ContentText: &forged, DatePublished: "2026-12-12T08:00:00Z"},
-				{ID: "https://mallory.test/p/1", ContentText: &own, DatePublished: "2099-01-01T00:00:00Z"},
+				{ID: victim.URL, ContentText: &forged, DatePublished: "2026-12-12T08:00:00Z"},
+				{ID: victimID, URL: victim.URL, ContentText: &own, DatePublished: "2099-01-01T00:00:00Z"},
 			}})
 		default:
 			http.NotFound(rw, r)
@@ -326,12 +351,18 @@ func TestSpoofedItemsAreDropped(t *testing.T) {
 		t.Fatalf("bob has %d items from mallory, want only her own", len(tl.Entries))
 	}
 	p := tl.Entries[0].Post
+	if p.URL != "https://mallory.test/posts/"+victimID {
+		t.Errorf("mallory's item is known as %s", p.URL)
+	}
 	if p.Author.Domain != "mallory.test" || strings.Contains(p.HTML, "script") || strings.Contains(p.HTML, "onerror") {
 		t.Errorf("item not attributed or not sanitized: %+v", p)
 	}
 	// A date in the future must not pin the item above everything else.
 	if p.PublishedAt > wire.FormatTime(w.clock().UnixMilli()) {
 		t.Errorf("published_at = %s is in the future", p.PublishedAt)
+	}
+	if thread := must[*app.Thread](t)(bob.app.Thread(ctx, victim.URL)); thread.Post.Content != "genuine" || thread.Post.Author.Domain != "alice.test" {
+		t.Errorf("alice's item = %+v", thread.Post)
 	}
 }
 
@@ -341,7 +372,7 @@ func TestSignaturesAreEnforced(t *testing.T) {
 	must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "secret", Audience: "direct", To: []string{"bob.test"}}))
 
 	// A signature that does not verify is refused outright, not treated as anonymous.
-	req, _ := http.NewRequest("GET", "https://alice.test/atoll/feed", nil)
+	req, _ := http.NewRequest("GET", "https://alice.test/feed.json", nil)
 	req.Header.Set("Signature-Agent", `sig="https://bob.test/.well-known/http-message-signatures-directory"`)
 	req.Header.Set("Signature-Input", `sig=("@method" "@target-uri" "signature-agent";key="sig");created=1;expires=2;keyid="nope";tag="web-bot-auth"`)
 	req.Header.Set("Signature", `sig=:AAAA:`)
@@ -353,9 +384,33 @@ func TestSignaturesAreEnforced(t *testing.T) {
 
 	// A Webmention claiming to be from Bob but unsigned is handled as one
 	// from outside Atoll, which cannot refer to restricted content at all.
-	res = w.fetch("POST", "https://alice.test/atoll/webmention", "application/x-www-form-urlencoded",
-		url.Values{"source": {"https://bob.test/p/x"}, "target": {"https://alice.test/p/nope"}}.Encode())
+	res = w.fetch("POST", "https://alice.test/webmention", "application/x-www-form-urlencoded",
+		url.Values{"source": {"https://bob.test/posts/x"}, "target": {"https://alice.test/posts/nope"}}.Encode())
 	if res.StatusCode != http.StatusBadRequest {
 		t.Errorf("a webmention for a missing target answered %d, want 400", res.StatusCode)
+	}
+}
+
+func TestMediaNeedsOnlyItsAddress(t *testing.T) {
+	w := newWorld(t, "alice", "bob")
+	alice := w.get("alice")
+	png := "\x89PNG\r\n\x1a\n rest of the file"
+	media := must[*app.Media](t)(alice.app.SaveMedia(ctx, strings.NewReader(png), ""))
+	status := func() int { return w.fetch("GET", media.URL, "", "").StatusCode }
+
+	if got := status(); got != http.StatusNotFound {
+		t.Errorf("an upload not posted yet answered %d, want 404", got)
+	}
+	if f := must[*app.MediaFile](t)(alice.app.OpenMedia(ctx, media.URL[strings.LastIndex(media.URL, "/")+1:], true)); !f.Private {
+		t.Error("an upload not posted yet may be kept by shared caches")
+	}
+	post := must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{
+		Content: "look", Audience: "direct", To: []string{"bob.test"}, Media: []string{media.ID}}))
+	if got := status(); got != http.StatusOK {
+		t.Errorf("media of a restricted post answered %d, want 200", got)
+	}
+	check(t, alice.app.DeletePost(ctx, post.URL))
+	if got := status(); got != http.StatusNotFound {
+		t.Errorf("media of a deleted post answered %d, want 404", got)
 	}
 }
