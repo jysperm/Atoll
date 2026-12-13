@@ -1,10 +1,11 @@
 import { useCallback, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { ArrowLeft, CircleAlert, Ellipsis, ExternalLink, Users } from 'lucide-react'
+import { ArrowLeft, CircleAlert, Ellipsis, ExternalLink, EyeOff, Globe, Users } from 'lucide-react'
 import { ApiError, call, errorMessage, useRefresh } from '../lib/api'
 import { displayName, personPath } from '../lib/format'
-import type { Connection, PostList } from '../lib/types'
+import type { Connection, FollowCounts, PostList } from '../lib/types'
+import { FollowNumbers } from '../components/Follows'
 import { LoadMore } from '../components/Layout'
 import { PostCard } from '../components/PostCard'
 import { Avatar, Badge, Button, Empty, ErrorNote, IconButton, Input, Loading, Menu, MovedNote, PageHeader, PersonLine, Segmented, useToast } from '../components/ui'
@@ -15,7 +16,8 @@ function cleanDomain(value: string): string {
 
 export function PeoplePage() {
   const navigate = useNavigate()
-  const [tab, setTab] = useState<'following' | 'followers'>('following')
+  const [params, setParams] = useSearchParams()
+  const tab = params.get('tab') === 'followers' ? 'followers' : 'following'
   const [domain, setDomain] = useState('')
   const list = useQuery({
     queryKey: ['person', tab],
@@ -49,7 +51,7 @@ export function PeoplePage() {
       <div className="border-b border-line px-4 py-2">
         <Segmented
           value={tab}
-          onChange={setTab}
+          onChange={(next) => setParams(next === 'followers' ? { tab: next } : {}, { replace: true })}
           options={[
             { value: 'following', label: 'Following' },
             { value: 'followers', label: 'Followers' },
@@ -78,6 +80,7 @@ export function PeoplePage() {
               </span>
             )}
             {person.moved_to && <Badge tone="accent">Moved</Badge>}
+            {tab === 'following' && person.silent && <Badge>Quietly</Badge>}
             {tab === 'following' && person.follows_you && <Badge>Follows you</Badge>}
             {tab === 'followers' && person.following && <Badge tone="accent">Following</Badge>}
           </Link>
@@ -108,6 +111,12 @@ export function PersonPage() {
     initialPageParam: '',
     getNextPageParam: (last) => last.next || undefined,
     enabled: !!person.data?.atoll,
+  })
+  const counts = useQuery({
+    queryKey: ['person', 'counts', address],
+    queryFn: () => call<FollowCounts>('person_counts', { domain: address }),
+    enabled: !!person.data?.atoll,
+    retry: false,
   })
   const { fetchNextPage, hasNextPage, isFetchingNextPage } = posts
   const loadMore = useCallback(() => void fetchNextPage(), [fetchNextPage])
@@ -143,7 +152,7 @@ export function PersonPage() {
     setBusy(true)
     try {
       await call('follow', { domain: address, silent })
-      await refresh('person', 'timeline')
+      await refresh('person', 'public', 'timeline')
       toast(silent ? `Following ${displayName(who)} quietly` : `Following ${displayName(who)}`)
     } catch (err) {
       toast(errorMessage(err))
@@ -155,7 +164,7 @@ export function PersonPage() {
     setBusy(true)
     try {
       await call('unfollow', { domain: address })
-      await refresh('person', 'timeline')
+      await refresh('person', 'public', 'timeline')
       toast(`Unfollowed ${displayName(who)}`)
     } catch (err) {
       toast(errorMessage(err))
@@ -186,17 +195,26 @@ export function PersonPage() {
               <Link to="/settings" className="inline-flex h-9.5 items-center rounded-full border border-line px-4.5 text-sm font-medium hover:bg-sunken">
                 Edit profile
               </Link>
-            ) : !who.atoll ? null : who.following ? (
-              <Button busy={busy} onClick={unfollow} className="group min-w-28">
-                <span className="group-hover:hidden">{who.silent ? 'Following quietly' : 'Following'}</span>
-                <span className="hidden text-danger group-hover:inline">Unfollow</span>
-              </Button>
-            ) : (
+            ) : !who.atoll ? null : (
               <>
-                <Button variant="primary" busy={busy} onClick={() => follow(false)}>
-                  Follow
-                </Button>
-                <Menu label="More ways to follow" items={[{ label: 'Follow quietly, without telling them', onSelect: () => follow(true) }]}>
+                {who.following ? (
+                  <Button busy={busy} onClick={unfollow} className="group min-w-28">
+                    <span className="group-hover:hidden">{who.silent ? 'Following quietly' : 'Following'}</span>
+                    <span className="hidden text-danger group-hover:inline">Unfollow</span>
+                  </Button>
+                ) : (
+                  <Button variant="primary" busy={busy} onClick={() => follow(false)}>
+                    Follow
+                  </Button>
+                )}
+                <Menu
+                  label="More"
+                  items={[
+                    who.following && who.silent
+                      ? { label: 'Follow publicly', icon: <Globe />, onSelect: () => follow(false) }
+                      : { label: 'Follow quietly', icon: <EyeOff />, onSelect: () => follow(true) },
+                  ]}
+                >
                   <Ellipsis className="size-5" />
                 </Menu>
               </>
@@ -209,6 +227,7 @@ export function PersonPage() {
           {who.follows_you && <Badge>Follows you</Badge>}
         </div>
         {who.summary && <p className="mt-3 whitespace-pre-wrap text-[15px]">{who.summary}</p>}
+        {counts.data && <FollowNumbers domain={address} counts={counts.data} />}
         {who.moved_to && (
           <MovedNote name={displayName(who)}>
             <Link to={personPath(who.moved_to)} className="font-medium text-accent hover:underline">

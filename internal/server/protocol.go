@@ -89,6 +89,22 @@ func (s *Server) handleFeed(w http.ResponseWriter, r *http.Request) {
 	w.Write(body)
 }
 
+func (s *Server) handleFollows(list string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !s.limit(w, r, "feed", 600) {
+			return
+		}
+		doc, err := s.app.FollowsDocument(r.Context(), list, r.URL.Query().Get("before"))
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Cache-Control", "public, max-age=60")
+		writeJSON(w, http.StatusOK, doc)
+	}
+}
+
 // pageOrData serves the page of an item or group at its URL, and its data at
 // the same URL followed by ".json".
 func (s *Server) pageOrData(data func(ctx context.Context, id, requester string) (any, error)) http.HandlerFunc {

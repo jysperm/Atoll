@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"time"
+
+	"github.com/jysperm/Atoll/internal/wire"
 )
 
 // Copies of other people's content that no pull keeps current are brought up
@@ -58,23 +60,36 @@ func (a *App) refreshInBackground(fn func(context.Context)) <-chan struct{} {
 // of the owner's items. A deletion is announced only once, by a Webmention
 // that may never have arrived.
 func (a *App) recheckMentions(ctx context.Context, target string) {
+	a.recheck(ctx, target, `
+		SELECT m.source, m.domain FROM mentions m LEFT JOIN remote_items r ON r.id = m.source
+		WHERE COALESCE(r.fetched_at, 0) <= ? AND m.target = ? AND m.external = 0 AND m.domain <> ?
+		ORDER BY COALESCE(r.fetched_at, 0), m.id`, target, a.cfg.Domain)
+}
+
+// recheckFollowers does the same for the owner's followers.
+func (a *App) recheckFollowers(ctx context.Context) {
+	a.recheck(ctx, a.HomeURL(), `
+		SELECT f.source, f.domain FROM followers f LEFT JOIN remote_items r ON r.id = f.source
+		WHERE COALESCE(r.fetched_at, 0) <= ?
+		ORDER BY COALESCE(r.fetched_at, 0), f.domain`)
+}
+
+// recheck verifies references to a target again. The query selects the source
+// and domain of those last fetched at or before its first argument.
+func (a *App) recheck(ctx context.Context, target, query string, args ...any) {
 	domains := map[string]string{}
 	var sources []string
-	a.each(ctx, `
-		SELECT m.source, m.domain FROM mentions m LEFT JOIN remote_items r ON r.id = m.source
-		WHERE m.target = ? AND m.external = 0 AND m.domain <> ? AND COALESCE(r.fetched_at, 0) <= ?
-		ORDER BY COALESCE(r.fetched_at, 0), m.id`,
-		[]any{target, a.cfg.Domain, a.now().Add(-refreshAge).UnixMilli()}, func(s scanner) error {
-			var source, domain string
-			if err := s.Scan(&source, &domain); err != nil {
-				return err
-			}
-			if len(sources) < maxRefreshed && a.claim(source, refreshAge) {
-				domains[source] = domain
-				sources = append(sources, source)
-			}
-			return nil
-		})
+	a.each(ctx, query, append([]any{a.now().Add(-refreshAge).UnixMilli()}, args...), func(s scanner) error {
+		var source, domain string
+		if err := s.Scan(&source, &domain); err != nil {
+			return err
+		}
+		if len(sources) < maxRefreshed && a.claim(source, refreshAge) {
+			domains[source] = domain
+			sources = append(sources, source)
+		}
+		return nil
+	})
 	if len(sources) == 0 {
 		return
 	}
@@ -97,27 +112,36 @@ func waitBriefly(ctx context.Context, done <-chan struct{}) {
 	}
 }
 
-// checkReactions asks whoever reacted to someone else's item whether they did,
-// since the list comes from the item's author alone. It returns the emoji
-// for each reaction that is confirmed and "" for each that is not. One that
-// has not been checked yet is absent.
-func (a *App) checkReactions(ctx context.Context, target string, urls []string) map[string]string {
-	confirmed := func(ctx context.Context) (emoji map[string]string, fresh map[string]bool) {
-		emoji, fresh = map[string]string{}, map[string]bool{}
+// checked is what came of asking for an item that someone else's list names.
+type checked struct {
+	confirmed bool
+	content   string
+}
+
+// checkListed asks for the items, reactions or follows, that a list on
+// someone else's instance says refer to a target, since the list is only that
+// instance's word. One that has not been checked yet is absent.
+func (a *App) checkListed(ctx context.Context, rel, target string, urls []string) map[string]checked {
+	out := map[string]checked{}
+	if len(urls) == 0 {
+		return out
+	}
+	confirmed := func(ctx context.Context) (content map[string]string, fresh map[string]bool) {
+		content, fresh = map[string]string{}, map[string]bool{}
 		a.each(ctx, `
 			SELECT r.id, r.content, r.fetched_at > ? FROM remote_items r
-			JOIN remote_refs rr ON rr.item_id = r.id AND rr.rel = 'reaction' AND rr.url = ?
-			WHERE r.disclosed = 1 AND r.deleted = 0 AND r.id IN (`+placeholders(len(urls))+`)`,
-			append([]any{a.now().Add(-refreshAge).UnixMilli(), target}, anys(urls)...), func(s scanner) error {
-				var id, e string
+			JOIN remote_refs rr ON rr.item_id = r.id AND rr.rel = ? AND rr.url = ?
+			WHERE (r.disclosed = 1 OR (r.type <> 'reaction' AND r.visibility = 'public')) AND r.deleted = 0 AND r.id IN (`+placeholders(len(urls))+`)`,
+			append([]any{a.now().Add(-refreshAge).UnixMilli(), rel, target}, anys(urls)...), func(s scanner) error {
+				var id, c string
 				var f bool
-				if err := s.Scan(&id, &e, &f); err != nil {
+				if err := s.Scan(&id, &c, &f); err != nil {
 					return err
 				}
-				emoji[id], fresh[id] = e, f
+				content[id], fresh[id] = c, f
 				return nil
 			})
-		return emoji, fresh
+		return content, fresh
 	}
 
 	_, fresh := confirmed(ctx)
@@ -130,20 +154,22 @@ func (a *App) checkReactions(ctx context.Context, target string, urls []string) 
 	if len(due) > 0 {
 		waitBriefly(ctx, a.refreshInBackground(func(ctx context.Context) {
 			a.parallel(due, func(u string) {
-				a.fetchItems(ctx, []string{u})
-				emoji, _ := confirmed(ctx)
+				// Follows are public: whoever is on a list need not learn
+				// who looked at it.
+				a.fetchItems(ctx, []string{u}, rel != wire.RelFollow)
+				found, _ := confirmed(ctx)
 				a.askedMu.Lock()
 				defer a.askedMu.Unlock()
-				if emoji[u] == "" {
-					a.denied[u] = a.now()
-				} else {
+				if _, ok := found[u]; ok {
 					delete(a.denied, u)
+				} else {
+					a.denied[u] = a.now()
 				}
 			})
 		}))
 	}
 
-	out, _ := confirmed(ctx)
+	found, _ := confirmed(ctx)
 	a.askedMu.Lock()
 	defer a.askedMu.Unlock()
 	for u, t := range a.denied {
@@ -152,8 +178,10 @@ func (a *App) checkReactions(ctx context.Context, target string, urls []string) 
 		}
 	}
 	for _, u := range urls {
-		if _, denied := a.denied[u]; denied && out[u] == "" {
-			out[u] = ""
+		if content, ok := found[u]; ok {
+			out[u] = checked{confirmed: true, content: content}
+		} else if _, denied := a.denied[u]; denied {
+			out[u] = checked{}
 		}
 	}
 	return out
@@ -210,6 +238,6 @@ func (a *App) refreshShown(ctx context.Context, tl *Timeline) {
 		return nil
 	})
 	if len(ids) > 0 {
-		a.refreshInBackground(func(ctx context.Context) { a.fetchItems(ctx, ids) })
+		a.refreshInBackground(func(ctx context.Context) { a.fetchItems(ctx, ids, true) })
 	}
 }

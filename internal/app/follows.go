@@ -14,8 +14,8 @@ type Connection struct {
 	Atoll      bool   `json:"atoll" jsonschema:"the domain runs an Atoll instance"`
 	Self       bool   `json:"self,omitempty"`
 	Following  bool   `json:"following" jsonschema:"the owner follows this person"`
-	Silent     bool   `json:"silent,omitempty" jsonschema:"the owner follows them without having told them"`
-	FollowsYou bool   `json:"follows_you" jsonschema:"this person has announced that they follow the owner"`
+	Silent     bool   `json:"silent,omitempty" jsonschema:"the owner follows them without telling anyone"`
+	FollowsYou bool   `json:"follows_you" jsonschema:"this person has said that they follow the owner"`
 	MovedTo    string `json:"moved_to,omitempty" jsonschema:"the domain this person says they have moved to; following them there is up to the owner"`
 	LastError  string `json:"last_error,omitempty" jsonschema:"why their feed could not be pulled last time, if it failed"`
 }
@@ -30,7 +30,7 @@ func (a *App) connection(ctx context.Context, p Person, atoll bool) Connection {
 	if a.db.QueryRowContext(ctx, `SELECT silent FROM follows WHERE domain = ?`, p.Domain).Scan(&c.Silent) == nil {
 		c.Following = true
 	}
-	a.db.QueryRowContext(ctx, `SELECT active FROM followers WHERE domain = ?`, p.Domain).Scan(&c.FollowsYou)
+	a.db.QueryRowContext(ctx, `SELECT 1 FROM followers WHERE domain = ?`, p.Domain).Scan(&c.FollowsYou)
 	a.db.QueryRowContext(ctx, `SELECT moved_to FROM peers WHERE domain = ?`, p.Domain).Scan(&c.MovedTo)
 	a.db.QueryRowContext(ctx, `SELECT last_error FROM sources WHERE domain = ? AND group_url = ''`, p.Domain).Scan(&c.LastError)
 	return c
@@ -61,8 +61,11 @@ func (a *App) LookupPerson(ctx context.Context, domain string) (*Connection, err
 	return &c, nil
 }
 
-// Follow subscribes to a person's feed. Unless silent, they are told.
-func (a *App) Follow(ctx context.Context, domain string, silent bool) (*Connection, error) {
+// Follow subscribes to a person's feed. Unless silent, the owner says so
+// publicly and the person is told. For someone already followed it changes
+// between the two, but only when silent is given: asking once more to follow
+// someone must not make a silent follow public.
+func (a *App) Follow(ctx context.Context, domain string, want *bool) (*Connection, error) {
 	domain, err := a.NormalizeDomain(domain)
 	if err != nil {
 		return nil, err
@@ -84,7 +87,8 @@ func (a *App) Follow(ctx context.Context, domain string, silent bool) (*Connecti
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
-		if already && (silent || !wasSilent) {
+		silent := want != nil && *want
+		if already && (want == nil || silent == wasSilent) {
 			return nil
 		}
 		if _, err := tx.ExecContext(ctx, `
@@ -100,9 +104,11 @@ func (a *App) Follow(ctx context.Context, domain string, silent bool) (*Connecti
 			return err
 		}
 		if silent {
-			return nil
+			return a.withdrawFollow(ctx, tx, domain)
 		}
-		return a.actionItem(ctx, tx, domain, wire.Ref{Rel: wire.RelFollow, URL: a.homeOf(domain)})
+		_, err = a.insertItem(ctx, tx, &itemSpec{typ: typeFollow, audience: audiencePublic, publishedAt: a.nowMs(), notify: true,
+			refs: []wire.Ref{{Rel: wire.RelFollow, URL: a.homeOf(domain)}}})
+		return err
 	})
 	if err != nil {
 		return nil, err
@@ -110,6 +116,24 @@ func (a *App) Follow(ctx context.Context, domain string, silent bool) (*Connecti
 	wake(a.wakeSync)
 	wake(a.wakeOutbox)
 	return a.LookupPerson(ctx, domain)
+}
+
+// withdrawFollow removes the item that says the owner follows someone, if
+// there is one, and tells them. Like a reaction it leaves no marker, so that
+// whoever checks it finds nothing.
+func (a *App) withdrawFollow(ctx context.Context, tx *sql.Tx, domain string) error {
+	home := a.homeOf(domain)
+	var id string
+	err := tx.QueryRowContext(ctx, `
+		DELETE FROM items WHERE type = 'follow' AND id IN (SELECT item_id FROM item_refs WHERE rel = 'follow' AND url = ?)
+		RETURNING id`, home).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return a.queueWebmention(ctx, tx, a.itemURL(id), home)
 }
 
 // Unfollow stops pulling a person's feed. They are told only if they had
@@ -120,14 +144,6 @@ func (a *App) Unfollow(ctx context.Context, domain string) error {
 		return err
 	}
 	err = a.tx(ctx, func(tx *sql.Tx) error {
-		var silent bool
-		err := tx.QueryRowContext(ctx, `SELECT silent FROM follows WHERE domain = ?`, domain).Scan(&silent)
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
 		for _, stmt := range []string{
 			`DELETE FROM follows WHERE domain = ?`,
 			`DELETE FROM sources WHERE domain = ? AND group_url = ''`,
@@ -137,10 +153,7 @@ func (a *App) Unfollow(ctx context.Context, domain string) error {
 				return err
 			}
 		}
-		if silent {
-			return nil
-		}
-		return a.actionItem(ctx, tx, domain, wire.Ref{Rel: wire.RelUnfollow, URL: a.homeOf(domain)})
+		return a.withdrawFollow(ctx, tx, domain)
 	})
 	if err != nil {
 		return err
@@ -177,9 +190,10 @@ func (a *App) Following(ctx context.Context) ([]Connection, error) {
 	return a.connections(ctx, `SELECT domain FROM follows ORDER BY created_at DESC`)
 }
 
-// Followers lists the people who have announced that they follow the owner.
+// Followers lists the people who have said that they follow the owner.
 func (a *App) Followers(ctx context.Context) ([]Connection, error) {
-	return a.connections(ctx, `SELECT domain FROM followers WHERE active = 1 ORDER BY event_at DESC`)
+	a.recheckFollowers(ctx)
+	return a.connections(ctx, `SELECT domain FROM followers ORDER BY followed_at DESC, domain DESC`)
 }
 
 // PersonPosts lists a person's content as far as this instance has it. For

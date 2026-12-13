@@ -357,6 +357,9 @@ func (a *App) dropMention(ctx context.Context, source, target string) error {
 	if err := a.touchReplies(ctx, source, target); err != nil {
 		return err
 	}
+	if err := a.dropFollower(ctx, source, target); err != nil {
+		return err
+	}
 	_, err := a.db.ExecContext(ctx, `DELETE FROM mentions WHERE source = ? AND target = ?`, source, target)
 	if err == nil {
 		_, err = a.db.ExecContext(ctx, `
@@ -410,9 +413,11 @@ func (a *App) verifyMention(ctx context.Context, signer, source, target string) 
 		}
 		refersToTarget = true
 		switch ref.Rel {
-		case wire.RelFollow, wire.RelUnfollow:
-			if kind == "home" {
-				if err := a.followerEvent(ctx, signer, ref.Rel == wire.RelFollow, eventAt); err != nil {
+		case wire.RelFollow:
+			// The list of followers is public, so it takes no one who has not
+			// said it publicly.
+			if kind == "home" && meta.Visibility != wire.VisibilityRestricted {
+				if err := a.addFollower(ctx, signer, source, eventAt); err != nil {
 					return err
 				}
 			}
@@ -512,6 +517,11 @@ func (a *App) verifyMention(ctx context.Context, signer, source, target string) 
 }
 
 func (a *App) fetchItem(ctx context.Context, domain, id string) (*wire.Item, error) {
+	return a.fetchItemAs(ctx, domain, id, true)
+}
+
+// fetchItemAs fetches an item with or without saying who asks.
+func (a *App) fetchItemAs(ctx context.Context, domain, id string, signed bool) (*wire.Item, error) {
 	if a.isSelf(domain) {
 		posts, err := a.loadOwn(ctx, `WHERE i.id = ?`, strings.TrimPrefix(id, a.itemURL("")))
 		if err != nil {
@@ -528,13 +538,13 @@ func (a *App) fetchItem(ctx context.Context, domain, id string) (*wire.Item, err
 		return nil, ErrNotFound
 	}
 	var item wire.Item
-	status, err := a.getJSON(ctx, id+".json", true, &item)
+	status, err := a.getJSON(ctx, id+".json", signed, &item)
 	if err != nil {
 		return nil, err
 	}
 	if status == http.StatusNotFound {
-		// Other items leave a marker when they are deleted; reactions do not.
-		if _, err := a.db.ExecContext(ctx, `DELETE FROM remote_items WHERE id = ? AND type = 'reaction'`, id); err != nil {
+		// Other items leave a marker when they are deleted; reactions and follows do not.
+		if _, err := a.db.ExecContext(ctx, `DELETE FROM remote_items WHERE id = ? AND type IN ('reaction', 'follow')`, id); err != nil {
 			return nil, err
 		}
 		return nil, ErrNotFound
@@ -551,23 +561,35 @@ func (a *App) fetchItem(ctx context.Context, domain, id string) (*wire.Item, err
 	return &item, nil
 }
 
-func (a *App) followerEvent(ctx context.Context, domain string, follows bool, eventAt int64) error {
+// addFollower records who follows the owner, and which item says so. Someone
+// who stopped and follows again has a new item, and the Webmentions about the
+// two can arrive in any order.
+func (a *App) addFollower(ctx context.Context, domain, source string, at int64) error {
 	if a.isSelf(domain) {
 		return nil
 	}
-	res, err := a.db.ExecContext(ctx, `
-		INSERT INTO followers (domain, active, event_at) VALUES (?, ?, ?)
-		ON CONFLICT (domain) DO UPDATE SET active = excluded.active, event_at = excluded.event_at
-		WHERE excluded.event_at >= followers.event_at AND excluded.active <> followers.active`,
-		domain, follows, eventAt)
+	res, err := a.db.ExecContext(ctx, `INSERT OR IGNORE INTO followers (domain, source, followed_at) VALUES (?, ?, ?)`, domain, source, at)
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n > 0 && follows {
+	if n, _ := res.RowsAffected(); n > 0 {
 		a.peer(ctx, domain, peerDocMaxAge)
 		a.notifyAgain(ctx, "follow", domain, "", "", "")
+		return nil
 	}
-	return nil
+	_, err = a.db.ExecContext(ctx, `UPDATE followers SET source = ?1, followed_at = ?2 WHERE domain = ?3 AND source <> ?1 AND followed_at <= ?2`,
+		source, at, domain)
+	return err
+}
+
+// dropFollower removes the follower an item stood for, unless a later item
+// has taken its place.
+func (a *App) dropFollower(ctx context.Context, source, target string) error {
+	if d, ok := a.domainOfHome(target); !ok || !a.isSelf(d) {
+		return nil
+	}
+	_, err := a.db.ExecContext(ctx, `DELETE FROM followers WHERE source = ?`, source)
+	return err
 }
 
 // verifyOutsideMention checks a Webmention from a site that is not an Atoll

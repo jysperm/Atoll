@@ -50,9 +50,9 @@ func TestFollowAndVisibility(t *testing.T) {
 	alice, bob, carol := w.get("alice"), w.get("bob"), w.get("carol")
 
 	// Alice follows Carol, so Carol is among "people Alice follows".
-	must[*app.Connection](t)(alice.app.Follow(ctx, "carol.test", false))
-	must[*app.Connection](t)(bob.app.Follow(ctx, "alice.test", false))
-	must[*app.Connection](t)(carol.app.Follow(ctx, "alice.test", true))
+	must[*app.Connection](t)(alice.app.Follow(ctx, "carol.test", new(false)))
+	must[*app.Connection](t)(bob.app.Follow(ctx, "alice.test", new(false)))
+	must[*app.Connection](t)(carol.app.Follow(ctx, "alice.test", new(true)))
 
 	must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "hello world"}))
 	must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "for people I follow", Audience: "following"}))
@@ -71,7 +71,7 @@ func TestFollowAndVisibility(t *testing.T) {
 	}
 	wantTexts(t, feedTexts(feed), []string{"hello world"}, []string{"for people I follow", "just for bob"})
 
-	// Bob announced his follow; Carol followed silently.
+	// Bob followed openly; Carol followed silently.
 	followers := must[[]app.Connection](t)(alice.app.Followers(ctx))
 	if len(followers) != 1 || followers[0].Domain != "bob.test" {
 		t.Errorf("followers = %+v, want only bob", followers)
@@ -81,7 +81,7 @@ func TestFollowAndVisibility(t *testing.T) {
 		t.Errorf("notifications = %+v, want one follow", notes.Notifications)
 	}
 
-	// Unfollowing is a new message, and Alice's list follows it.
+	// Alice's list follows when Bob stops.
 	check(t, bob.app.Unfollow(ctx, "alice.test"))
 	w.settle()
 	if followers := must[[]app.Connection](t)(alice.app.Followers(ctx)); len(followers) != 0 {
@@ -95,7 +95,7 @@ func TestFollowAndVisibility(t *testing.T) {
 func TestEditAndDeletePropagate(t *testing.T) {
 	w := newWorld(t, "alice", "bob")
 	alice, bob := w.get("alice"), w.get("bob")
-	must[*app.Connection](t)(bob.app.Follow(ctx, "alice.test", false))
+	must[*app.Connection](t)(bob.app.Follow(ctx, "alice.test", new(false)))
 
 	post := must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "first draft"}))
 	keep := must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "staying"}))
@@ -126,7 +126,7 @@ func TestEditAndDeletePropagate(t *testing.T) {
 func TestReplyReactionAndModeration(t *testing.T) {
 	w := newWorld(t, "alice", "bob", "carol")
 	alice, bob, carol := w.get("alice"), w.get("bob"), w.get("carol")
-	must[*app.Connection](t)(bob.app.Follow(ctx, "alice.test", false))
+	must[*app.Connection](t)(bob.app.Follow(ctx, "alice.test", new(false)))
 
 	post := must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "the reef is beautiful"}))
 	w.settle()
@@ -211,7 +211,7 @@ func TestReplyReactionAndModeration(t *testing.T) {
 func TestReplyKeepsToTheSameCircle(t *testing.T) {
 	w := newWorld(t, "alice", "bob", "carol")
 	alice, bob := w.get("alice"), w.get("bob")
-	must[*app.Connection](t)(bob.app.Follow(ctx, "alice.test", false))
+	must[*app.Connection](t)(bob.app.Follow(ctx, "alice.test", new(false)))
 
 	private := must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{
 		Content: "between us", Audience: "direct", To: []string{"bob.test"}}))
@@ -244,7 +244,7 @@ func TestReplyKeepsToTheSameCircle(t *testing.T) {
 func TestIncrementalSyncPaging(t *testing.T) {
 	w := newWorld(t, "alice", "bob")
 	alice, bob := w.get("alice"), w.get("bob")
-	must[*app.Connection](t)(bob.app.Follow(ctx, "alice.test", true))
+	must[*app.Connection](t)(bob.app.Follow(ctx, "alice.test", new(true)))
 	w.settle()
 
 	// More changes than fit in one response.
@@ -294,7 +294,7 @@ func TestIncrementalSyncPaging(t *testing.T) {
 func TestImportedHistoryReachesFollowers(t *testing.T) {
 	w := newWorld(t, "alice", "bob")
 	alice, bob := w.get("alice"), w.get("bob")
-	must[*app.Connection](t)(bob.app.Follow(ctx, "alice.test", true))
+	must[*app.Connection](t)(bob.app.Follow(ctx, "alice.test", new(true)))
 	w.settle()
 	must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "from 2019", PublishedAt: "2019-05-01T12:00:00Z"}))
 	w.settle()
@@ -306,14 +306,14 @@ func TestImportedHistoryReachesFollowers(t *testing.T) {
 func TestPeopleFollowedLaterGetEarlierContent(t *testing.T) {
 	w := newWorld(t, "alice", "bob", "carol")
 	alice, bob, carol := w.get("alice"), w.get("bob"), w.get("carol")
-	must[*app.Connection](t)(bob.app.Follow(ctx, "alice.test", false))
-	must[*app.Connection](t)(carol.app.Follow(ctx, "alice.test", false))
+	must[*app.Connection](t)(bob.app.Follow(ctx, "alice.test", new(false)))
+	must[*app.Connection](t)(carol.app.Follow(ctx, "alice.test", new(false)))
 	must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "for friends", Audience: "following"}))
 	w.settle()
 	w.settle()
 	wantTexts(t, timelineTexts(t, bob, app.TimelineQuery{}), nil, []string{"for friends"})
 
-	must[*app.Connection](t)(alice.app.Follow(ctx, "bob.test", false))
+	must[*app.Connection](t)(alice.app.Follow(ctx, "bob.test", new(false)))
 	w.settle()
 	wantTexts(t, timelineTexts(t, bob, app.TimelineQuery{}), []string{"for friends"}, nil)
 	wantTexts(t, timelineTexts(t, carol, app.TimelineQuery{}), nil, []string{"for friends"})
@@ -343,7 +343,7 @@ func TestSpoofedItemsAreDropped(t *testing.T) {
 			http.NotFound(rw, r)
 		}
 	})
-	must[*app.Connection](t)(bob.app.Follow(ctx, "mallory.test", true))
+	must[*app.Connection](t)(bob.app.Follow(ctx, "mallory.test", new(true)))
 	w.settle()
 
 	tl := must[*app.Timeline](t)(bob.app.Timeline(ctx, app.TimelineQuery{View: "chronological"}))

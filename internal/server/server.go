@@ -72,6 +72,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /.well-known/atoll", s.handleInstance)
 	mux.HandleFunc("GET /.well-known/http-message-signatures-directory", s.handleKeys)
 	mux.HandleFunc("GET /feed.json", s.handleFeed)
+	mux.HandleFunc("GET /followers.json", s.handleFollows(app.ListFollowers))
+	mux.HandleFunc("GET /following.json", s.handleFollows(app.ListFollowing))
 	mux.HandleFunc("GET /posts/{id}", s.pageOrData(s.handleItem))
 	mux.HandleFunc("GET /groups/{id}", s.pageOrData(s.handleGroup))
 	mux.HandleFunc("POST /webmention", s.handleWebmention)

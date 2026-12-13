@@ -32,17 +32,18 @@ function ProfileSection() {
   const fileInput = useRef<HTMLInputElement>(null)
   const [name, setName] = useState(viewer.profile.name)
   const [summary, setSummary] = useState(viewer.profile.summary)
+  const [showFollowing, setShowFollowing] = useState(!!viewer.profile.show_following)
   const [avatar, setAvatar] = useState<{ id: string; url: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [error, setError] = useState('')
 
-  const changed = name !== viewer.profile.name || summary !== viewer.profile.summary || avatar !== null
+  const changed = name !== viewer.profile.name || summary !== viewer.profile.summary || showFollowing !== !!viewer.profile.show_following || avatar !== null
   const save = async () => {
     setBusy(true)
     setError('')
     try {
-      await call<Profile>('profile_update', { name: name.trim(), summary: summary.trim(), ...(avatar ? { avatar: avatar.id } : {}) })
+      await call<Profile>('profile_update', { name: name.trim(), summary: summary.trim(), show_following: showFollowing, ...(avatar ? { avatar: avatar.id } : {}) })
       setAvatar(null)
       await Promise.all([client.invalidateQueries({ queryKey: ['session'] }), client.invalidateQueries({ queryKey: ['public'] })])
       toast('Profile saved')
@@ -91,6 +92,13 @@ function ProfileSection() {
           <Field label="About you">
             <Textarea value={summary} onChange={(event) => setSummary(event.target.value)} rows={3} maxLength={500} />
           </Field>
+          <label className="flex cursor-pointer items-start gap-3">
+            <input type="checkbox" className="mt-1 accent-(--color-accent)" checked={showFollowing} onChange={(event) => setShowFollowing(event.target.checked)} />
+            <span>
+              <span className="block text-sm font-medium">Show who I follow</span>
+              <span className="block text-[13px] text-muted">Otherwise others only see how many. People you follow quietly are never shown or counted.</span>
+            </span>
+          </label>
           <ErrorNote>{error}</ErrorNote>
           <Button variant="primary" busy={busy || uploading} disabled={!changed || !name.trim()} onClick={save}>
             Save profile

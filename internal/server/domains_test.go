@@ -31,19 +31,19 @@ func TestRedirectedDomain(t *testing.T) {
 	if c := must[*app.Connection](t)(bob.app.LookupPerson(ctx, "older.test")); c.Domain != "alice.test" || !c.Atoll {
 		t.Errorf("looking up a redirecting domain found %+v, want alice.test", c)
 	}
-	if c := must[*app.Connection](t)(bob.app.Follow(ctx, "www.alice.test", false)); c.Domain != "alice.test" || !c.Following {
+	if c := must[*app.Connection](t)(bob.app.Follow(ctx, "www.alice.test", new(false))); c.Domain != "alice.test" || !c.Following {
 		t.Errorf("following a redirecting domain gave %+v, want alice.test", c)
 	}
 	if list := must[[]app.Connection](t)(bob.app.Following(ctx)); len(list) != 1 || list[0].Domain != "alice.test" {
 		t.Errorf("bob follows %+v, want alice.test alone", list)
 	}
-	if _, err := bob.app.Follow(ctx, "loop1.test", false); err == nil {
+	if _, err := bob.app.Follow(ctx, "loop1.test", new(false)); err == nil {
 		t.Error("followed a domain that redirects in a loop")
 	}
 	if c := must[*app.Connection](t)(bob.app.LookupPerson(ctx, "fake.test")); c.Domain != "fake.test" || c.Atoll {
 		t.Errorf("a document of another domain was believed: %+v", c)
 	}
-	if _, err := alice.app.Follow(ctx, "www.alice.test", false); err == nil {
+	if _, err := alice.app.Follow(ctx, "www.alice.test", new(false)); err == nil {
 		t.Error("alice followed herself through a redirect")
 	}
 
@@ -65,8 +65,8 @@ func TestRedirectedDomain(t *testing.T) {
 func TestMovedDomain(t *testing.T) {
 	w := newWorld(t, "alice", "bob", "carol", "dave")
 	alice, bob, carol, dave := w.get("alice"), w.get("bob"), w.get("carol"), w.get("dave")
-	must[*app.Connection](t)(bob.app.Follow(ctx, "alice.test", false))
-	must[*app.Connection](t)(carol.app.Follow(ctx, "alice.test", true))
+	must[*app.Connection](t)(bob.app.Follow(ctx, "alice.test", new(false)))
+	must[*app.Connection](t)(carol.app.Follow(ctx, "alice.test", new(true)))
 	must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "from the old place"}))
 	w.settle()
 
@@ -128,7 +128,7 @@ func TestMovedDomain(t *testing.T) {
 	}
 
 	// Someone who follows later is not notified, but sees it on looking her up.
-	if c := must[*app.Connection](t)(dave.app.Follow(ctx, "alice.test", false)); c.Domain != "alice.test" || c.MovedTo != "carol.test" {
+	if c := must[*app.Connection](t)(dave.app.Follow(ctx, "alice.test", new(false))); c.Domain != "alice.test" || c.MovedTo != "carol.test" {
 		t.Errorf("dave's view of alice = %+v", c)
 	}
 	w.settle()
@@ -164,7 +164,7 @@ func TestMovedDomain(t *testing.T) {
 func TestMovedDomainWithoutInstance(t *testing.T) {
 	w := newWorld(t, "alice", "bob")
 	bob := w.get("bob")
-	must[*app.Connection](t)(bob.app.Follow(ctx, "alice.test", false))
+	must[*app.Connection](t)(bob.app.Follow(ctx, "alice.test", new(false)))
 	w.settle()
 	w.hosts["alice.test"] = staticDoc(`{"atoll": "0.1", "domain": "alice.test", "name": "Alice", "moved_to": "new.test"}`)
 	w.hosts["new.test"] = staticDoc(`{"atoll": "0.1", "domain": "new.test", "moved_from": ["alice.test"]}`)
@@ -181,7 +181,7 @@ func TestProxyInFrontOfAStoppedInstance(t *testing.T) {
 	w := newWorld(t, "alice", "bob")
 	alice, bob := w.get("alice"), w.get("bob")
 	post := must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "low tide"}))
-	must[*app.Connection](t)(alice.app.Follow(ctx, "bob.test", false))
+	must[*app.Connection](t)(alice.app.Follow(ctx, "bob.test", new(false)))
 	must[*app.Post](t)(bob.app.CreatePost(ctx, app.PostInput{Content: "seen it", Refs: []wire.Ref{{Rel: "reply", URL: post.URL}}}))
 	must[*app.OwnReaction](t)(bob.app.React(ctx, app.ReactInput{URL: post.URL, Emoji: "👀", Public: true}))
 	group := must[*app.Group](t)(bob.app.CreateGroup(ctx, app.GroupInput{Slug: "harbour", Name: "Harbour"}))
@@ -205,7 +205,7 @@ func TestProxyInFrontOfAStoppedInstance(t *testing.T) {
 
 	// What alice says meanwhile arrives once bob is back.
 	check(t, alice.app.Unfollow(ctx, "bob.test"))
-	must[*app.Connection](t)(alice.app.Follow(ctx, "bob.test", false))
+	must[*app.Connection](t)(alice.app.Follow(ctx, "bob.test", new(false)))
 	must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "are you there?", Audience: "direct", To: []string{"bob.test"},
 		Refs: []wire.Ref{{Rel: "mention", URL: "https://bob.test/"}}}))
 	check(t, alice.app.Refresh(ctx))

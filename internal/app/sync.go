@@ -221,7 +221,7 @@ func (a *App) fetchReferenced(ctx context.Context) {
 			}
 			return nil
 		})
-	a.fetchItems(ctx, ids)
+	a.fetchItems(ctx, ids, true)
 }
 
 // storeRemoteItem keeps a copy of an item received from domain. Items that

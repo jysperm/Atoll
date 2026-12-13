@@ -76,6 +76,8 @@ Every instance serves the protocol at the same fixed paths. They cannot be confi
 | `/.well-known/atoll` | Instance document |
 | `/.well-known/http-message-signatures-directory` | Public keys |
 | `/feed.json` | The feed, including what is posted in groups |
+| `/followers.json` | Who follows the owner |
+| `/following.json` | How many people the owner follows, and optionally who |
 | `/posts/{id}` | The page of an item; also the item's URL |
 | `/posts/{id}.json` | The item itself |
 | `/groups/{slug}` | The page of a group; also the group's URL |
@@ -158,7 +160,7 @@ Times are RFC 3339 and may carry fractional seconds. The standard JSON Feed fiel
 
 Members of `_atoll`, all optional:
 
-- `type`: a hint for rendering. Defined values are `note` (the default), `article` (long form, has a `title`), `reaction` and `status` (a change to the author's personal status). Unknown values are treated as `note`.
+- `type`: a hint for rendering. Defined values are `note` (the default), `article` (long form, has a `title`), `reaction`, `follow` and `status` (a change to the author's personal status). Unknown values are treated as `note`.
 - `visibility`: `public` (the default) or `restricted`. It tells the reader whether the item was served to them because of who they are. It does not say who else can see the item.
 - `group`: the URL of the group the item is posted in.
 - `refs`: what the item refers to. Each entry has a `rel` and a `url`.
@@ -174,17 +176,16 @@ Defined `rel` values:
 | `reaction` | A reaction. See Reactions | An item |
 | `quote` | The item quotes something | An item, or any web page |
 | `mention` | The item is addressed to a person | `https://{domain}/` |
-| `follow` | The author follows a person | `https://{domain}/` |
-| `unfollow` | The author no longer follows a person | `https://{domain}/` |
+| `follow` | The author follows a person. See Follows | `https://{domain}/` |
 | `invite` | A group owner invites a person | A group |
 | `join` | The author joins, or asks to join, a group | A group |
 | `leave` | The author leaves a group | A group |
 
 Unknown `rel` values are ignored. A referenced item is never copied into the referring item: readers fetch it from its own domain.
 
-An item that exists only to carry a `follow`, `unfollow`, `invite`, `join` or `leave` reference has empty content. Its audience is the one party concerned: the person followed or invited, or the owner of the group joined or left. It is not served to anyone else, also when the group is public, and clients need not display it.
+An item that exists only to carry an `invite`, `join` or `leave` reference has empty content. Its audience is the one party concerned: the person invited, or the owner of the group joined or left. It is not served to anyone else, also when the group is public, and clients need not display it.
 
-A change of state is always a new item, never the deletion of an earlier one: leaving a group is a `leave` item, not the removal of the `join` item. For one author and one target, the most recent of `join` and `leave`, or of `follow` and `unfollow`, is the one in effect.
+Leaving a group is a new `leave` item, not the removal of the `join` item. For one author and one group, the most recent of the two is the one in effect.
 
 ### Reactions
 
@@ -208,6 +209,44 @@ A reaction is an item whose `type` is `reaction`, whose `content_text` is a sing
 - A reaction that was taken back leaves no marker, since it has no content to speak of. It is gone from the feed, and asking for it by `id` returns `404`. The target's author learns of it through Webmention and takes it off the reply list.
 - A subscriber that finds a public reaction in a feed can fetch the target from its author and show it to its owner. This takes the place of a repost. Since nothing in the feed says that a reaction was taken back, the subscriber asks for the reaction by `id` again when its owner looks at the target, and forgets it on a `404`.
 - Other emoji than the ones an implementation offers are valid.
+
+### Follows
+
+A follow is a public item whose `type` is `follow`, with empty content and one `follow` reference:
+
+```json
+{
+  "id": "m1x7gd3v8k5t",
+  "content_text": "",
+  "date_published": "2026-12-12T09:30:00Z",
+  "_atoll": {
+    "type": "follow",
+    "refs": [{ "rel": "follow", "url": "https://alice.example/" }]
+  }
+}
+```
+
+- It is in no feed and has no page. It is served by `id`, to anyone.
+- Unfollowing removes it. Like a reaction it leaves no marker: asking for it returns `404`, and the person followed learns of it through Webmention. Following again is a new item.
+- Someone who follows without wanting it known publishes no such item and sends no Webmention. They only pull the feed.
+
+`GET /followers.json` and `GET /following.json` list the follows of others that the owner's instance has recorded, and the owner's own:
+
+```json
+{
+  "total": 3021,
+  "items": [
+    { "domain": "bob.example", "url": "https://bob.example/posts/m1x7gd3v8k5t", "date": "2026-12-12T09:30:00Z" }
+  ],
+  "next_url": "https://alice.example/followers.json?before=…"
+}
+```
+
+- `domain` is the other person, and `url` the follow item, which is always on the follower's domain. Entries are newest first, with further pages in `next_url` as in a feed.
+- `total` is the number of entries on all pages together. Follows that were not published are in neither.
+- The list of followers is always complete, so anyone can count it, and can check an entry by fetching its `url`. A list of followers without entries means no followers, whatever `total` says.
+- In `/following.json`, `items` is optional. Without it the owner only says how many people they follow.
+- Both are the same for everyone, so requests need no signature.
 
 ### Reply Lists
 
@@ -242,7 +281,7 @@ An item the requester may not see, and an item that does not exist, both return 
 
 ### Deletion
 
-A deleted item stays in place as a marker, so that others can learn its state from its id. Reactions are the exception; see Reactions.
+A deleted item stays in place as a marker, so that others can learn its state from its id. Reactions and follows are the exception; see there.
 
 ```json
 {
@@ -292,7 +331,7 @@ A feed never reveals that something was withheld. A requester asking for a group
 
 A subscriber asks for what is new with `since={time}`, and decides itself how far back to ask. The response holds the items for which any of these happened at or after that time:
 
-- The item was published, edited or deleted. Deleted items appear as markers, except for reactions, which are just gone. This is the time of the change on the author's instance, not `date_published`: history imported today is new today.
+- The item was published, edited or deleted. Deleted items appear as markers, except for reactions and follows, which are just gone. This is the time of the change on the author's instance, not `date_published`: history imported today is new today.
 - The item's reply list changed: there is a new reply or public reaction, or one is gone.
 - The requester gained access to the item: the author followed them, or the author's instance learned that they are a member of the group. Someone who gains access therefore receives earlier items too.
 
@@ -323,10 +362,10 @@ The sender sends the Webmention again whenever the source item is edited or dele
 
 A Webmention carries only the two URLs. It says that `source` refers to `target`, not how. The receiver fetches `source` as an item, with a signed request, checks that its `refs` contain `target`, and reads the kind of interaction from that entry's `rel`. A new kind of interaction is therefore a new `rel` value, with no change to the endpoint. For this to work on a restricted item, the item's audience must include the receiver.
 
-- If the check passes, the receiver records the reference: a reply or reaction under the target item, a mention for its owner, a follow or unfollow, an invitation, or a join or leave.
-- If the item is deleted, no longer refers to `target`, or is answered with the instance's own `404` (see Paths), the receiver removes the reply, reaction or mention it recorded.
+- If the check passes, the receiver records the reference: a reply or reaction under the target item, a mention for its owner, a follow, an invitation, or a join or leave. A follow that is restricted is ignored, since the list of followers is public.
+- If the item is deleted, no longer refers to `target`, or is answered with the instance's own `404` (see Paths), the receiver removes the reply, reaction, mention or follow it recorded.
 
-A Webmention can get lost, for example while the receiver is down for long. The receiver may therefore verify what it recorded again at any time. Atoll does so for the replies and reactions to an item when its author opens it, for each at most once every five minutes.
+A Webmention can get lost, for example while the receiver is down for long. The receiver may therefore verify what it recorded again at any time. Atoll does so for the replies and reactions to an item when its author opens it, and for the followers when the owner looks at them, for each at most once every five minutes.
 
 ### Outside Atoll
 

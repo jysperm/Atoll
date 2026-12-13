@@ -44,7 +44,7 @@ func follow(t *testing.T, w *world, pairs ...string) {
 	t.Helper()
 	for _, pair := range pairs {
 		who, whom, _ := strings.Cut(pair, ">")
-		must[*app.Connection](t)(w.get(who).app.Follow(ctx, whom+".test", true))
+		must[*app.Connection](t)(w.get(who).app.Follow(ctx, whom+".test", new(true)))
 	}
 	w.settle()
 }

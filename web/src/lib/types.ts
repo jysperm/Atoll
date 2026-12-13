@@ -14,6 +14,7 @@ export interface Profile {
   avatar?: string
   moved_to?: string
   moved_from?: string[]
+  show_following?: boolean
 }
 
 export interface Media {
@@ -230,9 +231,19 @@ export interface Credentials {
   tokens: Credential[]
 }
 
-export interface PublicProfile {
-  profile: Profile
+export interface FollowCounts {
   following: number
   followers: number
+  show_following: boolean
+}
+
+export interface FollowList {
+  total: number
+  people: (Person & { unconfirmed?: boolean })[]
+  next?: string
+}
+
+export interface PublicProfile extends FollowCounts {
+  profile: Profile
   feed_url: string
 }

@@ -217,7 +217,7 @@ interface Connection extends Person {
   atoll: boolean          // the domain runs Atoll
   self?: boolean          // this is the owner
   following: boolean
-  silent?: boolean        // followed without telling them
+  silent?: boolean        // followed without telling anyone
   follows_you: boolean
   moved_to?: string       // the domain they say they have moved to
   last_error?: string     // why their feed could not be pulled last time
@@ -231,6 +231,20 @@ interface Profile {
   avatar?: string
   moved_to?: string
   moved_from?: string[]
+  show_following?: boolean // everyone can see whom they follow
+}
+
+// What everyone can know of who follows whom. Silent follows are not in it.
+interface FollowCounts {
+  following: number
+  followers: number
+  show_following: boolean  // whom they follow can be listed
+}
+
+interface FollowList {
+  total: number
+  people: (Person & { unconfirmed?: boolean })[] // their own instance did not confirm that they follow
+  next?: string
 }
 ```
 
@@ -356,14 +370,18 @@ It stores a file from the web address in `url`, or a small one given in `data` a
 | Operation | Input | Result |
 |---|---|---|
 | `profile_get` | | `Profile` |
-| `profile_update` | `name?`, `summary?`, `avatar?`, `moved_to?`, `moved_from?` | `Profile` |
+| `profile_update` | `name?`, `summary?`, `avatar?`, `moved_to?`, `moved_from?`, `show_following?` | `Profile` |
 | `person_lookup` | `domain` | `Connection` |
 | `follow` | `domain`, `silent?` | `Connection` |
 | `unfollow` | `domain` | |
 | `following_list` | | `people`: `Connection[]` |
 | `followers_list` | | `people`: `Connection[]` |
+| `person_counts` | `domain` | `FollowCounts` |
+| `person_followers` | `domain`, `before?` | `FollowList` |
+| `person_following` | `domain`, `before?` | `FollowList`, empty unless they show it |
 
-- `silent`: follow without telling them.
+- `silent`: follow without telling anyone. Otherwise the person is told and everyone can see it. For someone already followed, `true` or `false` changes between the two, and leaving it out changes nothing.
+- `following_list` and `followers_list` are about the owner and include silent follows of their own; the `person_` operations tell what is public about anyone.
 - `moved_to` is the domain the owner has moved to, `moved_from` the list of their earlier domains. See "Pointing to Another Domain" in `PROTOCOL.md`.
 - An empty `avatar` or `moved_to` removes it.
 
@@ -439,10 +457,9 @@ These operations serve visitors of the owner's website. They return only public 
 
 | Operation | Input | Result |
 |---|---|---|
-| `public_profile` | | `profile`: `Profile`, `following`, `followers`, `feed_url` |
+| `public_profile` | | `profile`: `Profile`, `feed_url`, and the members of `FollowCounts` |
+| `public_followers`, `public_following` | `before?` | `FollowList` |
 | `public_timeline` | `only?`, `before?`, `limit?` | `PostList` |
 | `public_thread` | `url` | `Thread` of one of the owner's posts |
 | `public_reactions` | `url` | `reactors`: `Reactor[]` |
 | `public_group` | `slug`, `before?` | `group`: `Group`, `posts`: `Post[]`, `next?`; public groups only |
-
-`following` and `followers` are numbers here.

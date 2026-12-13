@@ -6,6 +6,7 @@ import { call, errorMessage } from '../lib/api'
 import { banner, displayName } from '../lib/format'
 import type { PostList, PublicProfile } from '../lib/types'
 import { useViewer } from '../lib/viewer'
+import { FollowNumbers } from '../components/Follows'
 import { LoadMore } from '../components/Layout'
 import { PostCard } from '../components/PostCard'
 import { Avatar, Button, Dialog, Empty, ErrorNote, Loading, MovedNote, Tabs, useTitle, useToast } from '../components/ui'
@@ -71,16 +72,7 @@ export function ProfilePage() {
             </a>
           </MovedNote>
         )}
-        {profile.data && (
-          <div className="mt-3 flex gap-4 text-sm text-muted">
-            <span>
-              <b className="font-semibold text-ink">{profile.data.following}</b> following
-            </span>
-            <span>
-              <b className="font-semibold text-ink">{profile.data.followers}</b> followers
-            </span>
-          </div>
-        )}
+        {profile.data && <FollowNumbers domain={person.domain} counts={profile.data} />}
       </div>
 
       <Tabs

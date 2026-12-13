@@ -15,7 +15,7 @@ import (
 const instructions = `Atoll is a decentralized social network. This server is one person's instance, at their own domain; you are acting as that person, the owner.
 
 How it works
-- People are identified by domain, like alice.example. Everyone publishes on their own instance and others pull it. Following someone means pulling their feed.
+- People are identified by domain, like alice.example. Everyone publishes on their own instance and others pull it. Following someone means pulling their feed; it is public and they are told, unless it is done silently.
 - Everything a person publishes is a post: notes, articles, photos, replies. A post is identified by its URL.
 - A reply is a new post on the replier's own instance that refers to the original. The owner's posts carry counts and, through post_get, the replies to them.
 - Anyone can react to someone else's post with one emoji. Only its author learns who did, unless the person makes the reaction public; then it also brings the post to their followers.

@@ -122,7 +122,7 @@ func TestPrivateGroup(t *testing.T) {
 		t.Error("dave could load a group post")
 	}
 	// Group posts do not leak into the personal feed.
-	must[*app.Connection](t)(dave.app.Follow(ctx, "bob.test", true))
+	must[*app.Connection](t)(dave.app.Follow(ctx, "bob.test", new(true)))
 	w.settle()
 	wantTexts(t, timelineTexts(t, dave, app.TimelineQuery{}), nil, []string{"i'm in"})
 
@@ -216,8 +216,8 @@ func TestAudienceLimitedToGroup(t *testing.T) {
 	check(t, alice.app.InviteToGroup(ctx, group.URL, "bob.test"))
 	w.settle()
 	must[*app.Group](t)(bob.app.JoinGroup(ctx, group.URL))
-	must[*app.Connection](t)(bob.app.Follow(ctx, "alice.test", true))
-	must[*app.Connection](t)(carol.app.Follow(ctx, "alice.test", true))
+	must[*app.Connection](t)(bob.app.Follow(ctx, "alice.test", new(true)))
+	must[*app.Connection](t)(carol.app.Follow(ctx, "alice.test", new(true)))
 	w.settle()
 
 	// Visible to the group's members, but on Alice's own timeline, not in the group.
@@ -260,14 +260,13 @@ func TestNewMemberGetsEarlierGroupContent(t *testing.T) {
 	wantTexts(t, timelineTexts(t, bob, app.TimelineQuery{Group: group.URL}), []string{"before bob"}, nil)
 }
 
-// Follows, invitations, joins and leaves concern two people. Nobody else may
-// learn of them from a feed, not even in a public group.
+// Invitations, joins and leaves concern two people. Nobody else may learn of
+// them from a feed, not even in a public group. Follows are in no feed at all.
 func TestMembershipMessagesAreSeenByThePartyConcernedOnly(t *testing.T) {
 	w := newWorld(t, "alice", "bob", "carol")
 	alice, bob, carol := w.get("alice"), w.get("bob"), w.get("carol")
 	group := must[*app.Group](t)(alice.app.CreateGroup(ctx, app.GroupInput{Slug: "tide-tables", Name: "Tide Tables", Visibility: "public", JoinMode: "request"}))
-	must[*app.Connection](t)(bob.app.Follow(ctx, "alice.test", false))
-	must[*app.Connection](t)(bob.app.Follow(ctx, "carol.test", true))
+	must[*app.Connection](t)(bob.app.Follow(ctx, "alice.test", new(false)))
 	for _, in := range []*instance{bob, carol} {
 		check(t, alice.app.InviteToGroup(ctx, group.URL, in.domain))
 		w.settle()
@@ -275,7 +274,6 @@ func TestMembershipMessagesAreSeenByThePartyConcernedOnly(t *testing.T) {
 		w.settle()
 	}
 	check(t, bob.app.LeaveGroup(ctx, group.URL))
-	check(t, bob.app.Unfollow(ctx, "alice.test"))
 	w.settle()
 
 	rels := func(in *instance, requester string) map[string]int {
@@ -293,8 +291,8 @@ func TestMembershipMessagesAreSeenByThePartyConcernedOnly(t *testing.T) {
 		}
 		return out
 	}
-	if got := rels(bob, "alice.test"); got["follow"] != 1 || got["unfollow"] != 1 || got["join"] != 1 || got["leave"] != 1 {
-		t.Errorf("alice sees %v from bob, want one of each", got)
+	if got := rels(bob, "alice.test"); len(got) != 2 || got["join"] != 1 || got["leave"] != 1 {
+		t.Errorf("alice sees %v from bob, want one join and one leave", got)
 	}
 	if got := rels(alice, "bob.test"); got["invite"] != 1 {
 		t.Errorf("bob sees %v from alice, want his own invitation alone", got)

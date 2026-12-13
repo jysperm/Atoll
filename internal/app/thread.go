@@ -139,7 +139,7 @@ func (a *App) fillReplies(ctx context.Context, replies []ThreadReply) {
 			fetch = append(fetch, id)
 		}
 	}
-	a.fetchItems(ctx, fetch)
+	a.fetchItems(ctx, fetch, true)
 
 	nested := map[string][]string{}
 	lists, _ := a.storedReplies(ctx, ids)
@@ -198,7 +198,7 @@ func (a *App) placeReplies(ctx context.Context, replies []ThreadReply, nested ma
 				missing = append(missing, id)
 			}
 		}
-		if len(a.fetchItems(ctx, missing)) > 0 {
+		if len(a.fetchItems(ctx, missing, true)) > 0 {
 			if posts, err = a.postsByID(ctx, ids); err != nil {
 				return err
 			}
@@ -285,7 +285,7 @@ func (a *App) ancestors(ctx context.Context, post *Post, fetch bool) []*Post {
 		seen[parent] = true
 		posts, _ := a.postsByID(ctx, []string{parent})
 		if posts[parent] == nil && fetch {
-			a.fetchItems(ctx, []string{parent})
+			a.fetchItems(ctx, []string{parent}, true)
 			posts, _ = a.postsByID(ctx, []string{parent})
 		}
 		p := posts[parent]
@@ -305,7 +305,7 @@ func (a *App) PublicThread(ctx context.Context, id string) (*Thread, error) {
 	if !ok {
 		localID = id
 	}
-	posts, err := a.loadOwn(ctx, `WHERE i.id = ? AND i.deleted_at IS NULL AND i.audience = 'public'`, localID)
+	posts, err := a.loadOwn(ctx, `WHERE i.id = ? AND i.deleted_at IS NULL AND i.audience = 'public' AND i.type <> 'follow'`, localID)
 	if err != nil {
 		return nil, err
 	}

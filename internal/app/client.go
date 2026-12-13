@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -168,13 +169,13 @@ func (a *App) getJSON(ctx context.Context, rawURL string, signed bool, out any) 
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(io.LimitReader(res.Body, 1<<16))
-		// Signed requests go to instances only. A reverse proxy whose instance
-		// is down may answer 404 to everything, which does not mean that what
-		// was asked for is gone.
-		if signed && res.StatusCode == http.StatusNotFound {
+		// A reverse proxy whose instance is down may answer 404 to everything,
+		// which does not mean that the item or group asked for is gone.
+		path := res.Request.URL.Path
+		if res.StatusCode == http.StatusNotFound && (strings.HasPrefix(path, "/posts/") || strings.HasPrefix(path, "/groups/")) {
 			var missing wire.Error
 			json.Unmarshal(body, &missing)
-			if missing.Error != wire.NotFound(res.Request.URL.Path) {
+			if missing.Error != wire.NotFound(path) {
 				return res.StatusCode, fmt.Errorf("%s: the 404 is not from an Atoll instance", rawURL)
 			}
 		}
@@ -434,7 +435,7 @@ func (a *App) parallel(values []string, fn func(string)) {
 
 // fetchItems gets the current version of other people's items, keyed by id.
 // Those that cannot be fetched are absent.
-func (a *App) fetchItems(ctx context.Context, ids []string) map[string]*wire.Item {
+func (a *App) fetchItems(ctx context.Context, ids []string, signed bool) map[string]*wire.Item {
 	out := map[string]*wire.Item{}
 	var mu sync.Mutex
 	a.parallel(ids, func(id string) {
@@ -447,7 +448,7 @@ func (a *App) fetchItems(ctx context.Context, ids []string) map[string]*wire.Ite
 		if peer, err := a.peer(ctx, domain, peerDocMaxAge); err != nil || !peer.Atoll {
 			return
 		}
-		item, err := a.fetchItem(ctx, domain, id)
+		item, err := a.fetchItemAs(ctx, domain, id, signed)
 		if err != nil {
 			return
 		}

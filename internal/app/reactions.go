@@ -389,17 +389,17 @@ func (a *App) Reactors(ctx context.Context, id string) ([]Reactor, error) {
 			urls = append(urls, r.URL)
 		}
 	}
-	checked := a.checkReactions(ctx, id, urls)
+	found := a.checkListed(ctx, wire.RelReaction, id, urls)
 	list := []Reactor{}
 	for _, r := range slices.Backward(lists[id]) {
 		if r.Rel != wire.RelReaction {
 			continue
 		}
 		reactor := Reactor{Person: Person{Domain: a.hostOf(r.URL)}, Emoji: r.Emoji}
-		if emoji, ok := checked[r.URL]; ok {
-			reactor.Unconfirmed = emoji == ""
-			if emoji != "" {
-				reactor.Emoji = emoji
+		if c, ok := found[r.URL]; ok {
+			reactor.Unconfirmed = !c.confirmed
+			if c.confirmed {
+				reactor.Emoji = c.content
 			}
 		}
 		list = append(list, reactor)

@@ -19,6 +19,7 @@ const (
 
 	typeNote     = "note"
 	typeReaction = "reaction"
+	typeFollow   = "follow"
 )
 
 var typePattern = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
@@ -88,6 +89,9 @@ func (a *App) resolveInput(ctx context.Context, in PostInput, existing *Post) (*
 	}
 	if spec.typ == typeReaction {
 		return nil, invalid("use react to react to something")
+	}
+	if spec.typ == typeFollow {
+		return nil, invalid("use follow to follow someone")
 	}
 	if len(spec.title) > 300 {
 		return nil, invalid("the title must be at most 300 characters")
@@ -431,6 +435,9 @@ func (a *App) DeletePost(ctx context.Context, id string) error {
 	}
 	if existing.Deleted {
 		return nil
+	}
+	if existing.Type == typeFollow {
+		return invalid("use unfollow to stop following someone")
 	}
 	localID, _ := a.localItemID(existing.URL)
 	err = a.tx(ctx, func(tx *sql.Tx) error {

@@ -80,7 +80,9 @@ func (a *App) Feed(ctx context.Context, q FeedQuery) (*wire.Feed, error) {
 		args = append(anys(allowed), args...)
 	}
 
-	where := `WHERE ` + scope + ` AND ` + visible
+	// Follows are public, but for the one followed and those who check the
+	// list of followers, not for readers.
+	where := `WHERE ` + scope + ` AND ` + visible + ` AND i.type <> 'follow'`
 	if q.Since != "" {
 		since, err := time.Parse(time.RFC3339, q.Since)
 		if err != nil {

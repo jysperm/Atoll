@@ -24,7 +24,7 @@ func New(a *app.App) *Registry {
 			return a.Profile(ctx), nil
 		}, readOnly())
 
-	add(r, "profile_update", "Change the owner's name, summary or avatar, or say that they moved to or from another domain. Fields left out are unchanged.",
+	add(r, "profile_update", "Change the owner's name, summary or avatar, whether everyone can see whom they follow, or say that they moved to or from another domain. Fields left out are unchanged.",
 		func(ctx context.Context, in app.ProfileUpdate) (app.Profile, error) {
 			return a.UpdateProfile(ctx, in)
 		})
@@ -145,9 +145,9 @@ Each entry is either a single post, or a stack in which an agent gathered posts 
 
 	type followInput struct {
 		Domain string `json:"domain"`
-		Silent bool   `json:"silent,omitempty" jsonschema:"follow without telling them"`
+		Silent *bool  `json:"silent,omitempty" jsonschema:"true to follow without telling anyone, false to follow publicly. Left out, a new follow is public and an existing one stays as it is."`
 	}
-	add(r, "follow", "Follow a person: their posts start appearing on the owner's timeline. They are told, unless silent is set.",
+	add(r, "follow", "Follow a person: their posts start appearing on the owner's timeline. They are told and everyone can see it, unless silent is set. For someone already followed, giving silent changes between the two.",
 		func(ctx context.Context, in followInput) (*app.Connection, error) {
 			return a.Follow(ctx, in.Domain, in.Silent)
 		})
@@ -160,16 +160,35 @@ Each entry is either a single post, or a stack in which an agent gathered posts 
 	type people struct {
 		People []app.Connection `json:"people"`
 	}
-	add(r, "following_list", "List the people the owner follows.",
+	add(r, "following_list", "List the people the owner follows, including those followed silently.",
 		func(ctx context.Context, _ none) (people, error) {
 			list, err := a.Following(ctx)
 			return people{People: list}, err
 		}, readOnly())
 
-	add(r, "followers_list", "List the people who have announced that they follow the owner. People who follow silently are not known.",
+	add(r, "followers_list", "List the people who follow the owner. People who follow silently are not known.",
 		func(ctx context.Context, _ none) (people, error) {
 			list, err := a.Followers(ctx)
 			return people{People: list}, err
+		}, readOnly())
+
+	type followListInput struct {
+		Domain string `json:"domain" jsonschema:"the person's domain"`
+		Before string `json:"before,omitempty" jsonschema:"the 'next' value of the previous page"`
+	}
+	add(r, "person_counts", "Get how many people someone follows and how many follow them, not counting those who do so silently.",
+		func(ctx context.Context, in domainInput) (*app.FollowCounts, error) {
+			return a.FollowCounts(ctx, in.Domain)
+		}, readOnly())
+
+	add(r, "person_followers", "List who follows a person, newest first. Their instance keeps the list; each follower's own instance is asked to confirm it.",
+		func(ctx context.Context, in followListInput) (*app.FollowList, error) {
+			return a.PersonFollows(ctx, in.Domain, app.ListFollowers, in.Before)
+		}, readOnly())
+
+	add(r, "person_following", "List whom a person follows, newest first. Empty unless they chose to show it; person_counts tells.",
+		func(ctx context.Context, in followListInput) (*app.FollowList, error) {
+			return a.PersonFollows(ctx, in.Domain, app.ListFollowing, in.Before)
 		}, readOnly())
 
 	// --- Groups ---
@@ -368,17 +387,31 @@ Choose what several people are discussing with each other, or what one discussio
 	// --- For the site's visitors ---
 
 	type publicProfile struct {
-		Profile   app.Profile `json:"profile"`
-		Following int         `json:"following"`
-		Followers int         `json:"followers"`
-		FeedURL   string      `json:"feed_url"`
+		Profile app.Profile `json:"profile"`
+		app.FollowCounts
+		FeedURL string `json:"feed_url"`
 	}
 	add(r, "public_profile", "",
 		func(ctx context.Context, _ none) (publicProfile, error) {
-			out := publicProfile{Profile: a.Profile(ctx), FeedURL: a.BaseURL() + "/feed.json"}
-			a.DB().QueryRowContext(ctx, `SELECT COUNT(*) FROM follows`).Scan(&out.Following)
-			a.DB().QueryRowContext(ctx, `SELECT COUNT(*) FROM followers WHERE active = 1`).Scan(&out.Followers)
-			return out, nil
+			profile := a.Profile(ctx)
+			counts, err := a.FollowCounts(ctx, profile.Domain)
+			if err != nil {
+				return publicProfile{}, err
+			}
+			return publicProfile{Profile: profile, FollowCounts: *counts, FeedURL: a.BaseURL() + "/feed.json"}, nil
+		}, public())
+
+	type pageInput struct {
+		Before string `json:"before,omitempty"`
+	}
+	add(r, "public_followers", "",
+		func(ctx context.Context, in pageInput) (*app.FollowList, error) {
+			return a.PublicFollows(ctx, app.ListFollowers, in.Before)
+		}, public())
+
+	add(r, "public_following", "",
+		func(ctx context.Context, in pageInput) (*app.FollowList, error) {
+			return a.PublicFollows(ctx, app.ListFollowing, in.Before)
 		}, public())
 
 	add(r, "public_timeline", "",

@@ -86,15 +86,16 @@ CREATE TABLE item_media (
 
 CREATE TABLE follows (
   domain     TEXT PRIMARY KEY,
+  -- Without an item that says so: neither told to them nor counted.
   silent     INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL
 );
 
 CREATE TABLE followers (
-  domain   TEXT PRIMARY KEY,
-  active   INTEGER NOT NULL,
-  -- When the follow or unfollow that set this state was published; older events are ignored.
-  event_at INTEGER NOT NULL
+  domain      TEXT PRIMARY KEY,
+  -- The URL of the item, on their domain, that says so.
+  source      TEXT NOT NULL,
+  followed_at INTEGER NOT NULL
 );
 
 -- What this instance knows about other domains.

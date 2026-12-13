@@ -17,6 +17,8 @@ type Profile struct {
 
 	MovedTo   string   `json:"moved_to,omitempty" jsonschema:"the domain the owner moved to"`
 	MovedFrom []string `json:"moved_from,omitempty" jsonschema:"earlier domains of the owner"`
+
+	ShowFollowing bool `json:"show_following,omitempty" jsonschema:"everyone can see whom the owner follows, not only how many"`
 }
 
 func (a *App) Profile(ctx context.Context) Profile {
@@ -25,6 +27,8 @@ func (a *App) Profile(ctx context.Context) Profile {
 		Name:    a.setting(ctx, "profile_name"),
 		Summary: a.setting(ctx, "profile_summary"),
 		MovedTo: a.setting(ctx, "moved_to"),
+
+		ShowFollowing: a.setting(ctx, "show_following") == "1",
 	}
 	if raw := a.setting(ctx, "moved_from"); raw != "" {
 		json.Unmarshal([]byte(raw), &p.MovedFrom)
@@ -48,6 +52,8 @@ type ProfileUpdate struct {
 
 	MovedTo   *string   `json:"moved_to,omitempty" jsonschema:"the domain the owner moved to, or an empty string to take that back. Followers are told once that domain lists this one as moved_from, and can then follow it themselves; nothing is moved for them, and this domain keeps working."`
 	MovedFrom *[]string `json:"moved_from,omitempty" jsonschema:"the full list of earlier domains of the owner. It confirms a move: followers of an earlier domain that names this one as moved_to are told only when it is listed here."`
+
+	ShowFollowing *bool `json:"show_following,omitempty" jsonschema:"let everyone see whom the owner follows, not only how many. People followed silently are never shown or counted."`
 }
 
 func (a *App) UpdateProfile(ctx context.Context, in ProfileUpdate) (Profile, error) {
@@ -94,6 +100,15 @@ func (a *App) UpdateProfile(ctx context.Context, in ProfileUpdate) (Profile, err
 			}
 		}
 		if err := a.setSetting(ctx, "moved_to", domain); err != nil {
+			return Profile{}, err
+		}
+	}
+	if in.ShowFollowing != nil {
+		value := ""
+		if *in.ShowFollowing {
+			value = "1"
+		}
+		if err := a.setSetting(ctx, "show_following", value); err != nil {
 			return Profile{}, err
 		}
 	}

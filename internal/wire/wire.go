@@ -21,7 +21,6 @@ const (
 	RelQuote    = "quote"
 	RelMention  = "mention"
 	RelFollow   = "follow"
-	RelUnfollow = "unfollow"
 	RelInvite   = "invite"
 	RelJoin     = "join"
 	RelLeave    = "leave"
@@ -31,7 +30,7 @@ const (
 // instead of being something to read.
 func IsAction(rel string) bool {
 	switch rel {
-	case RelFollow, RelUnfollow, RelInvite, RelJoin, RelLeave:
+	case RelFollow, RelInvite, RelJoin, RelLeave:
 		return true
 	}
 	return false
@@ -145,6 +144,22 @@ type Group struct {
 	Visibility string   `json:"visibility"`
 	Join       string   `json:"join"`
 	Members    []string `json:"members,omitempty"`
+}
+
+// Follows is one page of who follows a person or whom they follow.
+type Follows struct {
+	// How many there are altogether, also when they are not listed.
+	Total   int      `json:"total"`
+	Items   []Follow `json:"items,omitempty"`
+	NextURL string   `json:"next_url,omitempty"`
+}
+
+type Follow struct {
+	// The other person: the follower, or whom the person follows.
+	Domain string `json:"domain"`
+	// The item, on the follower's domain, that says so.
+	URL  string `json:"url"`
+	Date string `json:"date,omitempty"`
 }
 
 // Meta returns the item's extension object, never nil.
