@@ -66,3 +66,9 @@ make test
 - `internal/api`: the operations, each defined once and served both over MCP and at `/api`.
 - `internal/server`: the HTTP surface. Its tests run several instances against each other in memory.
 - `web`: the interface (React, TypeScript, Vite, Tailwind). `npm run dev` in `web` serves it with hot reload against an instance on `localhost:8081`.
+
+## License & Contributions
+
+You may view, build, modify, and run this software for your own use, or package and redistribute the original software for free via public distribution channels with attribution. All other rights reserved; provided as-is, without warranty or commitment.
+
+PRs are welcome. However, I will not merge your PR directly; instead, I will use it as a reference, re-implement it from scratch, and credit you via `Co-authored-by`.
