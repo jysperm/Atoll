@@ -335,7 +335,7 @@ func TestPagesDoNotLeakRestrictedContent(t *testing.T) {
 
 	// What a visitor may not see answers like what does not exist.
 	for path, want := range map[string]int{
-		"/": http.StatusOK, "/timeline": http.StatusOK, "/people/bob.test/posts/x": http.StatusOK,
+		"/": http.StatusOK, "/timeline": http.StatusOK, "/people/bob.test": http.StatusOK, "/people/bob.test/posts/x": http.StatusOK,
 		strings.TrimPrefix(secret.URL, "https://alice.test"): http.StatusNotFound,
 		"/posts/nothing": http.StatusNotFound, "/groups/nothing/about": http.StatusNotFound, "/nowhere": http.StatusNotFound,
 	} {

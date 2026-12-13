@@ -49,7 +49,9 @@ func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
 			http.ServeFileFS(w, r, s.static, name)
 			return
 		}
-		if strings.HasPrefix(name, "assets/") || path.Ext(name) != "" {
+		// Only a top-level name is taken for a file by its extension: deeper
+		// paths end in a domain, as in /people/alice.example.
+		if strings.HasPrefix(name, "assets/") || path.Ext(name) != "" && !strings.Contains(name, "/") {
 			http.NotFound(w, r)
 			return
 		}
