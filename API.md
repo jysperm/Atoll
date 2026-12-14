@@ -105,6 +105,7 @@ interface Post {
   title?: string
   content: string         // Markdown
   html?: string           // rendered from content and sanitized by the owner's instance
+  tags?: string[]         // what its author says it is about
   media?: Media[]
   refs?: { rel: 'reply' | 'quote' | 'mention', url: string }[]
   visibility: 'public' | 'restricted'
@@ -382,8 +383,8 @@ In the tables, `?` marks optional input. Operations without a result answer `{ "
 
 | Operation | Input | Result |
 |---|---|---|
-| `post_create` | `content?`, `type?`, `title?`, `media?`, `refs?`, `audience?`, `to?`, `audience_group?`, `group?`, `published_at?` | `Post` |
-| `post_update` | `url`, `content?`, `type?`, `title?`, `media?`, `audience?`, `to?`, `audience_group?` | `Post` |
+| `post_create` | `content?`, `type?`, `title?`, `tags?`, `media?`, `refs?`, `audience?`, `to?`, `audience_group?`, `group?`, `published_at?` | `Post` |
+| `post_update` | `url`, `content?`, `type?`, `title?`, `tags?`, `media?`, `audience?`, `to?`, `audience_group?` | `Post` |
 | `post_delete` | `url` | |
 | `react` | `url`, `emoji`, `public?` | `reaction?`: `emoji`, `public` |
 | `reactions_list` | `url` | `reactors`: `Reactor[]` |
@@ -419,6 +420,18 @@ Upload a file first, then use its `id` in `media` of a post, as the `avatar` of 
 | `media_import` | `url?` or `data?`, `alt?` | `Media` |
 
 It stores a file from the web address in `url`, or a small one given in `data` as base64.
+
+### Discovery
+
+| Operation | Input | Result |
+|---|---|---|
+| `discover` | `query`, `since?`, `limit?` | `posts`: `Post`s with `score` and `match`, the closest first |
+| `discovery_get` | | `DiscoveryState` |
+| `discovery_set` | `enabled` | `DiscoveryState` |
+
+`discover` finds public posts by anyone, matched by what they mean rather than by words. There are no further pages: ask for up to 50. `since` leaves out what entered the index earlier, for following a topic. There is always a closest post, so `match` says how well each fits: `close`, `related` or `loose`. `score` is the cosine of the two vectors.
+
+`DiscoveryState`: `enabled`, `ready` (false while the model is being downloaded after switching on), `progress` (of that download, 0 to 1), `problem` (why it last failed, if it did; it is tried again every minute), `instances` (others known to take part), `own` (the owner's posts in the index) and `kept` (posts kept here for others). `discover` answers `409` while discovery is off and `503` while it is not ready.
 
 ### People
 

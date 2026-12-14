@@ -23,6 +23,9 @@ type Config struct {
 	// tests and trying things out.
 	DebugNoAuth  bool
 	PollInterval time.Duration
+	// Seeds are instances to find others through when discovery is on, in
+	// addition to the people the owner knows.
+	Seeds []string
 }
 
 func (c *Config) Validate() error {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink, Navigate, Outlet, useLocation } from 'react-router-dom'
-import { Bell, ChartColumn, Ellipsis, Rows3, Settings, Users, UsersRound } from 'lucide-react'
+import { Bell, ChartColumn, Compass, Ellipsis, Rows3, Settings, Users, UsersRound } from 'lucide-react'
 import { cx, displayName, inGroups } from '../lib/format'
 import { useSide } from '../lib/side'
 import { useViewer } from '../lib/viewer'
@@ -19,6 +19,7 @@ const nav = [
   { to: '/people', label: 'People', icon: Users },
   // The owner's own page, shown with their avatar and name.
   { to: '/', label: undefined, icon: undefined },
+  { to: '/discover', label: 'Discover', icon: Compass },
   { to: '/insights', label: 'Insights', icon: ChartColumn },
   { to: '/settings', label: 'Settings', icon: Settings },
 ]

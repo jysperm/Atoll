@@ -9,6 +9,7 @@ import { ViewerContext, type Viewer } from './lib/viewer'
 import { OwnerOnly, Panel, SiteLayout } from './components/Layout'
 import { Button, ErrorNote, Spinner, ToastProvider } from './components/ui'
 import { LoginPage, SetupPage } from './pages/Auth'
+import { DiscoverPage } from './pages/Discover'
 import { GroupPage } from './pages/Group'
 import { GroupsPage, ManageGroupsPage } from './pages/Groups'
 import { TimelinePage } from './pages/Timeline'
@@ -83,6 +84,7 @@ function App() {
 
           <Route element={<OwnerOnly />}>
             <Route path="/timeline" element={<TimelinePage />} />
+            <Route path="/discover" element={<DiscoverPage />} />
             <Route path="/notifications" element={<NotificationsPage />} />
             <Route path="/groups" element={<GroupsPage />} />
             <Route path="/manage-groups" element={<ManageGroupsPage />} />

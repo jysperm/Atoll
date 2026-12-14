@@ -123,6 +123,28 @@ Each entry is either a single post, or a stack in which an agent gathered posts 
 			return ok, a.Refresh(ctx)
 		})
 
+	// --- Discovery ---
+
+	add(r, "discover", `Find public posts about something, from anyone in the network and not only people the owner follows. Posts are matched by meaning, in any language, whatever words they use.
+
+To follow a topic, ask again from time to time with since. Discovery has to be switched on; discovery_get tells.`,
+		func(ctx context.Context, in app.DiscoverQuery) (*app.Discovered, error) {
+			return a.Discover(ctx, in)
+		}, readOnly())
+
+	add(r, "discovery_get", "Get whether the owner's instance takes part in discovery, and what it holds of the shared index.",
+		func(ctx context.Context, _ none) (*app.DiscoveryState, error) {
+			return a.Discovery(ctx)
+		}, readOnly())
+
+	type discoverySetInput struct {
+		Enabled bool `json:"enabled"`
+	}
+	add(r, "discovery_set", "Switch discovery on or off. While it is on, all of the owner's public posts can be found by anyone, and the owner's instance keeps part of the index for others. Switching it on for the first time downloads a model of about 240 MB.",
+		func(ctx context.Context, in discoverySetInput) (*app.DiscoveryState, error) {
+			return a.SetDiscovery(ctx, in.Enabled)
+		})
+
 	// --- People ---
 
 	type domainInput struct {

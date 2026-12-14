@@ -4,6 +4,7 @@ Atoll is a decentralized social network. Each person runs their own instance und
 
 - Posts, articles, media, replies and emoji reactions, each visible to everyone, to the people you follow, to specific people or to a group.
 - Groups, public or private, with no server of their own: members post from their own instances.
+- Discovery without a central service: find public posts by what they mean, in any language, through an index that instances keep together.
 - Built for agents: everything you can do in the web interface, your agent can do over MCP.
 
 An instance is a single binary that serves one person, with the web interface and the database built in.
@@ -32,5 +33,7 @@ Open `http://localhost:8081/login` and sign in with the button. The debug option
 ## License & Contributions
 
 You may view, build, modify, and run this software for your own use, or package and redistribute the original software for free via public distribution channels with attribution. All other rights reserved; provided as-is, without warranty or commitment.
+
+`internal/rembed` is based on [rembed](https://github.com/rostamlabs/rembed) and is under the Apache License 2.0.
 
 PRs are welcome. However, I will not merge your PR directly; instead, I will use it as a reference, re-implement it from scratch, and credit you via `Co-authored-by`.

@@ -3,9 +3,11 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Bot, Camera, Check, Copy, KeyRound, Trash2 } from 'lucide-react'
 import { call, errorMessage, request, upload } from '../lib/api'
 import { fullTime, plural, timeAgo } from '../lib/format'
-import type { Credential, Credentials, CurationState, Profile } from '../lib/types'
+import { useDiscovery } from '../lib/discovery'
+import type { Credential, Credentials, CurationState, DiscoveryState, Profile } from '../lib/types'
 import { useViewer } from '../lib/viewer'
 import { passkeysSupported, registerPasskey } from '../lib/webauthn'
+import { DownloadProgress } from '../components/DownloadProgress'
 import { Avatar, Button, Confirm, Dialog, ErrorNote, ExpBadge, Field, Input, Loading, PageHeader, Section, Textarea, useToast } from '../components/ui'
 
 export function SettingsPage() {
@@ -16,6 +18,7 @@ export function SettingsPage() {
     <>
       <PageHeader title="Settings" />
       <ProfileSection />
+      <DiscoverySection />
       <AgentsSection />
       <PasskeysSection />
       <MoveSection />
@@ -238,6 +241,66 @@ function TimelineInstructions() {
         )}
       </div>
     </div>
+  )
+}
+
+function DiscoverySection() {
+  const client = useQueryClient()
+  const discovery = useDiscovery()
+  const [busy, setBusy] = useState(false)
+  const [leaving, setLeaving] = useState(false)
+  const [error, setError] = useState('')
+  const set = async (enabled: boolean) => {
+    client.setQueryData(['discovery'], await call<DiscoveryState>('discovery_set', { enabled }))
+  }
+  const state = discovery.data
+  return (
+    <Section
+      title="Discovery"
+      badge={<ExpBadge />}
+      description="Find posts about any topic, from anyone. Instances that take part keep an index of public posts together: all of your public posts can be found through it, and your server keeps a share of it."
+    >
+      {!state ? (
+        discovery.isError ? <ErrorNote>{errorMessage(discovery.error)}</ErrorNote> : <Loading />
+      ) : state.enabled ? (
+        <>
+          <p className="text-[13px] text-muted">
+            {state.ready
+              ? `${plural(state.own, 'post')} of yours in the index, ${plural(state.kept, 'post')} kept here for others, ${plural(state.instances, 'other instance')} known.`
+              : 'Getting ready: the model that understands what posts are about is being downloaded.'}
+          </p>
+          {!state.ready && <DownloadProgress state={state} />}
+          <Button className="mt-3" onClick={() => setLeaving(true)}>
+            Switch off
+          </Button>
+        </>
+      ) : (
+        <>
+          <Button
+            variant="primary"
+            busy={busy}
+            onClick={async () => {
+              setBusy(true)
+              setError('')
+              try {
+                await set(true)
+              } catch (err) {
+                setError(errorMessage(err))
+              } finally {
+                setBusy(false)
+              }
+            }}
+          >
+            Switch on
+          </Button>
+          <p className="mt-3 text-[13px] text-muted">Needs about 240 MB of disk, and about 300 MB of memory while it is working.</p>
+          <ErrorNote className="mt-3">{error}</ErrorNote>
+        </>
+      )}
+      <Confirm open={leaving} onClose={() => setLeaving(false)} title="Switch off discovery?" action="Switch off" onConfirm={() => set(false)}>
+        You can no longer search for posts beyond the people you follow. Yours drop out of the index within a week.
+      </Confirm>
+    </Section>
   )
 }
 

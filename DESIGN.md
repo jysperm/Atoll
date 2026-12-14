@@ -92,6 +92,19 @@ Authors can see how far their content reaches: active subscribers, followers gai
 - Visitors who are not public followers are also counted on their own.
 - The owner sees numbers, never who visited. Who visited is kept for 90 days, the numbers of each day for good.
 
+## Discovery
+
+Discovery finds public posts on a topic, from anyone in the network, without a central service recommending or gathering them. Its code name is Gyre.
+
+- The instances that take part keep an index of public posts together: a semantic DHT, similar to how eDonkey finds files in a distributed hash table. Posts are found by what they mean, in any language, not by words.
+- It is about content, not people. Walking the social graph suits finding people better.
+- Second-degree connections were considered instead, as harder to spam. The owner finds them less pure, and hard to bootstrap for new accounts.
+- Each instance understands posts with a small language model of its own, on an ordinary server. With a vendor's API every instance would need a key, and the index would die with the model.
+- The model, and how the index is divided between instances, have to be the same for everyone and will change. So networks can run side by side, and instances move from one to the next gradually.
+- A post does not drop out of the index for being old, only when its author's instance is gone.
+- It stands apart from the rest of the protocol and needs no signed requests. What a post says is always read from its author's domain, so a false claim about a post gains nothing.
+- It has one switch in the settings. While it is on, all of the owner's public posts are in the index; there is no separate choice for that. It is off by default, as it needs a model downloaded and some memory.
+
 ## Agents
 
 - Every feature is exposed through MCP, and every operation must be doable through MCP. The typical setup is the user adding the instance's MCP to the Claude or Codex subscription they run on their own computer. Each operation is defined once and serves both MCP and the web interface.
@@ -149,10 +162,3 @@ An optional feature.
 - It could connect to a Telegram bot: answering questions on Telegram, or collecting chat history from Telegram into the knowledge base. A group could be linked to a bot in a Telegram group and have its own knowledge base.
 - The difficulty is that this needs an agent running on the server, or tasks dispatched to the user's subscribed agent. Asking users to configure a subscription account or an API key on the server is possible but feels like a burden on them, which is why the feature is optional.
 - Agreed direction: make Q&A asynchronous ordinary content. A question is private content addressed to the owner, and the answer is a reply visible only to the asker. Who generates the answer can then vary: an API key on the server answering in real time, or the owner's local agent picking up tasks through MCP and answering later.
-
-### Discovery and Recommendation
-
-- The idea is a semantic DHT, similar to how eDonkey finds files in a distributed hash table: look up embedded semantic vectors (typically semantic keywords an AI attaches to content or people) to recommend content, and possibly users, replacing centralized recommendation and gathering content on the same topic.
-- Other agents have advised that a semantic DHT is easily spammed and recommended second-degree connections instead. The owner finds second-degree connections less pure, and hard to bootstrap for new accounts.
-- The owner cares mainly about discovering content, not people, and considers walking the social graph better suited to finding people.
-- On the semantic DHT, the owner's view is that the single-model constraint can be handled by running networks for several models side by side and migrating gradually, and that P2P networking is manageable because every instance is on the public internet.

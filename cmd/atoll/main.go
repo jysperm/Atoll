@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 	_ "time/tzdata" // so that TZ works on servers without time zone data
@@ -36,6 +37,8 @@ Usage:
 Flags (each can also be set through the environment):
   --domain  ATOLL_DOMAIN   the domain this instance is, such as alice.example (required)
   --data    ATOLL_DATA     directory for the database, media and certificates (default "data")
+  --seeds   ATOLL_SEEDS    instances to find others through when discovery is on, in addition to the
+                           people you know, separated by commas (default "atoll.land")
   --listen  ATOLL_LISTEN   serve plain HTTP on this address, behind a reverse proxy that handles HTTPS.
                            Without it the instance serves HTTPS on :443 and gets its own certificate.
 
@@ -61,8 +64,14 @@ func main() {
 	flags.StringVar(&cfg.Listen, "listen", os.Getenv("ATOLL_LISTEN"), "")
 	flags.BoolVar(&cfg.DebugLocalhost, "debug-localhost", os.Getenv("ATOLL_DEBUG_LOCALHOST") != "", "")
 	flags.BoolVar(&cfg.DebugNoAuth, "debug-no-auth", os.Getenv("ATOLL_DEBUG_NO_AUTH") != "", "")
+	seeds, seedsSet := os.LookupEnv("ATOLL_SEEDS")
+	flags.Func("seeds", "", func(v string) error { seeds, seedsSet = v, true; return nil })
 	flags.DurationVar(&cfg.PollInterval, "poll", 0, "")
 	flags.Parse(args)
+	if !seedsSet && !cfg.DebugLocalhost {
+		seeds = "atoll.land"
+	}
+	cfg.Seeds = strings.FieldsFunc(seeds, func(r rune) bool { return r == ',' || r == ' ' })
 
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	if cfg.DebugLocalhost {

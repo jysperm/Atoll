@@ -185,6 +185,16 @@ func (s *Server) handleWebmention(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusAccepted)
 }
 
+// handleGyre serves this instance's part of the index for discovery.
+func (s *Server) handleGyre(w http.ResponseWriter, r *http.Request) {
+	if !s.limit(w, r, "gyre", 600) {
+		return
+	}
+	if !s.app.ServeGyre(w, r) {
+		writeError(w, http.StatusNotFound, "this instance does not take part in discovery")
+	}
+}
+
 func (s *Server) handleMedia(w http.ResponseWriter, r *http.Request) {
 	file, err := s.app.OpenMedia(r.Context(), r.PathValue("name"), s.isOwner(r))
 	if err != nil {

@@ -36,6 +36,7 @@ type Post struct {
 	Title       string       `json:"title,omitempty"`
 	Content     string       `json:"content" jsonschema:"the body, in Markdown"`
 	HTML        string       `json:"html,omitempty"`
+	Tags        []string     `json:"tags,omitempty" jsonschema:"what its author says it is about"`
 	Media       []Media      `json:"media,omitempty"`
 	Refs        []wire.Ref   `json:"refs,omitempty"`
 	Visibility  string       `json:"visibility" jsonschema:"public or restricted"`
@@ -84,7 +85,7 @@ func anys[T any](in []T) []any {
 	return out
 }
 
-const ownColumns = `i.id, i.type, i.title, i.content, i.audience, i.audience_group,
+const ownColumns = `i.id, i.type, i.title, i.content, i.tags, i.audience, i.audience_group,
 	i.group_url, i.published_at, COALESCE(i.deleted_at, i.modified_at), i.deleted_at IS NOT NULL, i.disclosed`
 
 // loadOwn loads the owner's items matching a condition on "items i". Of a
@@ -101,10 +102,10 @@ func (a *App) loadOwn(ctx context.Context, tail string, args ...any) ([]*Post, e
 	byLocal := map[string]*Post{}
 	var localIDs []string
 	for rows.Next() {
-		var localID, audience, audienceGroup, groupURL string
+		var localID, tags, audience, audienceGroup, groupURL string
 		var modified int64
 		p := &Post{Author: author, Mine: true}
-		if err := rows.Scan(&localID, &p.Type, &p.Title, &p.Content, &audience, &audienceGroup,
+		if err := rows.Scan(&localID, &p.Type, &p.Title, &p.Content, &tags, &audience, &audienceGroup,
 			&groupURL, &p.publishedMs, &modified, &p.Deleted, &p.disclosed); err != nil {
 			return nil, err
 		}
@@ -126,6 +127,8 @@ func (a *App) loadOwn(ctx context.Context, tail string, args ...any) ([]*Post, e
 		localIDs = append(localIDs, localID)
 		if p.Deleted {
 			p.Title, p.Content = "", ""
+		} else {
+			p.Tags = decodeTags(tags)
 		}
 	}
 	if err := rows.Err(); err != nil || len(posts) == 0 {
@@ -179,7 +182,7 @@ func (a *App) loadOwn(ctx context.Context, tail string, args ...any) ([]*Post, e
 	return posts, a.decorate(ctx, posts)
 }
 
-const remoteColumns = `r.id, r.domain, r.type, r.title, r.content, r.attachments, r.refs,
+const remoteColumns = `r.id, r.domain, r.type, r.title, r.content, r.tags, r.attachments, r.refs,
 	r.visibility, r.group_url, r.published_at, r.modified_at, r.deleted, r.replies,
 	COALESCE(p.name, ''), COALESCE(p.avatar, '')`
 
@@ -193,10 +196,10 @@ func (a *App) loadRemote(ctx context.Context, tail string, args ...any) ([]*Post
 	defer rows.Close()
 	var posts []*Post
 	for rows.Next() {
-		var attachments, refs, groupURL, repliesJSON string
+		var tags, attachments, refs, groupURL, repliesJSON string
 		var modified int64
 		p := &Post{}
-		if err := rows.Scan(&p.URL, &p.Author.Domain, &p.Type, &p.Title, &p.Content, &attachments, &refs,
+		if err := rows.Scan(&p.URL, &p.Author.Domain, &p.Type, &p.Title, &p.Content, &tags, &attachments, &refs,
 			&p.Visibility, &groupURL, &p.publishedMs, &modified, &p.Deleted, &repliesJSON, &p.Author.Name, &p.Author.Avatar); err != nil {
 			return nil, err
 		}
@@ -204,6 +207,7 @@ func (a *App) loadRemote(ctx context.Context, tail string, args ...any) ([]*Post
 		if modified > p.publishedMs {
 			p.ModifiedAt = wire.FormatTime(modified)
 		}
+		p.Tags = decodeTags(tags)
 		json.Unmarshal([]byte(refs), &p.Refs)
 		var replies []wire.Reply
 		json.Unmarshal([]byte(repliesJSON), &replies)

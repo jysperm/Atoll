@@ -22,6 +22,7 @@ import (
 	_ "modernc.org/sqlite"
 
 	"github.com/jysperm/Atoll/internal/config"
+	"github.com/jysperm/Atoll/internal/gyre"
 	"github.com/jysperm/Atoll/internal/httpsig"
 )
 
@@ -49,6 +50,13 @@ type App struct {
 	// found not to exist, or could not be checked; see checkReactions.
 	denied map[string]time.Time
 
+	// discovery is nil while the owner has it switched off.
+	discoveryMu  sync.Mutex
+	discovery    *discovery
+	wakeGyre     chan struct{}
+	gyreNetworks []*gyre.Network
+	gyreModel    gyre.Embedder
+
 	// What a request leaves running; Close ends it. See refreshInBackground.
 	background       sync.WaitGroup
 	backgroundCtx    context.Context
@@ -60,6 +68,9 @@ type Options struct {
 	Transport http.RoundTripper
 	Logger    *slog.Logger
 	Now       func() time.Time
+	// GyreModel and GyreNetworks replace those of the release, for tests.
+	GyreModel    gyre.Embedder
+	GyreNetworks []*gyre.Network
 }
 
 // Error is a failure the caller caused, safe to show to them.
@@ -101,6 +112,8 @@ func Open(cfg *config.Config, opts Options) (*App, error) {
 		wakeSync:   make(chan struct{}, 1),
 		wakeOutbox: make(chan struct{}, 1),
 		wakeInbox:  make(chan struct{}, 1),
+		wakeGyre:   make(chan struct{}, 1),
+		gyreModel:  opts.GyreModel, gyreNetworks: opts.GyreNetworks,
 		refreshing: map[string]time.Time{},
 		asked:      map[string]time.Time{},
 		denied:     map[string]time.Time{},
@@ -123,12 +136,19 @@ func Open(cfg *config.Config, opts Options) (*App, error) {
 		db.Close()
 		return nil, err
 	}
+	if a.setting(ctx, discoveryKey) != "" {
+		// Nothing else depends on the index, so a damaged one stops nothing.
+		if err := a.startDiscovery(ctx); err != nil {
+			a.log.Error("starting discovery", "error", err)
+		}
+	}
 	return a, nil
 }
 
 func (a *App) Close() error {
 	a.cancelBackground()
 	a.background.Wait()
+	a.stopDiscovery()
 	return a.db.Close()
 }
 

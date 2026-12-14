@@ -60,6 +60,7 @@ func (a *App) Run(ctx context.Context) {
 	loop(20*time.Second, a.wakeInbox, func() { a.ProcessInbox(ctx) })
 	loop(time.Minute, nil, func() { a.refreshGroups(ctx, false) })
 	loop(10*time.Minute, nil, func() { a.fetchReferenced(ctx) })
+	loop(time.Minute, a.wakeGyre, func() { a.StepDiscovery(ctx) })
 	loop(time.Hour, nil, func() { a.housekeeping(ctx) })
 	wg.Wait()
 }
@@ -247,7 +248,7 @@ func (a *App) storeRemoteItem(ctx context.Context, domain string, item *wire.Ite
 	if meta.Deleted {
 		return a.tx(ctx, func(tx *sql.Tx) error {
 			if _, err := tx.ExecContext(ctx, `
-				UPDATE remote_items SET deleted = 1, listed = 0, title = '', content = '',
+				UPDATE remote_items SET deleted = 1, listed = 0, title = '', content = '', tags = '[]',
 					attachments = '[]', refs = '[]', replies = '[]', modified_at = ?, fetched_at = ?
 				WHERE id = ? AND domain = ?`, now, now, id, domain); err != nil {
 				return err
@@ -314,23 +315,25 @@ func (a *App) storeRemoteItem(ctx context.Context, domain string, item *wire.Ite
 	}
 
 	repliesJSON, _ := json.Marshal(a.cleanReplies(meta.Replies))
+	tags := cleanTags(item.Tags)
+	tags = tags[:min(len(tags), maxTags)]
 
 	disclosed := typ == typeReaction && meta.Disclosed && isEmoji(content)
 
 	return a.tx(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `
-			INSERT INTO remote_items (id, domain, type, title, content, attachments, refs,
+			INSERT INTO remote_items (id, domain, type, title, content, tags, attachments, refs,
 				visibility, group_url, listed, disclosed, in_timeline, deleted, published_at, modified_at, fetched_at, replies)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
 			ON CONFLICT (id) DO UPDATE SET type = excluded.type, title = excluded.title,
-				content = excluded.content,
+				content = excluded.content, tags = excluded.tags,
 				attachments = excluded.attachments, refs = excluded.refs, visibility = excluded.visibility,
 				group_url = excluded.group_url, listed = excluded.listed, disclosed = excluded.disclosed,
 				in_timeline = MAX(remote_items.in_timeline, excluded.in_timeline), deleted = 0,
 				published_at = excluded.published_at, modified_at = excluded.modified_at, fetched_at = excluded.fetched_at,
 				replies = excluded.replies
 			WHERE remote_items.domain = excluded.domain`,
-			id, domain, typ, clip(item.Title, 300), content, string(attachmentsJSON), string(refsJSON),
+			id, domain, typ, clip(item.Title, 300), content, encodeTags(tags), string(attachmentsJSON), string(refsJSON),
 			visibility, meta.Group, listed, disclosed, inTimeline, published, modified, now, string(repliesJSON))
 		if err != nil {
 			return err

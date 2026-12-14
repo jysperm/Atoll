@@ -37,7 +37,8 @@ interface RowProps {
 
 // PostCard is an entry of a list: a post, what it replies to above it, and a
 // few replies below it.
-export function PostCard({ post, curated = false, boxed = false }: { post: Post; curated?: boolean; boxed?: boolean }) {
+// note: a line of the list's own above the post.
+export function PostCard({ post, curated = false, boxed = false, note }: { post: Post; curated?: boolean; boxed?: boolean; note?: ReactNode }) {
   const viewer = useViewer()
   const { url: openURL } = useSidePost()
   const [unfolded, setUnfolded] = useState(false)
@@ -67,6 +68,7 @@ export function PostCard({ post, curated = false, boxed = false }: { post: Post;
 
   const above = (
     <>
+      {note}
       {annotation?.emphasis === 'highlight' && (
         <span className="flex items-start gap-1.5 font-medium text-accent">
           <Sparkle className="mt-[3px] size-3.5 shrink-0" />
@@ -419,6 +421,19 @@ function Body({ post, underParent, focus }: { post: Post; underParent?: boolean;
           </a>
         ))}
       {post.media && post.media.length > 0 && <MediaGrid post={post} />}
+      {post.tags && post.tags.length > 0 && (
+        <div className="mt-1.5 flex flex-wrap gap-x-2.5 text-[13px] text-muted">
+          {post.tags.map((tag) =>
+            viewer.owner ? (
+              <Link key={tag} to={'/discover?q=' + encodeURIComponent(tag)} className="hover:text-ink hover:underline">
+                #{tag}
+              </Link>
+            ) : (
+              <span key={tag}>#{tag}</span>
+            ),
+          )}
+        </div>
+      )}
       {quoteOf && <Embedded url={quoteOf} />}
     </>
   )

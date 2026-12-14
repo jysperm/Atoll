@@ -71,6 +71,24 @@ export interface GroupRef {
   name?: string
 }
 
+export interface DiscoveredPost extends Post {
+  score: number
+  match: 'close' | 'related' | 'loose'
+}
+
+export interface DiscoveryState {
+  enabled: boolean
+  // False while the model is being downloaded.
+  ready: boolean
+  // Of the download, from 0 to 1.
+  progress: number
+  // Why the last attempt to download failed; it is tried again every minute.
+  problem?: string
+  instances: number
+  own: number
+  kept: number
+}
+
 export interface Post {
   url: string
   author: Person
@@ -80,6 +98,7 @@ export interface Post {
   // Markdown, and the HTML the instance rendered from it.
   content: string
   html?: string
+  tags?: string[]
   media?: Media[]
   refs?: Ref[]
   visibility: 'public' | 'restricted'

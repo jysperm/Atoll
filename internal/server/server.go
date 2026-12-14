@@ -79,6 +79,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /webmention", s.handleWebmention)
 	mux.HandleFunc("GET /media/{name}", s.handleMedia)
 
+	mux.HandleFunc("/gyre/", s.handleGyre)
+
 	// The owner's clients.
 	mux.HandleFunc("GET /api/session", s.handleSession)
 	mux.HandleFunc("POST /api/auth/register/begin", s.handleRegisterBegin)
