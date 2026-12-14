@@ -281,19 +281,29 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
 // --- Overlays ---
 
-export function Dialog(props: { open: boolean; onClose: () => void; title: string; children: ReactNode; wide?: boolean }) {
+// Keeps the page behind an overlay from scrolling.
+export function useScrollLock(locked: boolean) {
+  useEffect(() => {
+    if (!locked) return
+    const overflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = overflow
+    }
+  }, [locked])
+}
+
+// On phones, half keeps the sheet at half the screen whatever it holds: a short
+// list would otherwise sit at the very bottom.
+export function Dialog(props: { open: boolean; onClose: () => void; title: string; children: ReactNode; wide?: boolean; half?: boolean }) {
   const { open, onClose } = props
   useEffect(() => {
     if (!open) return
     const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose()
     document.addEventListener('keydown', onKey)
-    const overflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => {
-      document.removeEventListener('keydown', onKey)
-      document.body.style.overflow = overflow
-    }
+    return () => document.removeEventListener('keydown', onKey)
   }, [open, onClose])
+  useScrollLock(open)
   if (!open) return null
   return createPortal(
     <div className="fixed inset-0 z-40 flex items-end justify-center sm:items-center sm:p-6">
@@ -305,6 +315,7 @@ export function Dialog(props: { open: boolean; onClose: () => void; title: strin
         className={cx(
           'animate-rise relative flex max-h-[92dvh] w-full flex-col rounded-t-3xl bg-surface shadow-2xl sm:rounded-3xl',
           props.wide ? 'sm:max-w-xl' : 'sm:max-w-md',
+          props.half && 'max-sm:h-[50dvh]',
         )}
       >
         <div className="flex items-center justify-between px-5 pt-4 pb-2">
@@ -320,6 +331,54 @@ export function Dialog(props: { open: boolean; onClose: () => void; title: strin
   )
 }
 
+// Closes a menu on a press outside it or on Escape. On a touch screen that press
+// does nothing else, so that what is under it does not open as well; with a mouse
+// it also does what it normally does, as is usual on a computer.
+//
+// The menu closes on pointerdown, as iOS sends no click for a tap on something
+// that is not clickable, and the click that may follow is dropped.
+function useDismiss(active: boolean, onClose: (() => void) | undefined, inside: (target: Node) => boolean) {
+  const latest = useRef({ onClose, inside })
+  useEffect(() => {
+    latest.current = { onClose, inside }
+  })
+  useEffect(() => {
+    if (!active) return
+    const onPointer = (event: PointerEvent) => {
+      if (latest.current.inside(event.target as Node)) return
+      if (event.pointerType !== 'mouse') dropPress()
+      latest.current.onClose?.()
+    }
+    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && latest.current.onClose?.()
+    document.addEventListener('pointerdown', onPointer, true)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('pointerdown', onPointer, true)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [active])
+}
+
+// Drops the rest of the press that has just begun. It outlives the menu, which
+// is gone by the time of the click, and ends with whatever comes next.
+function dropPress() {
+  const listeners = new AbortController()
+  const options = { capture: true, signal: listeners.signal }
+  const end = () => listeners.abort()
+  // Keeps a text field from taking the focus and opening the keyboard.
+  document.addEventListener('mousedown', (event) => event.preventDefault(), options)
+  document.addEventListener(
+    'click',
+    (event) => {
+      event.preventDefault()
+      event.stopPropagation()
+      end()
+    },
+    options,
+  )
+  for (const next of ['pointerdown', 'pointercancel', 'keydown']) document.addEventListener(next, end, options)
+}
+
 interface MenuItem {
   label: string
   icon?: ReactNode
@@ -330,18 +389,7 @@ interface MenuItem {
 export function Menu({ items, label, children }: { items: (MenuItem | false | null | undefined)[]; label: string; children: ReactNode }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!open) return
-    const close = (event: Event) => {
-      if (event instanceof KeyboardEvent ? event.key === 'Escape' : !ref.current?.contains(event.target as Node)) setOpen(false)
-    }
-    document.addEventListener('mousedown', close)
-    document.addEventListener('keydown', close)
-    return () => {
-      document.removeEventListener('mousedown', close)
-      document.removeEventListener('keydown', close)
-    }
-  }, [open])
+  useDismiss(open, () => setOpen(false), (target) => !!ref.current?.contains(target))
   const shown = items.filter(Boolean) as MenuItem[]
   if (shown.length === 0) return null
   return (
@@ -406,24 +454,14 @@ export function Popover(props: { anchor: HTMLElement; onClose?: () => void; chil
   }, [anchor, align])
   useEffect(() => {
     if (!onClose) return
-    const onPointer = (event: Event) => {
-      const target = event.target as Node
-      if (!ref.current?.contains(target) && !anchor.contains(target)) onClose()
-    }
-    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose()
     const onScroll = () => {
       const at = anchor.getBoundingClientRect()
       if (at.bottom < 0 || at.top > window.innerHeight) onClose()
     }
-    document.addEventListener('pointerdown', onPointer)
-    document.addEventListener('keydown', onKey)
     window.addEventListener('scroll', onScroll, true)
-    return () => {
-      document.removeEventListener('pointerdown', onPointer)
-      document.removeEventListener('keydown', onKey)
-      window.removeEventListener('scroll', onScroll, true)
-    }
+    return () => window.removeEventListener('scroll', onScroll, true)
   }, [anchor, onClose])
+  useDismiss(!!onClose, onClose, (target) => !!ref.current?.contains(target) || anchor.contains(target))
   return createPortal(
     <div
       ref={ref}

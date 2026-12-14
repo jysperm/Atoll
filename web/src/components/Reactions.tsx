@@ -229,7 +229,7 @@ export function ReactorSummary({ post }: { post: Post }) {
         <ReactorLine reactors={reactors} size={24} />
         <span className="text-[13px] text-muted">{names(reactors.map((r) => r.person))} reacted</span>
       </button>
-      <Dialog open={open} onClose={() => setOpen(false)} title="Reactions">
+      <Dialog open={open} onClose={() => setOpen(false)} title="Reactions" half>
         {query.isLoading ? (
           <Loading />
         ) : (

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { cx } from '../lib/format'
 import type { Post } from '../lib/types'
+import { useScrollLock } from './ui'
 
 export function MediaGrid({ post }: { post: Post }) {
   const [open, setOpen] = useState<number | null>(null)
@@ -56,6 +57,7 @@ export function MediaGrid({ post }: { post: Post }) {
 
 function Lightbox({ images, start, onClose }: { images: { src: string; alt: string }[]; start: number; onClose: () => void }) {
   const [index, setIndex] = useState(start)
+  useScrollLock(true)
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose()

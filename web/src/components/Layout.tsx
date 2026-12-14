@@ -12,7 +12,6 @@ export function Mark({ size = 28 }: { size?: number }) {
   return <img src="/icon-192.png" alt="" width={size} height={size} style={{ borderRadius: size * 0.26 }} className="shrink-0" />
 }
 
-// On phones, what is marked with more is behind the last button of the bar.
 const nav = [
   { to: '/timeline', label: 'Timeline', icon: Rows3 },
   { to: '/notifications', label: 'Notifications', icon: Bell },
@@ -20,9 +19,13 @@ const nav = [
   { to: '/people', label: 'People', icon: Users },
   // The owner's own page, shown with their avatar and name.
   { to: '/', label: undefined, icon: undefined },
-  { to: '/insights', label: 'Insights', icon: ChartColumn, more: true },
-  { to: '/settings', label: 'Settings', icon: Settings, more: true },
+  { to: '/insights', label: 'Insights', icon: ChartColumn },
+  { to: '/settings', label: 'Settings', icon: Settings },
 ]
+
+// The bar on phones has its own order; the rest is behind its last button.
+const bar = ['/timeline', '/groups', '/', '/notifications'].map((to) => nav.find((item) => item.to === to)!)
+const more = nav.filter((item) => !bar.includes(item))
 
 function useActive() {
   const { pathname } = useLocation()
@@ -32,7 +35,7 @@ function useActive() {
 
 function NavIcon({ item, size }: { item: (typeof nav)[number]; size: number }) {
   const viewer = useViewer()
-  if (!item.icon) return <Avatar person={viewer.profile} size={size + 5} className="-mx-[2.5px]" />
+  if (!item.icon) return <Avatar person={viewer.profile} size={size + 5} />
   return <item.icon style={{ width: size, height: size }} strokeWidth={1.9} />
 }
 
@@ -68,7 +71,8 @@ export function OwnerLayout() {
                   active(item) ? 'bg-accent-soft font-medium text-accent' : 'text-ink hover:bg-sunken',
                 )}
               >
-                <span className="relative flex shrink-0">
+                {/* The avatar is 5px wider than the icons; the margin keeps the labels aligned. */}
+                <span className={cx('relative flex shrink-0', !item.icon && '-mx-[2.5px]')}>
                   <NavIcon item={item} size={20} />
                   {item.to === '/notifications' && viewer.unread > 0 && <span className="absolute -top-0.5 -right-1 size-2 rounded-full bg-accent full:hidden" />}
                 </span>
@@ -91,7 +95,7 @@ export function OwnerLayout() {
       )}
 
       <nav className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-surface/92 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden">
-        {nav.filter((item) => !item.more).map((item) => (
+        {bar.map((item) => (
           <NavLink
             key={item.to}
             to={item.to}
@@ -116,7 +120,6 @@ function MoreNav() {
   const button = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
   const close = useCallback(() => setOpen(false), [])
-  const items = nav.filter((item) => item.more)
   return (
     <>
       <button
@@ -126,13 +129,13 @@ function MoreNav() {
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className={cx('flex h-13 flex-1 items-center justify-center', open || items.some(active) ? 'text-accent' : 'text-muted')}
+        className={cx('flex h-13 flex-1 items-center justify-center', open || more.some(active) ? 'text-accent' : 'text-muted')}
       >
         <Ellipsis className="size-5.5" strokeWidth={1.9} />
       </button>
       {open && button.current && (
         <Popover anchor={button.current} onClose={close} label="More" className="animate-rise min-w-48 overflow-hidden py-1.5">
-          {items.map((item) => (
+          {more.map((item) => (
             <NavLink key={item.to} to={item.to} onClick={close} className={cx('flex items-center gap-3 px-4 py-2.5 text-[15px]', active(item) ? 'font-medium text-accent' : 'text-ink')}>
               <NavIcon item={item} size={19} />
               {item.label}

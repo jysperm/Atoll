@@ -271,7 +271,11 @@ function PostActions({ post, focus, onReply, className }: { post: Post; focus?: 
           aria-label={replies ? `Reply, ${replies} so far` : 'Reply'}
           title="Reply"
           onClick={onReply}
-          className="inline-flex h-8 min-w-12 items-center gap-1.5 rounded-full px-2 text-[13px] text-muted tabular-nums transition-colors hover:bg-accent-soft hover:text-accent"
+          // Without a count it is a circle; the margins take the width of a digit, so what follows lines up from post to post.
+          className={cx(
+            'inline-flex h-8 items-center rounded-full text-[13px] text-muted tabular-nums transition-colors hover:bg-accent-soft hover:text-accent',
+            replies ? 'min-w-12 gap-1.5 px-2' : 'mr-[15px] ml-px w-8 justify-center',
+          )}
         >
           <MessageCircle className="size-[18px]" />
           {replies || ''}

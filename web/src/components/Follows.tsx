@@ -42,7 +42,7 @@ export function FollowNumbers({ domain, counts }: { domain: string; counts: Foll
     <div className="mt-3 flex gap-4 text-sm text-muted">
       {number('following')}
       {number('followers')}
-      <Dialog open={!!open} onClose={close} title={open === 'following' ? 'Following' : 'Followers'}>
+      <Dialog open={!!open} onClose={close} title={open === 'following' ? 'Following' : 'Followers'} half>
         {open && <People domain={domain} list={open} self={self} onLeave={close} />}
       </Dialog>
     </div>
