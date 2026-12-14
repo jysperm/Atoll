@@ -247,3 +247,53 @@ export interface PublicProfile extends FollowCounts {
   profile: Profile
   feed_url: string
 }
+
+// Visitors are counted only where each person can be counted once.
+export interface Reach {
+  visitors?: number
+  non_followers?: number
+  requests: number
+}
+
+export interface Interactions {
+  replies: number
+  quotes: number
+  reactions: number
+}
+
+export interface InsightDay {
+  day: string
+  // Absent for days before the instance began to count.
+  subscribers?: number
+  feed?: Reach
+  posts?: Reach
+  followers: number
+  followers_gained: number
+  followers_lost: number
+  interactions: Interactions
+}
+
+export interface Insights {
+  from: string
+  to: string
+  since: string
+  today: string
+  time_zone: string
+  subscribers?: number
+  followers: number
+  followers_gained: number
+  followers_lost: number
+  feed?: Reach
+  posts?: Reach
+  interactions: Interactions
+  days: InsightDay[]
+  top_posts: { post: Post; reach: Reach; interactions: Interactions }[]
+}
+
+export interface PostInsights {
+  reach: Reach
+  interactions: Interactions
+  days: { day: string; reach: Reach; interactions: Interactions }[]
+  today: string
+  time_zone: string
+}

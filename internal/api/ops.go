@@ -384,6 +384,20 @@ Choose what several people are discussing with each other, or what one discussio
 			return ok, a.MarkReviewed(ctx, in.Until)
 		})
 
+	// --- Insights ---
+
+	add(r, "insights_get", `Get how the owner's content is doing over a period: active subscribers, followers gained and lost, visitors to the feed and to single posts, interactions, and the posts that got the most of them.
+
+People are counted by the domains that signed the requests. Posts are often read in full on a timeline, which nobody learns of, so there are more readers than visitors.`,
+		func(ctx context.Context, in app.InsightsQuery) (*app.Insights, error) {
+			return a.Insights(ctx, in)
+		}, readOnly())
+
+	add(r, "insights_post_get", "Get how one of the owner's posts is doing since it was published, in total and by day: visitors, how many of them were not followers, and interactions.",
+		func(ctx context.Context, in postURL) (*app.PostInsights, error) {
+			return a.PostInsights(ctx, in.URL)
+		}, readOnly())
+
 	// --- For the site's visitors ---
 
 	type publicProfile struct {

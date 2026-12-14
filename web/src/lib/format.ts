@@ -124,7 +124,22 @@ export function plainText(post: Pick<Post, 'content' | 'html'>): string {
 }
 
 export function plural(n: number, one: string, many = one + 's'): string {
-  return `${n} ${n === 1 ? one : many}`
+  return `${n.toLocaleString('en')} ${n === 1 ? one : many}`
+}
+
+// Days such as "2026-12-14", which the server counts in its own time zone.
+export function shiftDay(day: string, n: number): string {
+  const date = new Date(day + 'T00:00:00Z')
+  date.setUTCDate(date.getUTCDate() + n)
+  return date.toISOString().slice(0, 10)
+}
+
+export function formatDay(day: string, year = false): string {
+  return new Date(day + 'T00:00:00Z').toLocaleDateString('en', { month: 'short', day: 'numeric', year: year ? 'numeric' : undefined, timeZone: 'UTC' })
+}
+
+export function count(n: number): string {
+  return n < 10_000 ? n.toLocaleString('en') : n.toLocaleString('en', { notation: 'compact', maximumFractionDigits: 1 })
 }
 
 export function cx(...parts: (string | false | null | undefined)[]): string {

@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"syscall"
 	"time"
+	_ "time/tzdata" // so that TZ works on servers without time zone data
 
 	"golang.org/x/crypto/acme/autocert"
 

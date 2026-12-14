@@ -56,7 +56,7 @@ The project owner set out to build a social network with no central service, use
 - A reaction is anonymous by default: only the item's author sees it and who it came from. The person who reacted can then make it public. Only public reactions are counted and shown to others; the names appear on hover. Public never reaches further than the item itself: in a private group it means the group's members. For content limited to some people, the public reaction stays out of feeds, but anyone who has its link can load it, so everyone the content's author shows it to can check it. This is why ids are random strings that cannot be guessed.
 - There are no reposts. Making a reaction public takes their place: it brings the item to the people who follow whoever reacted, whichever emoji it is.
 - The author's instance collects every reply and reaction, so the numbers are shown as they are, not as lower bounds. The author's instance states no numbers: readers count the links in the list. Opening the names of who reacted checks each with the person's own instance, with a minimum interval. One that is not confirmed is marked as such, not hidden. An item whose list changed since the last pull is sent again, older items too.
-- Following someone is public by default, as on most social networks, and notifies them. A user can also follow quietly: the other side is not told, and it is neither shown nor counted anywhere. Their server still receives the signed requests for the feed.
+- Following someone is public by default, as on most social networks, and notifies them. A user can also follow quietly: the other side is not told, and it is in no public number or list. Their server still receives the signed requests for the feed.
 - Everyone can see how many people someone follows and is followed by. What matters is that the number of followers can be checked, since claiming to follow more people than one does gains nothing. So a follow is an item on the follower's own domain, and the one followed publishes the list of these items. Whom a user follows is only a number, which is their own word, unless they choose to show the list.
 - Both numbers are stated by the instance, unlike those of replies and reactions, because the lists can be long. For followers the whole list is there to count. Opening it checks each entry with the follower's own instance and marks those that are not confirmed, as with reactions.
 - Unfollowing withdraws the follow, as taking back a reaction does, so that whoever checks an entry learns whether it still holds.
@@ -83,6 +83,14 @@ The project owner set out to build a social network with no central service, use
 - The owner of a public group sets the member list to public or members-only. The list of a private group is for its members only.
 - A non-member asking a member's feed for group content gets the same result as if there were none, so membership is not revealed. Members necessarily see each other, since they pull content from each other's domains.
 - Joining: the owner invites a domain, and the invited user accepts. Public groups can also allow requests to join, approved by the owner; private groups are by invitation only. Members can leave at any time, and the owner can remove members.
+
+## Insights
+
+Authors can see how far their content reaches: active subscribers, followers gained and lost, visitors to the feed and to single posts, and interactions.
+
+- Only what happens within Atoll is counted, without any change to the protocol. One signed domain is one person, so people can be counted without other means of tracking.
+- Visitors who are not public followers are also counted on their own.
+- The owner sees numbers, never who visited. Who visited is kept for 90 days, the numbers of each day for good.
 
 ## Agents
 

@@ -72,6 +72,9 @@ func (a *App) housekeeping(ctx context.Context) {
 		a.log.Warn("reloading the signing key", "error", err)
 	}
 	a.db.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at < ?`, now)
+	if err := a.settleInsights(ctx); err != nil {
+		a.log.Warn("settling insights", "error", err)
+	}
 	// Copies fetched only to show a thread are not kept forever. Those that
 	// something on the timeline refers to are shown there.
 	a.db.ExecContext(ctx, `

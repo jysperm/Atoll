@@ -1,17 +1,18 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink, Navigate, Outlet, useLocation } from 'react-router-dom'
-import { Bell, Rows3, Settings, Users, UsersRound } from 'lucide-react'
+import { Bell, ChartColumn, Ellipsis, Rows3, Settings, Users, UsersRound } from 'lucide-react'
 import { cx, displayName, inGroups } from '../lib/format'
 import { useSide } from '../lib/side'
 import { useViewer } from '../lib/viewer'
 import { SideColumn } from './SideColumn'
-import { Avatar, Button, Spinner } from './ui'
+import { Avatar, Button, Popover, Spinner } from './ui'
 
 // public/icon-*.png are scaled-down copies of Atoll.png at the repository root.
 export function Mark({ size = 28 }: { size?: number }) {
   return <img src="/icon-192.png" alt="" width={size} height={size} style={{ borderRadius: size * 0.26 }} className="shrink-0" />
 }
 
+// On phones, what is marked with more is behind the last button of the bar.
 const nav = [
   { to: '/timeline', label: 'Timeline', icon: Rows3 },
   { to: '/notifications', label: 'Notifications', icon: Bell },
@@ -19,7 +20,8 @@ const nav = [
   { to: '/people', label: 'People', icon: Users },
   // The owner's own page, shown with their avatar and name.
   { to: '/', label: undefined, icon: undefined },
-  { to: '/settings', label: 'Settings', icon: Settings },
+  { to: '/insights', label: 'Insights', icon: ChartColumn, more: true },
+  { to: '/settings', label: 'Settings', icon: Settings, more: true },
 ]
 
 function useActive() {
@@ -89,7 +91,7 @@ export function OwnerLayout() {
       )}
 
       <nav className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-surface/92 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden">
-        {nav.map((item) => (
+        {nav.filter((item) => !item.more).map((item) => (
           <NavLink
             key={item.to}
             to={item.to}
@@ -103,8 +105,42 @@ export function OwnerLayout() {
             </span>
           </NavLink>
         ))}
+        <MoreNav />
       </nav>
     </div>
+  )
+}
+
+function MoreNav() {
+  const active = useActive()
+  const button = useRef<HTMLButtonElement>(null)
+  const [open, setOpen] = useState(false)
+  const close = useCallback(() => setOpen(false), [])
+  const items = nav.filter((item) => item.more)
+  return (
+    <>
+      <button
+        ref={button}
+        type="button"
+        aria-label="More"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className={cx('flex h-13 flex-1 items-center justify-center', open || items.some(active) ? 'text-accent' : 'text-muted')}
+      >
+        <Ellipsis className="size-5.5" strokeWidth={1.9} />
+      </button>
+      {open && button.current && (
+        <Popover anchor={button.current} onClose={close} label="More" className="animate-rise min-w-48 overflow-hidden py-1.5">
+          {items.map((item) => (
+            <NavLink key={item.to} to={item.to} onClick={close} className={cx('flex items-center gap-3 px-4 py-2.5 text-[15px]', active(item) ? 'font-medium text-accent' : 'text-ink')}>
+              <NavIcon item={item} size={19} />
+              {item.label}
+            </NavLink>
+          ))}
+        </Popover>
+      )}
+    </>
   )
 }
 

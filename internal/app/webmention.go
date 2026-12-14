@@ -573,6 +573,7 @@ func (a *App) addFollower(ctx context.Context, domain, source string, at int64) 
 		return err
 	}
 	if n, _ := res.RowsAffected(); n > 0 {
+		a.recordFollowers(ctx, n)
 		a.peer(ctx, domain, peerDocMaxAge)
 		a.notifyAgain(ctx, "follow", domain, "", "", "")
 		return nil
@@ -588,8 +589,14 @@ func (a *App) dropFollower(ctx context.Context, source, target string) error {
 	if d, ok := a.domainOfHome(target); !ok || !a.isSelf(d) {
 		return nil
 	}
-	_, err := a.db.ExecContext(ctx, `DELETE FROM followers WHERE source = ?`, source)
-	return err
+	res, err := a.db.ExecContext(ctx, `DELETE FROM followers WHERE source = ?`, source)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n > 0 {
+		a.recordFollowers(ctx, -n)
+	}
+	return nil
 }
 
 // verifyOutsideMention checks a Webmention from a site that is not an Atoll

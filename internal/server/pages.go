@@ -76,7 +76,7 @@ func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
 
 // appPages are the first parts of the paths that the interface in web/ shows
 // something at, besides those that pageContent knows more about.
-var appPages = []string{"timeline", "notifications", "groups", "manage-groups", "people", "settings", "login", "setup"}
+var appPages = []string{"timeline", "notifications", "groups", "manage-groups", "people", "insights", "settings", "login", "setup"}
 
 type pageMeta struct {
 	title       string

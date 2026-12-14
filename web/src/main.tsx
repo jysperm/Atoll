@@ -12,6 +12,7 @@ import { LoginPage, SetupPage } from './pages/Auth'
 import { GroupPage } from './pages/Group'
 import { GroupsPage, ManageGroupsPage } from './pages/Groups'
 import { TimelinePage } from './pages/Timeline'
+import { InsightsPage } from './pages/Insights'
 import { NotificationsPage } from './pages/Notifications'
 import { PeoplePage, PersonPage } from './pages/People'
 import { ProfilePage } from './pages/Profile'
@@ -90,6 +91,7 @@ function App() {
             <Route path="/people/:domain/posts/:id" element={<ThreadPage />} />
             <Route path="/people/:domain/groups/:slug" element={<GroupPage />} />
             <Route path="/people/:domain/groups/:slug/about" element={<GroupPage about />} />
+            <Route path="/insights" element={<InsightsPage />} />
             <Route path="/settings" element={<SettingsPage />} />
           </Route>
 

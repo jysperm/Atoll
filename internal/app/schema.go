@@ -288,6 +288,50 @@ CREATE TABLE feedback (
   created_at INTEGER NOT NULL
 );
 
+-- Who asked for the owner's feed (item_id = '') or one of their posts, by day.
+-- domain is '' for all anonymous requests together. See insights.go.
+CREATE TABLE visits (
+  day        TEXT NOT NULL,
+  item_id    TEXT NOT NULL,
+  domain     TEXT NOT NULL,
+  requests   INTEGER NOT NULL,
+  -- Whether they followed publicly when they last came that day. The first
+  -- time, the follow that brings them may not have been verified yet.
+  follower   INTEGER NOT NULL,
+  -- Pulled what is new in the feed, as subscribers do.
+  subscribed INTEGER NOT NULL,
+  PRIMARY KEY (day, item_id, domain)
+) WITHOUT ROWID;
+CREATE INDEX visits_item ON visits (item_id, domain, day);
+
+-- What is kept for good: numbers, without who.
+CREATE TABLE daily_stats (
+  day                TEXT PRIMARY KEY,
+  followers_gained   INTEGER NOT NULL DEFAULT 0,
+  followers_lost     INTEGER NOT NULL DEFAULT 0,
+  -- Null while the visits of the day have not been counted.
+  subscribers        INTEGER,
+  feed_visitors      INTEGER NOT NULL DEFAULT 0,
+  feed_non_followers INTEGER NOT NULL DEFAULT 0,
+  feed_requests      INTEGER NOT NULL DEFAULT 0,
+  post_visitors      INTEGER NOT NULL DEFAULT 0,
+  post_non_followers INTEGER NOT NULL DEFAULT 0,
+  post_requests      INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE daily_post_stats (
+  item_id           TEXT NOT NULL,
+  day               TEXT NOT NULL,
+  visitors          INTEGER NOT NULL,
+  non_followers     INTEGER NOT NULL,
+  requests          INTEGER NOT NULL,
+  -- Those who had not come for this post before, which can be added up.
+  new_visitors      INTEGER NOT NULL,
+  new_non_followers INTEGER NOT NULL,
+  PRIMARY KEY (item_id, day)
+) WITHOUT ROWID;
+CREATE INDEX daily_post_stats_day ON daily_post_stats (day);
+
 CREATE TABLE passkeys (
   id           TEXT PRIMARY KEY,
   name         TEXT NOT NULL DEFAULT '',

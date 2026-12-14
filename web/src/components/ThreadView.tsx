@@ -7,6 +7,7 @@ import type { Person, Post, Thread, ThreadReply } from '../lib/types'
 import { useViewer } from '../lib/viewer'
 import { Composer } from './Composer'
 import { FocusPost, PostRow } from './PostCard'
+import { PostInsightsLine } from './PostInsights'
 import { ReactorSummary } from './Reactions'
 import { Badge, Button, Empty, ErrorNote, Loading, Spinner, useToast } from './ui'
 
@@ -49,6 +50,7 @@ export function ThreadView({ url, onGone }: { url: string; onGone: () => void })
       )}
       <FocusPost post={post} onDeleted={onGone} onReply={() => composer.current?.querySelector('textarea')?.focus()} />
       <ReactorSummary post={post} />
+      {viewer.owner && post.mine && !post.deleted && <PostInsightsLine url={post.url} />}
       {viewer.owner && !post.deleted && (
         <div ref={composer} className="border-b border-line">
           <Composer replyTo={post} />

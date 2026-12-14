@@ -300,6 +300,61 @@ interface Notification {
 | `moved` | Someone the owner follows now publishes from another domain |
 | `outside_mention` | A page outside Atoll mentions the owner's post and waits for approval |
 
+### Insights
+
+```ts
+// Requests from other instances.
+interface Reach {
+  visitors?: number       // different people, by the domain that signed
+  non_followers?: number  // those of them who did not follow publicly
+  requests: number        // all requests, also anonymous and repeated ones
+}
+
+interface Interactions {
+  replies: number
+  quotes: number
+  reactions: number       // public and private ones
+}
+
+interface Insights {
+  from: string            // the first day, such as 2026-12-01
+  to: string
+  since: string           // the first day there is anything about
+  today: string
+  time_zone: string       // the server's offset from UTC
+  subscribers?: number    // people whose instance pulled the feed in the last 7 days
+  followers: number       // at the end of the period
+  followers_gained: number
+  followers_lost: number
+  feed?: Reach            // requests for the feed, without those for groups
+  posts?: Reach           // requests for single posts
+  interactions: Interactions
+  days: InsightDay[]      // every day, oldest first
+  top_posts: { post: Post, reach: Reach, interactions: Interactions }[]   // at most 50
+}
+
+// The same for one day. subscribers, feed and posts are missing for days
+// before the instance began to count.
+interface InsightDay {
+  day: string
+  subscribers?: number
+  feed?: Reach
+  posts?: Reach
+  followers: number
+  followers_gained: number
+  followers_lost: number
+  interactions: Interactions
+}
+
+interface PostInsights {
+  reach: Reach
+  interactions: Interactions
+  days: { day: string, reach: Reach, interactions: Interactions }[]   // only days with anything
+  today: string
+  time_zone: string
+}
+```
+
 ## Operations
 
 In the tables, `?` marks optional input. Operations without a result answer `{ "ok": true }`.
@@ -450,6 +505,18 @@ The agent arranges the timeline with these:
 | `curation_mark_reviewed` | `until?` | |
 
 In stacks and topics, `items` are post URLs. `curation_stack_save` with an `id` replaces that stack.
+
+### Insights
+
+| Operation | Input | Result |
+|---|---|---|
+| `insights_get` | `days?`, `until?`, `sort?` | `Insights` |
+| `insights_post_get` | `url` | `PostInsights` of one of the owner's posts, over all time |
+
+- `days`: length of the period, 28 by default and at most 366. `until`: its last day, such as `2026-12-31`; today by default.
+- `sort`: what `top_posts` is sorted by, `visitors` (the default) or `interactions`.
+
+Days follow the server's time zone. For a period that starts more than 90 days ago, the totals have no `visitors` and `non_followers`: those of single days cannot be added up, since the same person can come on several.
 
 ## Without Signing In
 

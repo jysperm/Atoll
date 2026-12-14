@@ -68,6 +68,11 @@ func (s *Server) handleFeed(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	// Further pages belong to the same visit. What members of a group pull
+	// says little: each gets only what the owner posted there.
+	if q.Get("before") == "" && len(q["group"]) == 0 {
+		s.app.RecordFeedVisit(r.Context(), requester, q.Get("since") != "")
+	}
 	h := w.Header()
 	h.Set("Content-Type", wire.FeedContentType+"; charset=utf-8")
 	if requester == "" {
@@ -140,7 +145,12 @@ func (s *Server) pageOrData(data func(ctx context.Context, id, requester string)
 }
 
 func (s *Server) handleItem(ctx context.Context, id, requester string) (any, error) {
-	return s.app.Item(ctx, id, requester)
+	item, err := s.app.Item(ctx, id, requester)
+	if err != nil {
+		return nil, err
+	}
+	s.app.RecordPostVisit(ctx, id, requester)
+	return item, nil
 }
 
 func (s *Server) handleGroup(ctx context.Context, id, requester string) (any, error) {
