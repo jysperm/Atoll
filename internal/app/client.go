@@ -24,7 +24,7 @@ import (
 )
 
 const (
-	userAgent       = "Atoll/" + wire.Version
+	userAgent       = "Atoll"
 	maxDocumentSize = 4 << 20
 	// How long a cached profile (name, avatar) and key directory are trusted.
 	// A changed profile shows up for others within this time; shorter means
@@ -195,8 +195,9 @@ func (a *App) getJSON(ctx context.Context, rawURL string, signed bool, out any) 
 }
 
 type Peer struct {
-	Domain  string
-	Atoll   bool
+	Domain string
+	// The version of the protocol it speaks, or 0 if it is not an Atoll instance.
+	Atoll   int
 	Name    string
 	Summary string
 	Avatar  string
@@ -212,7 +213,7 @@ type Peer struct {
 func (a *App) peer(ctx context.Context, domain string, maxAge time.Duration) (*Peer, error) {
 	if a.isSelf(domain) {
 		profile := a.Profile(ctx)
-		return &Peer{Domain: domain, Atoll: true, Name: profile.Name, Summary: profile.Summary, Avatar: profile.Avatar}, nil
+		return &Peer{Domain: domain, Atoll: wire.Version, Name: profile.Name, Summary: profile.Summary, Avatar: profile.Avatar}, nil
 	}
 	p := &Peer{Domain: domain}
 	var fetchedAt int64
@@ -228,7 +229,7 @@ func (a *App) peer(ctx context.Context, domain string, maxAge time.Duration) (*P
 
 	var doc wire.Instance
 	status, err := a.getJSON(ctx, a.origin(domain)+"/.well-known/atoll", false, &doc)
-	if err == nil && (status >= 500 || (status != http.StatusOK && p.Atoll)) {
+	if err == nil && (status >= 500 || (status != http.StatusOK && p.Atoll != 0)) {
 		// A 404 can come from a proxy; see getJSON.
 		err = fmt.Errorf("%s answered %d", domain, status)
 	}
@@ -238,8 +239,11 @@ func (a *App) peer(ctx context.Context, domain string, maxAge time.Duration) (*P
 		}
 		return nil, err
 	}
-	p.Atoll = status == http.StatusOK && doc.Domain == domain && doc.Atoll != ""
-	if p.Atoll {
+	p.Atoll = 0
+	if status == http.StatusOK && doc.Domain == domain {
+		p.Atoll = doc.Atoll
+	}
+	if p.Atoll != 0 {
 		p.Name, p.Summary = clip(doc.Name, 200), clip(doc.Summary, 2000)
 		p.Avatar = ""
 		if a.hostOf(doc.Avatar) == domain {
@@ -248,7 +252,7 @@ func (a *App) peer(ctx context.Context, domain string, maxAge time.Duration) (*P
 	}
 	movedBefore := p.MovedTo
 	p.RedirectTo, p.MovedTo = "", ""
-	if p.Atoll {
+	if p.Atoll != 0 {
 		if to := a.otherDomain(doc.MovedTo, domain); to != "" {
 			confirmed, err := a.confirmsMove(ctx, domain, to)
 			if confirmed || (err != nil && to == movedBefore) {
@@ -257,7 +261,7 @@ func (a *App) peer(ctx context.Context, domain string, maxAge time.Duration) (*P
 		}
 	}
 	// A domain that only redirects need not say anything else about itself.
-	if p.Atoll || (status == http.StatusOK && doc.Atoll != "" && doc.Domain == "") {
+	if p.Atoll != 0 || (status == http.StatusOK && doc.Atoll != 0 && doc.Domain == "") {
 		p.RedirectTo = a.otherDomain(doc.RedirectTo, domain)
 	}
 	_, err = a.db.ExecContext(ctx, `
@@ -293,7 +297,7 @@ func (a *App) confirmsMove(ctx context.Context, from, to string) (bool, error) {
 			return false, nil
 		}
 	}
-	if doc.Atoll == "" || doc.Domain != to {
+	if doc.Atoll == 0 || doc.Domain != to {
 		return false, nil
 	}
 	for _, d := range doc.MovedFrom {
@@ -340,7 +344,7 @@ func (a *App) requirePeer(ctx context.Context, domain string) (*Peer, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !p.Atoll {
+	if p.Atoll == 0 {
 		return nil, invalid("%s is not an Atoll instance", p.Domain)
 	}
 	return p, nil
@@ -445,7 +449,7 @@ func (a *App) fetchItems(ctx context.Context, ids []string, signed bool) map[str
 		}
 		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
-		if peer, err := a.peer(ctx, domain, peerDocMaxAge); err != nil || !peer.Atoll {
+		if peer, err := a.peer(ctx, domain, peerDocMaxAge); err != nil || peer.Atoll == 0 {
 			return
 		}
 		item, err := a.fetchItemAs(ctx, domain, id, signed)

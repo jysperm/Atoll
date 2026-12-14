@@ -118,6 +118,10 @@ func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
 	}
 	if out["owner"].(bool) {
 		out["unread"] = s.app.UnreadNotifications(ctx)
+		out["version"] = s.app.Version()
+		if update := s.app.Update(); update != "" {
+			out["update"] = update
+		}
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, out)

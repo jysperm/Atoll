@@ -10,7 +10,13 @@ export interface Viewer {
   baseURL: string
   profile: Profile
   unread: number
+  version?: string
+  // The version of a newer release, if there is one.
+  update?: string
 }
+
+// Each release says what changed in it.
+export const releasesURL = 'https://github.com/jysperm/Atoll/releases'
 
 export const ViewerContext = createContext<Viewer>({
   owner: false,

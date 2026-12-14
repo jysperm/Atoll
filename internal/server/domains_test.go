@@ -22,11 +22,11 @@ func staticDoc(doc string) http.Handler {
 func TestRedirectedDomain(t *testing.T) {
 	w := newWorld(t, "alice", "bob")
 	alice, bob := w.get("alice"), w.get("bob")
-	w.hosts["www.alice.test"] = staticDoc(`{"atoll": "0.1", "redirect_to": "alice.test"}`)
-	w.hosts["older.test"] = staticDoc(`{"atoll": "0.1", "redirect_to": "www.alice.test"}`)
-	w.hosts["loop1.test"] = staticDoc(`{"atoll": "0.1", "redirect_to": "loop2.test"}`)
-	w.hosts["loop2.test"] = staticDoc(`{"atoll": "0.1", "redirect_to": "loop1.test"}`)
-	w.hosts["fake.test"] = staticDoc(`{"atoll": "0.1", "domain": "bob.test", "redirect_to": "alice.test"}`)
+	w.hosts["www.alice.test"] = staticDoc(`{"atoll": 1, "redirect_to": "alice.test"}`)
+	w.hosts["older.test"] = staticDoc(`{"atoll": 1, "redirect_to": "www.alice.test"}`)
+	w.hosts["loop1.test"] = staticDoc(`{"atoll": 1, "redirect_to": "loop2.test"}`)
+	w.hosts["loop2.test"] = staticDoc(`{"atoll": 1, "redirect_to": "loop1.test"}`)
+	w.hosts["fake.test"] = staticDoc(`{"atoll": 1, "domain": "bob.test", "redirect_to": "alice.test"}`)
 
 	if c := must[*app.Connection](t)(bob.app.LookupPerson(ctx, "older.test")); c.Domain != "alice.test" || !c.Atoll {
 		t.Errorf("looking up a redirecting domain found %+v, want alice.test", c)
@@ -54,7 +54,7 @@ func TestRedirectedDomain(t *testing.T) {
 	}
 
 	// Those who already follow a domain keep it when it starts to redirect.
-	w.hosts["alice.test"] = staticDoc(`{"atoll": "0.1", "domain": "alice.test", "redirect_to": "carol.test"}`)
+	w.hosts["alice.test"] = staticDoc(`{"atoll": 1, "domain": "alice.test", "redirect_to": "carol.test"}`)
 	w.settle()
 	w.settle()
 	if c := must[*app.Connection](t)(bob.app.LookupPerson(ctx, "alice.test")); c.Domain != "alice.test" || !c.Following {
@@ -166,8 +166,8 @@ func TestMovedDomainWithoutInstance(t *testing.T) {
 	bob := w.get("bob")
 	must[*app.Connection](t)(bob.app.Follow(ctx, "alice.test", new(false)))
 	w.settle()
-	w.hosts["alice.test"] = staticDoc(`{"atoll": "0.1", "domain": "alice.test", "name": "Alice", "moved_to": "new.test"}`)
-	w.hosts["new.test"] = staticDoc(`{"atoll": "0.1", "domain": "new.test", "moved_from": ["alice.test"]}`)
+	w.hosts["alice.test"] = staticDoc(`{"atoll": 1, "domain": "alice.test", "name": "Alice", "moved_to": "new.test"}`)
+	w.hosts["new.test"] = staticDoc(`{"atoll": 1, "domain": "new.test", "moved_from": ["alice.test"]}`)
 	w.settle()
 	w.settle()
 	if c := must[*app.Connection](t)(bob.app.LookupPerson(ctx, "alice.test")); c.MovedTo != "new.test" || c.LastError == "" {

@@ -6,8 +6,6 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-
-	"github.com/jysperm/Atoll/internal/wire"
 )
 
 // instructions is what every connected agent is told about Atoll. It carries
@@ -43,7 +41,7 @@ func (s *Server) newMCPHandler() http.Handler {
 	server := mcp.NewServer(&mcp.Implementation{
 		Name:    "atoll",
 		Title:   "Atoll (" + s.cfg.Domain + ")",
-		Version: wire.Version,
+		Version: s.app.Version(),
 	}, &mcp.ServerOptions{Instructions: instructions})
 	s.ops.RegisterTools(server)
 	addPrompts(server)

@@ -187,7 +187,7 @@ func (a *App) reactionTarget(ctx context.Context, id string) (*Post, error) {
 		if err != nil {
 			return nil, err
 		}
-		if !peer.Atoll {
+		if peer.Atoll == 0 {
 			return nil, invalid("%s does not run Atoll, so it cannot receive a reaction", domain)
 		}
 		if _, err := a.fetchItem(ctx, domain, id); err != nil {

@@ -8,7 +8,9 @@ import (
 )
 
 const (
-	Version         = "0.1"
+	// Version is that of the protocol, not of the program. It goes up whenever
+	// older versions could not fully show or handle what this one sends.
+	Version         = 1
 	JSONFeedVersion = "https://jsonfeed.org/version/1.1"
 
 	FeedContentType = "application/feed+json"
@@ -42,7 +44,7 @@ const (
 )
 
 type Instance struct {
-	Atoll   string `json:"atoll"`
+	Atoll   int    `json:"atoll"`
 	Domain  string `json:"domain"`
 	Name    string `json:"name,omitempty"`
 	Summary string `json:"summary,omitempty"`
@@ -136,7 +138,7 @@ type Reply struct {
 }
 
 type Group struct {
-	Atoll      string   `json:"atoll"`
+	Atoll      int      `json:"atoll"`
 	ID         string   `json:"id"`
 	Name       string   `json:"name"`
 	Summary    string   `json:"summary,omitempty"`
@@ -169,6 +171,13 @@ func (i *Item) Meta() ItemMeta {
 		return ItemMeta{}
 	}
 	return *i.Atoll
+}
+
+// Restricted reports whether the item is not for everyone. A visibility from a
+// later version of the protocol counts as restricted, so that nothing is taken
+// for public by mistake.
+func (m ItemMeta) Restricted() bool {
+	return m.Visibility != "" && m.Visibility != VisibilityPublic
 }
 
 func FormatTime(ms int64) string {

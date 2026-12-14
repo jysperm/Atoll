@@ -48,6 +48,7 @@ The project owner set out to build a social network with no central service, use
 ## Content and Interactions
 
 - Content is free-form. Short text, long blog posts, images, comments on something (other Atoll content or an external link) and personal status changes such as a new place of residence all count as content.
+- A post of a kind that the reader's version of Atoll does not know is still shown as far as possible, with a note that it is not supported yet. A friend's post one cannot see in full is a strong reason to update.
 - Text is Markdown. It is stored and exchanged as Markdown, and agents read and write it as such; it becomes HTML only when it is finally shown. A post with a title is an article, and `@domain` in the text mentions that person.
 - Attachments are images, video and audio, kept as uploaded.
 - An interaction such as a reply is a new piece of content published by the replier that references the original. The original author is notified through Webmention. Light interactions are content too.
@@ -131,6 +132,7 @@ The reader's agent can influence which items appear on the timeline and how they
 - The owner signs in with a passkey, the only way to sign in, to use private features: reading the timeline, publishing and managing content.
 - An instance serves a single user. No complexity is added for multi-tenancy.
 - An instance ships as a single self-contained binary with the web interface embedded, plus one data directory. Docker is not required. The server is written in Go; the web interface uses a modern TypeScript stack, built ahead of time.
+- The owner is told in the interface when there is a newer release, which the instance learns from GitHub; what changed is described there.
 - The binary obtains its own HTTPS certificate, so no reverse proxy is needed. Domain identity depends on HTTPS.
 - For now all pages, public ones included, are rendered by the web frontend. The server only adds, to public pages, title and preview metadata and a plain static copy of the content, which outside sites and search engines read.
 - A mobile client will come later. It offers the same features as the web interface and is not a full instance.

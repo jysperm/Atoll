@@ -105,7 +105,7 @@ func (a *App) deliver(ctx context.Context, source, target string) error {
 		if err != nil {
 			return err
 		}
-		if peer.Atoll {
+		if peer.Atoll != 0 {
 			endpoint, signed = a.origin(host)+"/webmention", true
 		}
 	}
@@ -416,7 +416,7 @@ func (a *App) verifyMention(ctx context.Context, signer, source, target string) 
 		case wire.RelFollow:
 			// The list of followers is public, so it takes no one who has not
 			// said it publicly.
-			if kind == "home" && meta.Visibility != wire.VisibilityRestricted {
+			if kind == "home" && !meta.Restricted() {
 				if err := a.addFollower(ctx, signer, source, eventAt); err != nil {
 					return err
 				}
@@ -456,7 +456,7 @@ func (a *App) verifyMention(ctx context.Context, signer, source, target string) 
 	}
 
 	visibility := wire.VisibilityPublic
-	if meta.Visibility == wire.VisibilityRestricted {
+	if meta.Restricted() {
 		visibility = wire.VisibilityRestricted
 	}
 	emoji, private := "", false

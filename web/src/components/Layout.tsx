@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink, Navigate, Outlet, useLocation } from 'react-router-dom'
-import { Bell, ChartColumn, Compass, Ellipsis, Rows3, Settings, Users, UsersRound } from 'lucide-react'
+import { Bell, ChartColumn, CircleArrowUp, Compass, Ellipsis, Rows3, Settings, Users, UsersRound } from 'lucide-react'
 import { cx, displayName, inGroups } from '../lib/format'
 import { useSide } from '../lib/side'
-import { useViewer } from '../lib/viewer'
+import { releasesURL, useViewer } from '../lib/viewer'
 import { SideColumn } from './SideColumn'
 import { Avatar, Button, Popover, Spinner } from './ui'
 
@@ -83,6 +83,18 @@ export function OwnerLayout() {
             )
           })}
         </nav>
+        {viewer.update && (
+          <a
+            href={releasesURL}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={`Atoll ${viewer.update} is available`}
+            className="mt-0.5 flex h-11 items-center justify-center gap-3.5 rounded-full text-[14px] text-muted transition-colors hover:bg-sunken full:justify-start full:px-3.5"
+          >
+            <CircleArrowUp className="size-5 shrink-0 text-accent" strokeWidth={1.9} />
+            <span className="hidden min-w-0 truncate full:inline">New version {viewer.update}</span>
+          </a>
+        )}
       </aside>
 
       <main className={cx('min-h-dvh w-full min-w-0 border-line bg-surface pb-20 md:border-x md:pb-10', split ? 'flex-1 basis-0' : 'md:max-w-150')}>
@@ -117,6 +129,7 @@ export function OwnerLayout() {
 }
 
 function MoreNav() {
+  const viewer = useViewer()
   const active = useActive()
   const button = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
@@ -142,6 +155,12 @@ function MoreNav() {
               {item.label}
             </NavLink>
           ))}
+          {viewer.update && (
+            <a href={releasesURL} target="_blank" rel="noopener noreferrer" onClick={close} className="flex items-center gap-3 px-4 py-2.5 text-[15px] text-accent">
+              <CircleArrowUp size={19} strokeWidth={1.9} />
+              Version {viewer.update} is available
+            </a>
+          )}
         </Popover>
       )}
     </>

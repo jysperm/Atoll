@@ -80,7 +80,7 @@ func main() {
 
 	switch command {
 	case "version":
-		fmt.Println("atoll, protocol " + wire.Version)
+		fmt.Printf("atoll %s, protocol %d\n", strings.TrimPrefix(app.BuildVersion(), "v"), wire.Version)
 		return
 	case "help":
 		fmt.Print(usage)

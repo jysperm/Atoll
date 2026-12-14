@@ -17,6 +17,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -57,6 +58,10 @@ type App struct {
 	gyreNetworks []*gyre.Network
 	gyreModel    gyre.Embedder
 
+	version string
+	// latest is the version of the latest release, once known.
+	latest atomic.Value
+
 	// What a request leaves running; Close ends it. See refreshInBackground.
 	background       sync.WaitGroup
 	backgroundCtx    context.Context
@@ -68,6 +73,8 @@ type Options struct {
 	Transport http.RoundTripper
 	Logger    *slog.Logger
 	Now       func() time.Time
+	// Version replaces that of the build, for tests.
+	Version string
 	// GyreModel and GyreNetworks replace those of the release, for tests.
 	GyreModel    gyre.Embedder
 	GyreNetworks []*gyre.Network
@@ -124,6 +131,9 @@ func Open(cfg *config.Config, opts Options) (*App, error) {
 	}
 	if a.now == nil {
 		a.now = time.Now
+	}
+	if a.version = opts.Version; a.version == "" {
+		a.version = BuildVersion()
 	}
 	a.http = newHTTPClient(cfg, opts.Transport)
 

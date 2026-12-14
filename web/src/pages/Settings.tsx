@@ -5,7 +5,7 @@ import { call, errorMessage, request, upload } from '../lib/api'
 import { fullTime, plural, timeAgo } from '../lib/format'
 import { useDiscovery } from '../lib/discovery'
 import type { Credential, Credentials, CurationState, DiscoveryState, Profile } from '../lib/types'
-import { useViewer } from '../lib/viewer'
+import { releasesURL, useViewer } from '../lib/viewer'
 import { passkeysSupported, registerPasskey } from '../lib/webauthn'
 import { DownloadProgress } from '../components/DownloadProgress'
 import { Avatar, Button, Confirm, Dialog, ErrorNote, ExpBadge, Field, Input, Loading, PageHeader, Section, Textarea, useToast } from '../components/ui'
@@ -23,6 +23,7 @@ export function SettingsPage() {
       <PasskeysSection />
       <MoveSection />
       <SessionSection />
+      <VersionNote />
     </>
   )
 }
@@ -518,6 +519,18 @@ function PasskeysSection() {
         The device that holds it can no longer sign in here.
       </Confirm>
     </Section>
+  )
+}
+
+function VersionNote() {
+  const { version, update } = useViewer()
+  return (
+    <p className="px-4 py-5 text-[13px] text-muted sm:px-6">
+      Atoll {version}.{' '}
+      <a href={releasesURL} target="_blank" rel="noopener noreferrer" className={update ? 'font-medium text-accent hover:underline' : 'hover:text-ink hover:underline'}>
+        {update ? `Version ${update} is available` : 'What’s new'}
+      </a>
+    </p>
   )
 }
 

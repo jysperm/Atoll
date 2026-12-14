@@ -60,6 +60,8 @@ function App() {
     baseURL: data.base_url,
     profile: data.profile,
     unread: data.unread ?? 0,
+    version: data.version,
+    update: data.update,
   }
   // Until the owner has registered a passkey there is no site to show,
   // unless signing in without one is allowed.

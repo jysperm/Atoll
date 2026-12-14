@@ -6,7 +6,7 @@ import { call, errorMessage, useRefresh } from '../lib/api'
 import { cx, displayName, fullTime, groupPath, hostOf, names, plainText, shortURL, timeAgo } from '../lib/format'
 import { PostLink, useOpenPost, useSidePost } from '../lib/side'
 import type { Post, Thread } from '../lib/types'
-import { useViewer } from '../lib/viewer'
+import { releasesURL, useViewer } from '../lib/viewer'
 import { Composer } from './Composer'
 import { MediaGrid } from './Media'
 import { PersonAnchor } from './PersonAnchor'
@@ -435,6 +435,25 @@ function Body({ post, underParent, focus }: { post: Post; underParent?: boolean;
         </div>
       )}
       {quoteOf && <Embedded url={quoteOf} />}
+      {post.unsupported && (
+        <div className="mt-2 rounded-xl bg-sunken px-3 py-2 text-[13px] text-soft">
+          {viewer.owner ? (
+            <>
+              This is a new kind of post ({post.type}) that your version of Atoll does not support yet, so something may be missing.{' '}
+              <a href={releasesURL} target="_blank" rel="noopener noreferrer" className="font-medium text-accent hover:underline">
+                Update Atoll
+              </a>
+            </>
+          ) : (
+            <>
+              This is a new kind of post that cannot be shown in full here.{' '}
+              <a href={post.url} className="font-medium text-accent hover:underline">
+                See the original
+              </a>
+            </>
+          )}
+        </div>
+      )}
     </>
   )
 }

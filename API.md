@@ -67,11 +67,13 @@ How a mobile app gets its token is not designed yet.
   "domain": "alice.example",
   "base_url": "https://alice.example",
   "profile": { "domain": "alice.example", "name": "Alice", "summary": "Climber, cook." },
-  "unread": 3
+  "unread": 3,
+  "version": "0.1.0",
+  "update": "0.2.0"
 }
 ```
 
-- `owner`: the request is signed in. Only then is `unread`, the number of unread notifications, present.
+- `owner`: the request is signed in. Only then are the following present: `unread`, the number of unread notifications, `version`, that of the Atoll the instance runs, and `update`, the version of a newer release if there is one.
 - `profile`: a `Profile`, see below.
 - `no_auth`: a test instance that lets anyone sign in with `POST /api/auth/debug-login`.
 - `setup`: no passkey has been registered yet, so the instance is waiting for its owner to open the setup link.
@@ -101,7 +103,10 @@ interface Post {
   author: Person
   mine: boolean           // written by the owner
   type: string            // note, article (has a title) or status (a change in the
-                          // author's life); show any other type as a note
+                          // author's life); one that starts with x- is somebody's
+                          // own and is shown like a note
+  unsupported?: boolean   // the type is from a later version of Atoll: show the post
+                          // like a note, with a hint that updating helps
   title?: string
   content: string         // Markdown
   html?: string           // rendered from content and sanitized by the owner's instance

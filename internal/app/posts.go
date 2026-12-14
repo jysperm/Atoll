@@ -18,14 +18,30 @@ const (
 	audienceGroup     = "group"
 
 	typeNote     = "note"
+	typeArticle  = "article"
+	typeStatus   = "status"
 	typeReaction = "reaction"
 	typeFollow   = "follow"
 )
 
+// customType starts the types that anyone may make up. Others are reserved, so
+// that an unknown one always means that a later version of Atoll knows it.
+const customType = "x-"
+
+// supportedType reports whether this version knows what a type of item is, or
+// that there is nothing to know.
+func supportedType(typ string) bool {
+	switch typ {
+	case typeNote, typeArticle, typeStatus, typeReaction, typeFollow:
+		return true
+	}
+	return strings.HasPrefix(typ, customType)
+}
+
 var typePattern = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
 
 type PostInput struct {
-	Type          string     `json:"type,omitempty" jsonschema:"what kind of content this is: note (default), article (long form with a title) or status (a change in the author's life, such as moving city). Other lowercase words are allowed and shown as notes."`
+	Type          string     `json:"type,omitempty" jsonschema:"what kind of content this is: note (default), article (long form with a title) or status (a change in the author's life, such as moving city). A type of your own starts with x-, such as x-recipe, and is shown as a note."`
 	Title         string     `json:"title,omitempty" jsonschema:"a title, for articles"`
 	Content       string     `json:"content,omitempty" jsonschema:"the body, in Markdown. Write @domain to mention someone."`
 	Tags          []string   `json:"tags,omitempty" jsonschema:"what the content is about, in a few short words or names, such as bouldering or Lisbon, without #. They are shown to nobody who cannot see the post, and help others find it by topic."`
@@ -86,14 +102,16 @@ func (a *App) resolveInput(ctx context.Context, in PostInput, existing *Post) (*
 	if spec.typ == "" {
 		spec.typ = typeNote
 	}
-	if !typePattern.MatchString(spec.typ) {
-		return nil, invalid("type must be a short lowercase word")
-	}
-	if spec.typ == typeReaction {
+	switch spec.typ {
+	case typeNote, typeArticle, typeStatus:
+	case typeReaction:
 		return nil, invalid("use react to react to something")
-	}
-	if spec.typ == typeFollow {
+	case typeFollow:
 		return nil, invalid("use follow to follow someone")
+	default:
+		if !strings.HasPrefix(spec.typ, customType) || !typePattern.MatchString(spec.typ) {
+			return nil, invalid("type must be note, article, status or a short lowercase word of your own that starts with x-")
+		}
 	}
 	if len(spec.title) > 300 {
 		return nil, invalid("the title must be at most 300 characters")

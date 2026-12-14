@@ -94,6 +94,8 @@ export interface Post {
   author: Person
   mine: boolean
   type: string
+  // The type is from a later version of Atoll than this instance runs.
+  unsupported?: boolean
   title?: string
   // Markdown, and the HTML the instance rendered from it.
   content: string
@@ -236,6 +238,9 @@ export interface Session {
   base_url: string
   profile: Profile
   unread?: number
+  version?: string
+  // The version of a newer release, if there is one.
+  update?: string
 }
 
 export interface Credential {

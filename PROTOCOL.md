@@ -2,7 +2,7 @@
 
 This document specifies how Atoll instances talk to each other. It is what a third-party implementation needs to interoperate. The API between an instance and its owner's clients (web, mobile, MCP) is not part of it; see `API.md`.
 
-Status: draft 0.1. The design it builds on is in `DESIGN.md`.
+This is version 1 of the protocol. The design it builds on is in `DESIGN.md`.
 
 ## Overview
 
@@ -30,7 +30,7 @@ An identity is a host name, such as `alice.example`. Subdomains are identities o
 
 ```json
 {
-  "atoll": "0.1",
+  "atoll": 1,
   "domain": "alice.example",
   "name": "Alice",
   "summary": "Climber, cook, compiler engineer.",
@@ -38,7 +38,7 @@ An identity is a host name, such as `alice.example`. Subdomains are identities o
 }
 ```
 
-- `atoll` is the protocol version.
+- `atoll` is the protocol version, a whole number. See Versions and Extensions.
 - `domain` must equal the host the document was fetched from.
 - `redirect_to`, `moved_to` and `moved_from`, all optional, name other domains. See Pointing to Another Domain.
 - Unknown members must be ignored. This rule applies to every JSON document in the protocol.
@@ -49,7 +49,7 @@ A domain can point to another one in two independent ways.
 
 **`redirect_to`**: use the other domain instead of this one. It applies at the moment a person looks up or adds a domain, for example to follow it or to invite it to a group. The client then continues with the other domain as if that had been entered, and the redirecting domain is not recorded anywhere.
 
-- A domain that does nothing else needs no instance. A static file is enough, and it may leave out `domain`: `{ "atoll": "0.1", "redirect_to": "alice.example" }`
+- A domain that does nothing else needs no instance. A static file is enough, and it may leave out `domain`: `{ "atoll": 1, "redirect_to": "alice.example" }`
 - Redirects can be chained. A client gives up after a few (Atoll follows five).
 - It does not affect those who already follow the redirecting domain, nor signatures, item ids or group membership.
 
@@ -58,8 +58,8 @@ A domain can point to another one in two independent ways.
 The new domain confirms the move by listing the old one in `moved_from` of its own instance document:
 
 ```json
-{ "atoll": "0.1", "domain": "old.example", "name": "Alice", "moved_to": "alice.example" }
-{ "atoll": "0.1", "domain": "alice.example", "name": "Alice", "moved_from": ["old.example"] }
+{ "atoll": 1, "domain": "old.example", "name": "Alice", "moved_to": "alice.example" }
+{ "atoll": 1, "domain": "alice.example", "name": "Alice", "moved_from": ["old.example"] }
 ```
 
 - A move that is not confirmed is ignored. Otherwise a domain could send its followers to someone who has nothing to do with it.
@@ -163,8 +163,8 @@ Times are RFC 3339 and may carry fractional seconds. The standard JSON Feed fiel
 
 Members of `_atoll`, all optional:
 
-- `type`: a hint for rendering. Defined values are `note` (the default), `article` (long form, has a `title`), `reaction`, `follow` and `status` (a change to the author's personal status). Unknown values are treated as `note`.
-- `visibility`: `public` (the default) or `restricted`. It tells the reader whether the item was served to them because of who they are. It does not say who else can see the item.
+- `type`: a hint for rendering. Defined values are `note` (the default), `article` (long form, has a `title`), `reaction`, `follow` and `status` (a change to the author's personal status). An item of an unknown type is shown as far as possible, like a `note`, and the reader is told that the type is not supported. Types that start with `x-`, such as `x-recipe`, are free for anyone to use and will never be defined here. They are shown like a `note`, without such a hint.
+- `visibility`: `public` (the default) or `restricted`. It tells the reader whether the item was served to them because of who they are. It does not say who else can see the item. Any other value is treated as `restricted`.
 - `group`: the URL of the group the item is posted in.
 - `refs`: what the item refers to. Each entry has a `rel` and a `url`.
 - `replies`: the replies and reactions to the item. See Reply Lists.
@@ -394,7 +394,7 @@ A group is identified by its URL on its owner's domain, `https://{owner}/groups/
 
 ```json
 {
-  "atoll": "0.1",
+  "atoll": 1,
   "id": "https://carol.example/groups/climbing",
   "name": "Climbing",
   "summary": "Weekend trips around the bay.",
@@ -512,7 +512,8 @@ Atoll asks up to 16 instances, keepers of the closest cells first, and up to twi
 - The instances a search asks learn what is searched for, roughly, and from which address.
 - Restricted content is protected only in transit and by the instances that receive it. A receiving instance can keep or leak what it was served.
 
-## Extending the Protocol
+## Versions and Extensions
 
-- New `type` and `rel` values, new members of `_atoll` and of the documents, and new endpoints can be added without a version change. Implementations ignore what they do not know.
-- The `atoll` version changes only for incompatible changes.
+- The protocol version goes up by one with every change that older implementations cannot fully show or handle, a new item type included. It has nothing to do with the version of Atoll, the program.
+- An older implementation makes the best of what a newer one sends, whatever its version: it ignores the members and `rel` values it does not know, and treats unknown types and visibilities as described under Items.
+- A newer implementation knows what older versions can do, so incompatibility is for it to deal with. Where it cannot work with an older instance, it tells its own user.

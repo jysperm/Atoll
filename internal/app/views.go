@@ -33,6 +33,7 @@ type Post struct {
 	Author      Person       `json:"author"`
 	Mine        bool         `json:"mine"`
 	Type        string       `json:"type"`
+	Unsupported bool         `json:"unsupported,omitempty" jsonschema:"the type is from a later version of Atoll than the owner's, so something may be missing here; updating helps"`
 	Title       string       `json:"title,omitempty"`
 	Content     string       `json:"content" jsonschema:"the body, in Markdown"`
 	HTML        string       `json:"html,omitempty"`
@@ -207,6 +208,7 @@ func (a *App) loadRemote(ctx context.Context, tail string, args ...any) ([]*Post
 		if modified > p.publishedMs {
 			p.ModifiedAt = wire.FormatTime(modified)
 		}
+		p.Unsupported = !p.Deleted && !supportedType(p.Type)
 		p.Tags = decodeTags(tags)
 		json.Unmarshal([]byte(refs), &p.Refs)
 		var replies []wire.Reply

@@ -62,6 +62,7 @@ func (a *App) Run(ctx context.Context) {
 	loop(10*time.Minute, nil, func() { a.fetchReferenced(ctx) })
 	loop(time.Minute, a.wakeGyre, func() { a.StepDiscovery(ctx) })
 	loop(time.Hour, nil, func() { a.housekeeping(ctx) })
+	loop(24*time.Hour, nil, func() { a.CheckRelease(ctx) })
 	wg.Wait()
 }
 
@@ -301,7 +302,7 @@ func (a *App) storeRemoteItem(ctx context.Context, domain string, item *wire.Ite
 		typ = typeNote
 	}
 	visibility := wire.VisibilityPublic
-	if meta.Visibility == wire.VisibilityRestricted {
+	if meta.Restricted() {
 		visibility = wire.VisibilityRestricted
 	}
 	// A date in the future would pin an item to the top of every timeline.
