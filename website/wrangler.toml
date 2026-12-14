@@ -1,3 +1,26 @@
 name = "atoll-website"
-pages_build_output_dir = "dist"
+main = "worker.ts"
 compatibility_date = "2026-07-01"
+workers_dev = true
+
+# atoll.land is also the instance of the project's own account. Only these
+# addresses belong to the website. All others go past it to the instance, so
+# neither depends on the other, and a new page of the site must not be at an
+# address that Atoll uses.
+#
+# "atoll.land/" does not cover addresses with a query. The account's profile is
+# therefore at /?profile. For all other queries, such as those that other sites
+# add to links, the zone has a URL rewrite rule from "/" to "/site/home", which
+# the visitor does not see.
+routes = [
+  { pattern = "atoll.land/", zone_name = "atoll.land" },
+  { pattern = "atoll.land/docs*", zone_name = "atoll.land" },
+  { pattern = "atoll.land/community*", zone_name = "atoll.land" },
+  { pattern = "atoll.land/site/*", zone_name = "atoll.land" },
+]
+
+[assets]
+directory = "dist"
+binding = "ASSETS"
+not_found_handling = "404-page"
+run_worker_first = ["/community.json", "/site/home"]

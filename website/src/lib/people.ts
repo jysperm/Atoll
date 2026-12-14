@@ -1,5 +1,5 @@
 // Shared by the page, which loads everyone once when the site is built, and by
-// functions/api/people.ts, which keeps the page up to date afterwards.
+// worker.ts, which keeps the page up to date afterwards.
 import domains from '../people.json'
 
 export interface Person {

@@ -1,13 +1,13 @@
 ---
 import Base from '../layouts/Base.astro'
 import { defaultAvatar } from '../lib/avatar'
-import { repo } from '../lib/links'
+import { account, repo } from '../lib/links'
 import { followerText, loadPeople } from '../lib/people'
 
 const people = await loadPeople()
 ---
 
-<Base title="People" description="People who run their own Atoll server.">
+<Base title="Community" description="People who run their own Atoll server.">
   <div class="page">
     <h1>People on Atoll</h1>
     <p class="lead">
@@ -18,7 +18,7 @@ const people = await loadPeople()
       {
         people.map((person) => (
           <li data-domain={person.domain}>
-            <a href={`https://${person.domain}/`}>
+            <a href={person.domain === Astro.site?.host ? account : `https://${person.domain}/`}>
               <span class="avatar" style={`background: ${defaultAvatar(person.domain)}`}>
                 <img src={person.avatar} alt="" width="60" height="60" loading="lazy" hidden={!person.avatar} />
               </span>
@@ -45,7 +45,7 @@ const people = await loadPeople()
   // The page holds what was true when the site was built. Bring it up to date,
   // and leave the people alone whose server did not answer this time.
   async function refresh() {
-    const res = await fetch('/api/people')
+    const res = await fetch('/community.json')
     if (!res.ok) return
     for (const person of (await res.json()) as Person[]) {
       const item = document.querySelector(`[data-domain="${CSS.escape(person.domain)}"]`)
