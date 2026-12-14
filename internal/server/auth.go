@@ -55,8 +55,8 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request) error {
 	token := randomToken(32)
 	now := s.app.Now()
 	_, err := s.app.DB().ExecContext(r.Context(),
-		`INSERT INTO sessions (hash, label, created_at, expires_at) VALUES (?, ?, ?, ?)`,
-		hashToken(token), clipString(r.UserAgent(), 200), now.UnixMilli(), now.Add(sessionLifetime).UnixMilli())
+		`INSERT INTO sessions (hash, created_at, expires_at) VALUES (?, ?, ?)`,
+		hashToken(token), now.UnixMilli(), now.Add(sessionLifetime).UnixMilli())
 	if err != nil {
 		return err
 	}

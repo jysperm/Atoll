@@ -239,6 +239,10 @@ func (e *E5) fetch(ctx context.Context, f file, path string) error {
 			return io.ErrUnexpectedEOF
 		}
 	}
+	// Windows neither renames nor removes a file that is open.
+	if err := part.Close(); err != nil {
+		return err
+	}
 	if got := hex.EncodeToString(hash.Sum(nil)); got != f.sha256 {
 		os.Remove(path + ".part")
 		return fmt.Errorf("the file is not the expected one (%s)", got)

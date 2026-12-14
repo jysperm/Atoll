@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"os"
+	"path/filepath"
 )
 
 // migrations are applied in order, each exactly once. Never edit one that has
@@ -359,15 +361,43 @@ CREATE TABLE tokens (
 -- JSON arrays.
 ALTER TABLE items ADD COLUMN tags TEXT NOT NULL DEFAULT '[]';
 ALTER TABLE remote_items ADD COLUMN tags TEXT NOT NULL DEFAULT '[]';
+`, `
+-- An id is the owner's own, as in items; what can be anyone's is known by its URL.
+ALTER TABLE remote_items RENAME COLUMN id TO url;
+ALTER TABLE remote_refs RENAME COLUMN item_id TO item_url;
+ALTER TABLE annotations RENAME COLUMN item_id TO item_url;
+ALTER TABLE stack_items RENAME COLUMN item_id TO item_url;
+ALTER TABLE feedback RENAME COLUMN item_id TO item_url;
+
+-- The same as in remote_refs.
+ALTER TABLE remote_items DROP COLUMN refs;
+-- Never read.
+ALTER TABLE sessions DROP COLUMN label;
+ALTER TABLE groups DROP COLUMN slug;
 `}
 
-func migrate(ctx context.Context, db *sql.DB) error {
+// migrate brings the database at path up to date, after copying it: an older
+// version of Atoll cannot use it any more, and the copy is the way back.
+func migrate(ctx context.Context, db *sql.DB, path string) error {
 	if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)`); err != nil {
 		return err
 	}
 	var version int
 	if err := db.QueryRowContext(ctx, `SELECT COALESCE(MAX(version), 0) FROM schema_version`).Scan(&version); err != nil {
 		return err
+	}
+	if version > len(migrations) {
+		name, backup := filepath.Base(path), backupPath(path, len(migrations))
+		if _, err := os.Stat(backup); err != nil {
+			return fmt.Errorf("%s was last used by a later version of Atoll: update Atoll, or restore a backup from before that", name)
+		}
+		return fmt.Errorf("%s was last used by a later version of Atoll: update Atoll, or, to go back to the data from before that, remove %s-wal and %s-shm and replace %s with %s",
+			name, name, name, name, backup)
+	}
+	if version > 0 && version < len(migrations) {
+		if err := backUp(ctx, db, backupPath(path, version)); err != nil {
+			return fmt.Errorf("copying the database before changing it: %w", err)
+		}
 	}
 	for i := version; i < len(migrations); i++ {
 		tx, err := db.BeginTx(ctx, nil)
@@ -387,4 +417,33 @@ func migrate(ctx context.Context, db *sql.DB) error {
 		}
 	}
 	return nil
+}
+
+func backupPath(path string, version int) string { return fmt.Sprintf("%s.v%d", path, version) }
+
+// backUp copies the database to a file, replacing it only once the copy is
+// complete. Copying the file itself would miss what is still in the WAL.
+func backUp(ctx context.Context, db *sql.DB, to string) error {
+	part := to + ".part"
+	// SQLite accepts an empty file, and would create one that others can read.
+	if err := os.WriteFile(part, nil, 0o600); err != nil {
+		return err
+	}
+	defer os.Remove(part)
+	if _, err := db.ExecContext(ctx, `VACUUM INTO ?`, part); err != nil {
+		return err
+	}
+	// SQLite leaves it to the system when the copy reaches the disk.
+	f, err := os.OpenFile(part, os.O_RDWR, 0)
+	if err != nil {
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	return os.Rename(part, to)
 }

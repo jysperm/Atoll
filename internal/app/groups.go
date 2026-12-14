@@ -152,9 +152,9 @@ func (a *App) CreateGroup(ctx context.Context, in GroupInput) (*Group, error) {
 			return invalid("you already have a group at %s", groupURL)
 		}
 		_, err := tx.ExecContext(ctx, `
-			INSERT INTO groups (url, owner, mine, slug, name, summary, icon, visibility, join_mode, members_public, status, created_at)
-			VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?, 'active', ?)`,
-			groupURL, a.cfg.Domain, slug, name, clip(strings.TrimSpace(in.Summary), 1000), icon, visibility, joinMode, in.MembersPublic, now)
+			INSERT INTO groups (url, owner, mine, name, summary, icon, visibility, join_mode, members_public, status, created_at)
+			VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, 'active', ?)`,
+			groupURL, a.cfg.Domain, name, clip(strings.TrimSpace(in.Summary), 1000), icon, visibility, joinMode, in.MembersPublic, now)
 		if err != nil {
 			return err
 		}

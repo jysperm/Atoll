@@ -103,7 +103,8 @@ func Open(cfg *config.Config, opts Options) (*App, error) {
 	}
 	// _txlock=immediate makes write transactions take the write lock up
 	// front, so they wait for each other instead of failing midway.
-	dsn := "file:" + filepath.Join(cfg.DataDir, "atoll.db") +
+	path := filepath.Join(cfg.DataDir, "atoll.db")
+	dsn := "file:" + path +
 		"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(10000)&_pragma=foreign_keys(1)&_pragma=synchronous(NORMAL)&_txlock=immediate"
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
@@ -138,7 +139,7 @@ func Open(cfg *config.Config, opts Options) (*App, error) {
 	a.http = newHTTPClient(cfg, opts.Transport)
 
 	ctx := context.Background()
-	if err := migrate(ctx, db); err != nil {
+	if err := migrate(ctx, db, path); err != nil {
 		db.Close()
 		return nil, err
 	}

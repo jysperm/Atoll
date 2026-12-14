@@ -325,7 +325,7 @@ func (a *App) cleanReplies(in []wire.Reply) []wire.Reply {
 // keyed by item id.
 func (a *App) storedReplies(ctx context.Context, ids []string) (map[string][]wire.Reply, error) {
 	out := map[string][]wire.Reply{}
-	err := a.each(ctx, `SELECT id, replies FROM remote_items WHERE id IN (`+placeholders(len(ids))+`)`, anys(ids), func(s scanner) error {
+	err := a.each(ctx, `SELECT url, replies FROM remote_items WHERE url IN (`+placeholders(len(ids))+`)`, anys(ids), func(s scanner) error {
 		var id, raw string
 		if err := s.Scan(&id, &raw); err != nil {
 			return err
@@ -343,7 +343,7 @@ func (a *App) storedReplies(ctx context.Context, ids []string) (map[string][]wir
 // An entry without a relation takes it off.
 func (a *App) listOwn(ctx context.Context, tx *sql.Tx, target string, entry wire.Reply) error {
 	var raw string
-	err := tx.QueryRowContext(ctx, `SELECT replies FROM remote_items WHERE id = ?`, target).Scan(&raw)
+	err := tx.QueryRowContext(ctx, `SELECT replies FROM remote_items WHERE url = ?`, target).Scan(&raw)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
@@ -357,7 +357,7 @@ func (a *App) listOwn(ctx context.Context, tx *sql.Tx, target string, entry wire
 		list = append(list, entry)
 	}
 	encoded, _ := json.Marshal(list)
-	_, err = tx.ExecContext(ctx, `UPDATE remote_items SET replies = ? WHERE id = ?`, string(encoded), target)
+	_, err = tx.ExecContext(ctx, `UPDATE remote_items SET replies = ? WHERE url = ?`, string(encoded), target)
 	return err
 }
 

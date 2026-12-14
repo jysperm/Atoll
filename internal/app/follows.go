@@ -222,10 +222,10 @@ func (a *App) PersonPosts(ctx context.Context, domain, before string, limit int)
 		if err != nil {
 			return nil, err
 		}
-		where += ` AND (r.published_at, r.id) < (?, ?)`
+		where += ` AND (r.published_at, r.url) < (?, ?)`
 		args = append(args, t, id)
 	}
-	posts, err := a.loadRemote(ctx, where+` ORDER BY r.published_at DESC, r.id DESC LIMIT ?`, append(args, limit+1)...)
+	posts, err := a.loadRemote(ctx, where+` ORDER BY r.published_at DESC, r.url DESC LIMIT ?`, append(args, limit+1)...)
 	if err != nil {
 		return nil, err
 	}

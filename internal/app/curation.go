@@ -44,7 +44,7 @@ func (a *App) Annotate(ctx context.Context, items []AnnotationInput) error {
 		for _, in := range items {
 			var an Annotation
 			var tags, replies string
-			err := tx.QueryRowContext(ctx, `SELECT emphasis, tags, reason, replies FROM annotations WHERE item_id = ?`, in.URL).
+			err := tx.QueryRowContext(ctx, `SELECT emphasis, tags, reason, replies FROM annotations WHERE item_url = ?`, in.URL).
 				Scan(&an.Emphasis, &tags, &an.Reason, &replies)
 			if err != nil && !errors.Is(err, sql.ErrNoRows) {
 				return err
@@ -82,7 +82,7 @@ func (a *App) Annotate(ctx context.Context, items []AnnotationInput) error {
 				an.Replies = in.Replies
 			}
 			if an.Emphasis == "" && len(an.Tags) == 0 && an.Reason == "" && an.Replies == nil {
-				if _, err := tx.ExecContext(ctx, `DELETE FROM annotations WHERE item_id = ?`, in.URL); err != nil {
+				if _, err := tx.ExecContext(ctx, `DELETE FROM annotations WHERE item_url = ?`, in.URL); err != nil {
 					return err
 				}
 				continue
@@ -96,8 +96,8 @@ func (a *App) Annotate(ctx context.Context, items []AnnotationInput) error {
 			}
 			chosen, _ := json.Marshal(an.Replies)
 			_, err = tx.ExecContext(ctx, `
-				INSERT INTO annotations (item_id, emphasis, tags, reason, replies, updated_at) VALUES (?, ?, ?, ?, ?, ?)
-				ON CONFLICT (item_id) DO UPDATE SET emphasis = excluded.emphasis, tags = excluded.tags,
+				INSERT INTO annotations (item_url, emphasis, tags, reason, replies, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+				ON CONFLICT (item_url) DO UPDATE SET emphasis = excluded.emphasis, tags = excluded.tags,
 					reason = excluded.reason, replies = excluded.replies, updated_at = excluded.updated_at`,
 				in.URL, an.Emphasis, string(encoded), an.Reason, string(chosen), a.nowMs())
 			if err != nil {
@@ -113,7 +113,7 @@ func (a *App) itemExists(ctx context.Context, tx *sql.Tx, id string) bool {
 	if localID, ok := a.localItemID(id); ok {
 		return tx.QueryRowContext(ctx, `SELECT 1 FROM items WHERE id = ? AND deleted_at IS NULL`, localID).Scan(&one) == nil
 	}
-	return tx.QueryRowContext(ctx, `SELECT 1 FROM remote_items WHERE id = ? AND deleted = 0`, id).Scan(&one) == nil
+	return tx.QueryRowContext(ctx, `SELECT 1 FROM remote_items WHERE url = ? AND deleted = 0`, id).Scan(&one) == nil
 }
 
 // A stack gathers timeline items under a heading the agent writes. Every use
@@ -196,10 +196,10 @@ func (a *App) SaveStack(ctx context.Context, in StackInput) (*Stack, error) {
 			}
 		}
 		for i, item := range items {
-			if _, err := tx.ExecContext(ctx, `DELETE FROM stack_items WHERE item_id = ?`, item); err != nil {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM stack_items WHERE item_url = ?`, item); err != nil {
 				return err
 			}
-			if _, err := tx.ExecContext(ctx, `INSERT INTO stack_items (stack_id, item_id, position) VALUES (?, ?, ?)`, id, item, i); err != nil {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO stack_items (stack_id, item_url, position) VALUES (?, ?, ?)`, id, item, i); err != nil {
 				return err
 			}
 		}
@@ -226,7 +226,7 @@ func (a *App) stack(ctx context.Context, id string) (*Stack, error) {
 	}
 	c.CreatedAt = wire.FormatTime(created)
 	var ids []string
-	err = a.each(ctx, `SELECT item_id FROM stack_items WHERE stack_id = ? ORDER BY position`, []any{id}, func(s scanner) error {
+	err = a.each(ctx, `SELECT item_url FROM stack_items WHERE stack_id = ? ORDER BY position`, []any{id}, func(s scanner) error {
 		var item string
 		if err := s.Scan(&item); err != nil {
 			return err
@@ -386,19 +386,19 @@ type Feedback struct {
 	CreatedAt string `json:"created_at"`
 }
 
-func (a *App) AddFeedback(ctx context.Context, itemID, kind, note string) error {
+func (a *App) AddFeedback(ctx context.Context, itemURL, kind, note string) error {
 	if kind != "more" && kind != "less" {
 		return invalid("kind must be more or less")
 	}
-	_, err := a.db.ExecContext(ctx, `INSERT INTO feedback (item_id, kind, note, created_at) VALUES (?, ?, ?, ?)`,
-		itemID, kind, clip(strings.TrimSpace(note), 500), a.nowMs())
+	_, err := a.db.ExecContext(ctx, `INSERT INTO feedback (item_url, kind, note, created_at) VALUES (?, ?, ?, ?)`,
+		itemURL, kind, clip(strings.TrimSpace(note), 500), a.nowMs())
 	return err
 }
 
 func (a *App) feedback(ctx context.Context) ([]Feedback, error) {
 	var list []Feedback
 	var ids []string
-	err := a.each(ctx, `SELECT id, item_id, kind, note, created_at FROM feedback ORDER BY id DESC LIMIT 200`, nil, func(s scanner) error {
+	err := a.each(ctx, `SELECT id, item_url, kind, note, created_at FROM feedback ORDER BY id DESC LIMIT 200`, nil, func(s scanner) error {
 		var f Feedback
 		var item string
 		var created int64

@@ -544,7 +544,7 @@ func (a *App) fetchItemAs(ctx context.Context, domain, id string, signed bool) (
 	}
 	if status == http.StatusNotFound {
 		// Other items leave a marker when they are deleted; reactions and follows do not.
-		if _, err := a.db.ExecContext(ctx, `DELETE FROM remote_items WHERE id = ? AND type IN ('reaction', 'follow')`, id); err != nil {
+		if _, err := a.db.ExecContext(ctx, `DELETE FROM remote_items WHERE url = ? AND type IN ('reaction', 'follow')`, id); err != nil {
 			return nil, err
 		}
 		return nil, ErrNotFound

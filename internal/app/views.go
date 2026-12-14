@@ -183,7 +183,7 @@ func (a *App) loadOwn(ctx context.Context, tail string, args ...any) ([]*Post, e
 	return posts, a.decorate(ctx, posts)
 }
 
-const remoteColumns = `r.id, r.domain, r.type, r.title, r.content, r.tags, r.attachments, r.refs,
+const remoteColumns = `r.url, r.domain, r.type, r.title, r.content, r.tags, r.attachments,
 	r.visibility, r.group_url, r.published_at, r.modified_at, r.deleted, r.replies,
 	COALESCE(p.name, ''), COALESCE(p.avatar, '')`
 
@@ -196,11 +196,13 @@ func (a *App) loadRemote(ctx context.Context, tail string, args ...any) ([]*Post
 	}
 	defer rows.Close()
 	var posts []*Post
+	byURL := map[string]*Post{}
+	var urls []string
 	for rows.Next() {
-		var tags, attachments, refs, groupURL, repliesJSON string
+		var tags, attachments, groupURL, repliesJSON string
 		var modified int64
 		p := &Post{}
-		if err := rows.Scan(&p.URL, &p.Author.Domain, &p.Type, &p.Title, &p.Content, &tags, &attachments, &refs,
+		if err := rows.Scan(&p.URL, &p.Author.Domain, &p.Type, &p.Title, &p.Content, &tags, &attachments,
 			&p.Visibility, &groupURL, &p.publishedMs, &modified, &p.Deleted, &repliesJSON, &p.Author.Name, &p.Author.Avatar); err != nil {
 			return nil, err
 		}
@@ -210,7 +212,6 @@ func (a *App) loadRemote(ctx context.Context, tail string, args ...any) ([]*Post
 		}
 		p.Unsupported = !p.Deleted && !supportedType(p.Type)
 		p.Tags = decodeTags(tags)
-		json.Unmarshal([]byte(refs), &p.Refs)
 		var replies []wire.Reply
 		json.Unmarshal([]byte(repliesJSON), &replies)
 		p.Counts = tallyReplies(replies).view(0)
@@ -223,9 +224,24 @@ func (a *App) loadRemote(ctx context.Context, tail string, args ...any) ([]*Post
 			p.Group = &GroupRef{URL: groupURL}
 		}
 		posts = append(posts, p)
+		byURL[p.URL] = p
+		urls = append(urls, p.URL)
 	}
 	if err := rows.Err(); err != nil || len(posts) == 0 {
 		return posts, err
+	}
+	err = a.each(ctx, `SELECT item_url, rel, url FROM remote_refs WHERE item_url IN (`+placeholders(len(urls))+`) ORDER BY rowid`,
+		anys(urls), func(s scanner) error {
+			var itemURL string
+			var ref wire.Ref
+			if err := s.Scan(&itemURL, &ref.Rel, &ref.URL); err != nil {
+				return err
+			}
+			byURL[itemURL].Refs = append(byURL[itemURL].Refs, ref)
+			return nil
+		})
+	if err != nil {
+		return nil, err
 	}
 	return posts, a.decorate(ctx, posts)
 }
@@ -251,7 +267,7 @@ func (a *App) postsByID(ctx context.Context, ids []string) (map[string]*Post, er
 		}
 	}
 	if len(remote) > 0 {
-		posts, err := a.loadRemote(ctx, `WHERE r.id IN (`+placeholders(len(remote))+`)`, anys(remote)...)
+		posts, err := a.loadRemote(ctx, `WHERE r.url IN (`+placeholders(len(remote))+`)`, anys(remote)...)
 		if err != nil {
 			return nil, err
 		}
@@ -338,7 +354,7 @@ func (a *App) decorate(ctx context.Context, posts []*Post) error {
 		return err
 	}
 
-	return a.each(ctx, `SELECT item_id, emphasis, tags, reason, replies FROM annotations WHERE item_id IN (`+in+`)`, args, func(s scanner) error {
+	return a.each(ctx, `SELECT item_url, emphasis, tags, reason, replies FROM annotations WHERE item_url IN (`+in+`)`, args, func(s scanner) error {
 		var id, tags, replies string
 		an := &Annotation{}
 		if err := s.Scan(&id, &an.Emphasis, &tags, &an.Reason, &replies); err != nil {

@@ -229,7 +229,7 @@ func (a *App) placeReplies(ctx context.Context, replies []ThreadReply, nested ma
 // instance: those kept up to date by a pull, and those fetched just now.
 func (a *App) freshCopies(ctx context.Context, ids []string) map[string]bool {
 	out := map[string]bool{}
-	a.each(ctx, `SELECT id FROM remote_items WHERE id IN (`+placeholders(len(ids))+`) AND (in_timeline = 1 OR fetched_at > ?)`,
+	a.each(ctx, `SELECT url FROM remote_items WHERE url IN (`+placeholders(len(ids))+`) AND (in_timeline = 1 OR fetched_at > ?)`,
 		append(anys(ids), a.now().Add(-refreshAge).UnixMilli()), func(s scanner) error {
 			var id string
 			if err := s.Scan(&id); err != nil {
@@ -257,7 +257,7 @@ func (a *App) cachedReplies(ctx context.Context, ids []string, ownOnly bool) (ma
 	if !ownOnly {
 		query = `SELECT * FROM (` + query + `
 			UNION ALL
-			SELECT rr.url, r.id, r.published_at, r.visibility = 'public' FROM remote_refs rr JOIN remote_items r ON r.id = rr.item_id
+			SELECT rr.url, r.url, r.published_at, r.visibility = 'public' FROM remote_refs rr JOIN remote_items r ON r.url = rr.item_url
 			WHERE rr.rel = 'reply' AND r.deleted = 0 AND rr.url IN ` + in + `) WHERE public`
 		args = append(args, anys(ids)...)
 	}

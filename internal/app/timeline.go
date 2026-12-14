@@ -53,12 +53,12 @@ func (a *App) onTimeline(scope, group string) (string, []any, error) {
 	remote := `r.in_timeline = 1 AND r.deleted = 0 AND r.listed = 1`
 	reacted := `
 		UNION ALL
-		SELECT t.id, MIN(r.published_at) FROM remote_items r
-		JOIN remote_refs rr ON rr.item_id = r.id AND rr.rel = 'reaction'
-		JOIN remote_items t ON t.id = rr.url
+		SELECT t.url, MIN(r.published_at) FROM remote_items r
+		JOIN remote_refs rr ON rr.item_url = r.url AND rr.rel = 'reaction'
+		JOIN remote_items t ON t.url = rr.url
 		WHERE r.disclosed = 1 AND r.in_timeline = 1 AND r.deleted = 0
 			AND t.in_timeline = 0 AND t.deleted = 0 AND t.listed = 1
-		GROUP BY t.id`
+		GROUP BY t.url`
 	args := []any{a.itemURL("")}
 	switch {
 	case group != "":
@@ -78,7 +78,7 @@ func (a *App) onTimeline(scope, group string) (string, []any, error) {
 	}
 	return `(SELECT ? || i.id AS id, i.published_at AS published_at FROM items i WHERE ` + own + `
 		UNION ALL
-		SELECT r.id, r.published_at FROM remote_items r WHERE ` + remote + reacted + `)`, args, nil
+		SELECT r.url, r.published_at FROM remote_items r WHERE ` + remote + reacted + `)`, args, nil
 }
 
 // Timeline is what the owner reads.
@@ -223,11 +223,11 @@ func (a *App) attachReactors(ctx context.Context, posts []*ListedPost) error {
 		ids = append(ids, id)
 	}
 	err := a.each(ctx, `
-		SELECT t.id, r.domain, r.content FROM remote_items t
-		JOIN remote_refs rr ON rr.url = t.id AND rr.rel = 'reaction'
-		JOIN remote_items r ON r.id = rr.item_id
-		WHERE t.id IN (`+placeholders(len(ids))+`) AND t.in_timeline = 0 AND r.disclosed = 1 AND r.in_timeline = 1 AND r.deleted = 0
-		ORDER BY r.published_at, r.id`, anys(ids), func(s scanner) error {
+		SELECT t.url, r.domain, r.content FROM remote_items t
+		JOIN remote_refs rr ON rr.url = t.url AND rr.rel = 'reaction'
+		JOIN remote_items r ON r.url = rr.item_url
+		WHERE t.url IN (`+placeholders(len(ids))+`) AND t.in_timeline = 0 AND r.disclosed = 1 AND r.in_timeline = 1 AND r.deleted = 0
+		ORDER BY r.published_at, r.url`, anys(ids), func(s scanner) error {
 		var id string
 		var r Reactor
 		if err := s.Scan(&id, &r.Person.Domain, &r.Emoji); err != nil {
@@ -276,7 +276,7 @@ func (a *App) conversations(ctx context.Context, items string, itemsArgs []any, 
 		}
 		cond := ``
 		if curated {
-			cond = ` AND id NOT IN (SELECT item_id FROM stack_items)`
+			cond = ` AND id NOT IN (SELECT item_url FROM stack_items)`
 		}
 		var out []string
 		err := a.each(ctx, `SELECT id, published_at FROM `+items+` WHERE id IN (`+placeholders(len(ids))+`)`+cond,
@@ -374,7 +374,7 @@ func (a *App) conversations(ctx context.Context, items string, itemsArgs []any, 
 		for id := range byRoot {
 			roots = append(roots, id)
 		}
-		err := a.each(ctx, `SELECT item_id, replies FROM annotations WHERE replies <> 'null' AND item_id IN (`+placeholders(len(roots))+`)`,
+		err := a.each(ctx, `SELECT item_url, replies FROM annotations WHERE replies <> 'null' AND item_url IN (`+placeholders(len(roots))+`)`,
 			anys(roots), func(s scanner) error {
 				var id, replies string
 				if err := s.Scan(&id, &replies); err != nil {
@@ -436,7 +436,7 @@ func (a *App) replyLinks(ctx context.Context, column string, ids []string) ([]re
 			SELECT ? || ir.item_id AS id, ir.url AS parent FROM item_refs ir JOIN items i ON i.id = ir.item_id
 			WHERE ir.rel = 'reply' AND i.deleted_at IS NULL
 			UNION ALL
-			SELECT rr.item_id, rr.url FROM remote_refs rr WHERE rr.rel = 'reply'
+			SELECT rr.item_url, rr.url FROM remote_refs rr WHERE rr.rel = 'reply'
 		) WHERE `+column+` IN (`+placeholders(len(ids))+`)`, append([]any{a.itemURL("")}, anys(ids)...), func(s scanner) error {
 		var l replyLink
 		if err := s.Scan(&l.id, &l.parent); err != nil {
@@ -454,7 +454,7 @@ func (a *App) stacksFor(ctx context.Context, ids []string) (map[string]*Stack, e
 		return out, nil
 	}
 	stackIDs := map[string]bool{}
-	err := a.each(ctx, `SELECT DISTINCT stack_id FROM stack_items WHERE item_id IN (`+placeholders(len(ids))+`)`, anys(ids),
+	err := a.each(ctx, `SELECT DISTINCT stack_id FROM stack_items WHERE item_url IN (`+placeholders(len(ids))+`)`, anys(ids),
 		func(s scanner) error {
 			var id string
 			if err := s.Scan(&id); err != nil {

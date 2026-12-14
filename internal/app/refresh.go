@@ -64,7 +64,7 @@ func (a *App) recheckMentions(ctx context.Context, target string) {
 		return // deleted
 	}
 	a.recheck(ctx, target, `
-		SELECT m.source, m.domain FROM mentions m LEFT JOIN remote_items r ON r.id = m.source
+		SELECT m.source, m.domain FROM mentions m LEFT JOIN remote_items r ON r.url = m.source
 		WHERE COALESCE(r.fetched_at, 0) <= ? AND m.target = ? AND m.external = 0 AND m.domain <> ?
 		ORDER BY COALESCE(r.fetched_at, 0), m.id`, target, a.cfg.Domain)
 }
@@ -72,7 +72,7 @@ func (a *App) recheckMentions(ctx context.Context, target string) {
 // recheckFollowers does the same for the owner's followers.
 func (a *App) recheckFollowers(ctx context.Context) {
 	a.recheck(ctx, a.HomeURL(), `
-		SELECT f.source, f.domain FROM followers f LEFT JOIN remote_items r ON r.id = f.source
+		SELECT f.source, f.domain FROM followers f LEFT JOIN remote_items r ON r.url = f.source
 		WHERE COALESCE(r.fetched_at, 0) <= ?
 		ORDER BY COALESCE(r.fetched_at, 0), f.domain`)
 }
@@ -132,9 +132,9 @@ func (a *App) checkListed(ctx context.Context, rel, target string, urls []string
 	confirmed := func(ctx context.Context) (content map[string]string, fresh map[string]bool) {
 		content, fresh = map[string]string{}, map[string]bool{}
 		a.each(ctx, `
-			SELECT r.id, r.content, r.fetched_at > ? FROM remote_items r
-			JOIN remote_refs rr ON rr.item_id = r.id AND rr.rel = ? AND rr.url = ?
-			WHERE (r.disclosed = 1 OR (r.type <> 'reaction' AND r.visibility = 'public')) AND r.deleted = 0 AND r.id IN (`+placeholders(len(urls))+`)`,
+			SELECT r.url, r.content, r.fetched_at > ? FROM remote_items r
+			JOIN remote_refs rr ON rr.item_url = r.url AND rr.rel = ? AND rr.url = ?
+			WHERE (r.disclosed = 1 OR (r.type <> 'reaction' AND r.visibility = 'public')) AND r.deleted = 0 AND r.url IN (`+placeholders(len(urls))+`)`,
 			append([]any{a.now().Add(-refreshAge).UnixMilli(), rel, target}, anys(urls)...), func(s scanner) error {
 				var id, c string
 				var f bool
@@ -222,15 +222,15 @@ func (a *App) refreshShown(ctx context.Context, tl *Timeline) {
 	args := append(append(anys(shown), before), append(anys(shown), before)...)
 	var ids []string
 	a.each(ctx, `
-		SELECT id FROM (
-			SELECT id, fetched_at FROM remote_items
-			WHERE id IN (`+in+`) AND in_timeline = 0 AND deleted = 0 AND fetched_at <= ?
+		SELECT url FROM (
+			SELECT url, fetched_at FROM remote_items
+			WHERE url IN (`+in+`) AND in_timeline = 0 AND deleted = 0 AND fetched_at <= ?
 			UNION
-			SELECT r.id, r.fetched_at FROM remote_items r
-			JOIN remote_refs rr ON rr.item_id = r.id AND rr.rel = 'reaction'
-			JOIN remote_items t ON t.id = rr.url
-			WHERE t.id IN (`+in+`) AND t.in_timeline = 0 AND r.in_timeline = 1 AND r.disclosed = 1 AND r.fetched_at <= ?
-		) ORDER BY fetched_at, id`, args, func(s scanner) error {
+			SELECT r.url, r.fetched_at FROM remote_items r
+			JOIN remote_refs rr ON rr.item_url = r.url AND rr.rel = 'reaction'
+			JOIN remote_items t ON t.url = rr.url
+			WHERE t.url IN (`+in+`) AND t.in_timeline = 0 AND r.in_timeline = 1 AND r.disclosed = 1 AND r.fetched_at <= ?
+		) ORDER BY fetched_at, url`, args, func(s scanner) error {
 		var id string
 		if err := s.Scan(&id); err != nil {
 			return err
