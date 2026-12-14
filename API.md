@@ -490,7 +490,7 @@ How the timeline is arranged is normally decided by the owner's agent over MCP. 
 - `instructions`: what the owner told their agent about the timeline, as text.
 - `Feedback`: `id`, `kind` (`more` or `less` posts like this one), `note?`, `post?`, `created_at`. `curation_feedback_add` takes the post's `url`.
 - `reviewed_until` and `unreviewed`: how far the agent has looked at the timeline, and how many posts came after that.
-- `topics`: what people are talking about, shown beside the timeline.
+- `topics`: what people are talking about, shown in Currents beside the timeline.
 - `curation_stack_delete` lets the posts of a stack appear on their own again, `curation_clear` removes everything the agent arranged.
 
 The agent arranges the timeline with these:

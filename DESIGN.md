@@ -131,7 +131,7 @@ The reader's agent can influence which items appear on the timeline and how they
 - The owner's own page is what visitors see of the instance, so it differs from the pages of other people.
 - Someone without an avatar gets one generated from their domain: a gradient of two colours with a pale spot. The same colours make the banner of the owner's page.
 - In notifications, all reactions to one item are shown as one entry, which tells apart the emoji and which reactions are public. Each reply has an entry of its own.
-- On a large screen a right column sits beside the timeline. It shows what people are talking about lately: one or two topics the reader's agent picks from the posts it can see, each a sentence of summary and a few related posts. They stay until the agent replaces them, with the time of the last update next to them. Recommendations can join it once discovery exists. On the Groups page it lists the reader's groups instead.
+- On a large screen a right column sits beside the timeline, titled Currents. It shows what people are talking about lately: one or two topics the reader's agent picks from the posts it can see, each a sentence of summary and a few related posts. They stay until the agent replaces them, with the time of the last update next to them. Recommendations can join it once discovery exists. On the Groups page it lists the reader's groups instead.
 - A switch sets where an item opens on a large screen: on its own page, with the timeline as the main column in proportions like Twitter's, or in the right column, with the two columns about equally wide. Closing the item brings back what the right column showed before.
 - The layout changes only when this switch is changed, never while browsing.
 

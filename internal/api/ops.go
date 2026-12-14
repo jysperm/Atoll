@@ -333,14 +333,14 @@ Use a stack when posts truly belong together: one person posting many times abou
 	type topicsInput struct {
 		Topics []app.TopicInput `json:"topics" jsonschema:"1 or 2 topics, or none to remove them"`
 	}
-	add(r, "curation_topics_set", `Set what is shown beside the timeline as what people are talking about, replacing what was there: 1 or 2 topics, each one sentence and the posts that show the discussion best.
+	add(r, "curation_topics_set", `Set the topics shown in Currents beside the timeline (what people are talking about), replacing what was there: 1 or 2 topics, each one sentence and the posts that show the discussion best.
 
 Choose what several people are discussing with each other, or what one discussion under a post is about. When nothing new is worth showing, leave the earlier topics in place; the owner sees when they were last updated.`,
 		func(ctx context.Context, in topicsInput) (*app.Topics, error) {
 			return a.SetTopics(ctx, in.Topics)
 		})
 
-	add(r, "curation_topics_get", "Get the topics shown beside the timeline and when they were last updated.",
+	add(r, "curation_topics_get", "Get the topics shown in Currents beside the timeline and when they were last updated.",
 		func(ctx context.Context, _ none) (*app.Topics, error) {
 			return a.Topics(ctx)
 		}, readOnly())

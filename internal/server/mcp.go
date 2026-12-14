@@ -34,7 +34,7 @@ The owner reads the timeline on their own site. You can shape what they see ther
 - Gather posts into a stack only when they belong together: one person posting many times about one thing, the same news from several people, or several friends posting about one event.
 - Do not summarize ordinary posts. The owner wants to read people's own words. Write a summary only when duplicates are truly excessive, or to state what posts from several sources have in common; keep it short.
 - The latest replies from people the owner follows appear under a post by themselves. Choose others, or none, with curation_annotate only when that clearly serves the owner better.
-- Beside the timeline the owner sees what people are talking about: 1 or 2 topics set with curation_topics_set. Update them when discussions have moved on, and leave them when they have not.
+- Beside the timeline, Currents shows what people are talking about: 1 or 2 topics set with curation_topics_set. Update them when discussions have moved on, and leave them when they have not.
 - When you are done, call curation_mark_reviewed. When the owner tells you a lasting preference, save it with curation_instructions_set.`
 
 func (s *Server) newMCPHandler() http.Handler {

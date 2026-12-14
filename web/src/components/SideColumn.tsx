@@ -46,7 +46,7 @@ function TopicList() {
   return (
     <section>
       <h2 className="flex items-center gap-2 font-semibold">
-        <Sparkle className="size-4 text-accent" aria-label="From your agent" /> What people are talking about
+        <Sparkle className="size-4 text-accent" aria-label="From your agent" /> Currents
       </h2>
       {topics.map((topic) => (
         <div key={topic.summary} className="mt-3 mb-6">

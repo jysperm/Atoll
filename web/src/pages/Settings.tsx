@@ -228,7 +228,7 @@ function TimelineSection() {
           toast('Timeline reset')
         }}
       >
-        Everything your agent highlighted, folded, gathered or wrote about what people are talking about is removed, and “For you” goes back to time order. Your instructions are kept.
+        Everything your agent highlighted, folded, gathered or put in Currents is removed, and “For you” goes back to time order. Your instructions are kept.
       </Confirm>
     </Section>
   )
