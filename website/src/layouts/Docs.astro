@@ -1,6 +1,6 @@
 ---
 import type { MarkdownHeading } from 'astro'
-import { api, protocol } from '../lib/links'
+import { api, discovery, protocol } from '../lib/links'
 import Base from './Base.astro'
 
 interface Props {
@@ -23,6 +23,7 @@ const sections = headings.filter((h) => h.depth === 2)
       {pages.map((page) => <a href={page.href} aria-current={page.href === path ? 'page' : undefined}>{page.label}</a>)}
       <hr />
       <a href={protocol}>Protocol specification</a>
+      <a href={discovery}>Discovery protocol</a>
       <a href={api}>Client API</a>
     </nav>
     <article>

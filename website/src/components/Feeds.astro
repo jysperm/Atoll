@@ -1,0 +1,238 @@
+---
+// A timeline as the app shows it (PostCard.tsx), and where its parts come
+// from: posts from the feeds on the left, a reply from its author on the right.
+import { Image } from 'astro:assets'
+import alice from '../assets/people/alice.jpg'
+import bob from '../assets/people/bob.jpg'
+import mei from '../assets/people/mei.jpg'
+
+const items = [
+  { name: 'Alice', domain: 'alice.example', face: alice, time: '5h', text: 'Twenty geese went over the Firth while I looked for my gloves.', replies: 1 },
+  { name: 'Bob', domain: 'bob.example', face: bob, time: '4h', text: 'Heard them over the bakery too.', reply: true },
+  { name: 'Mei', domain: 'mei.example', face: mei, time: '6h', text: 'A night heron among the old lotus stems. It did not move.' },
+]
+---
+
+<div class="wrap" aria-hidden="true"><div class="feeds">
+  <div class="card"></div>
+  <div class="title">Timeline</div>
+  {
+    items.map(({ name, domain, face, time, text, replies, reply }, i) => (
+      <>
+        <div class:list={['source', { reply }]} style={`--row: ${i + 2}`}>
+          <div class="instance">
+            <span class="box"><Image src={face} alt="" width={34} height={34} densities={[1, 2]} /></span>
+            <span class="domain">{domain}</span>
+          </div>
+          <span class="arrow" />
+        </div>
+        <div class:list={['item', { reply, replied: replies }]} style={`--row: ${i + 2}`}>
+          <div class="face"><Image src={face} alt="" width={reply ? 28 : 40} height={reply ? 28 : 40} densities={[1, 2]} /></div>
+          <div class="text">
+            <p class="who"><b>{name}</b> <span class="meta">{reply ? time : `@${domain} · ${time}`}</span></p>
+            <p>{text}</p>
+            {replies && (
+              <p class="actions">
+                <svg viewBox="0 0 24 24"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" /></svg>{replies}
+                <svg viewBox="0 0 24 24"><path d="M22 11v1a10 10 0 1 1-9-10M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01M16 5h6M19 2v6" /></svg>
+              </p>
+            )}
+          </div>
+        </div>
+      </>
+    ))
+  }
+</div></div>
+
+<style>
+  .wrap {
+    container-type: inline-size;
+  }
+  .feeds {
+    --side: 136px;
+    display: grid;
+    grid-template-columns: var(--side) minmax(0, 1fr) var(--side);
+    font-size: 15px;
+    line-height: 1.4;
+  }
+  .card {
+    grid-area: 1 / 2 / span 4 / 3;
+    border-radius: 14px;
+    background: var(--surface);
+    box-shadow: 0 0 0 1px var(--line), 0 4px 14px -6px rgb(20 50 65 / 0.2);
+  }
+  .title {
+    grid-area: 1 / 2;
+    padding: 12px 18px;
+    border-bottom: 1px solid var(--line);
+    font-size: 16px;
+    font-weight: 650;
+  }
+  .item {
+    grid-area: var(--row) / 2;
+    display: flex;
+    gap: 12px;
+    padding: 16px 16px 16px 14px;
+  }
+  .item.replied {
+    padding-bottom: 0;
+  }
+  .item.reply {
+    padding-top: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .face {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    align-items: center;
+    width: 40px;
+  }
+  .replied .face::after {
+    content: '';
+    flex: 1;
+    width: 2px;
+    margin-block: 6px;
+    border-radius: 2px;
+    background: var(--line);
+  }
+  img {
+    border-radius: 50%;
+  }
+  b {
+    font-weight: 650;
+  }
+  .text {
+    min-width: 0;
+  }
+  .who {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .meta {
+    margin-left: 2px;
+    font-size: 13.5px;
+    color: var(--muted);
+  }
+  .actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding-block: 8px 16px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .actions svg {
+    width: 17px;
+    height: 17px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .actions svg + svg {
+    margin-left: 14px;
+  }
+
+  .source {
+    grid-area: var(--row) / 1;
+    display: flex;
+    padding-top: 18px;
+  }
+  .source.reply {
+    grid-column: 3;
+    flex-direction: row-reverse;
+    padding-top: 0;
+    margin-top: -12px;
+  }
+  .instance {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    width: 98px;
+  }
+  .box {
+    display: grid;
+    place-items: center;
+    width: 52px;
+    height: 52px;
+    border: 1.2px solid color-mix(in srgb, var(--ink) 24%, transparent);
+    border-radius: 14px;
+    background: var(--surface);
+  }
+  .domain {
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .arrow {
+    position: relative;
+    flex: 1;
+    height: 2px;
+    margin: 25px 8px 0 -14px;
+    border-radius: 2px;
+    background: var(--accent);
+  }
+  .arrow::after {
+    content: '';
+    position: absolute;
+    top: -4px;
+    right: 1px;
+    width: 10px;
+    height: 10px;
+    border: solid var(--accent);
+    border-width: 2px 2px 0 0;
+    transform: rotate(45deg);
+  }
+  .reply .arrow {
+    margin: 25px -14px 0 8px;
+  }
+  .reply .arrow::after {
+    right: auto;
+    left: 1px;
+    transform: rotate(225deg);
+  }
+
+  /* Too narrow for two sides: every source on the left. */
+  @container (max-width: 560px) {
+    .feeds {
+      --side: 88px;
+      grid-template-columns: var(--side) minmax(0, 1fr);
+    }
+    .source.reply {
+      grid-column: 1;
+      flex-direction: row;
+    }
+    .instance {
+      width: 74px;
+    }
+    .box {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+    }
+    .box img {
+      width: 28px;
+      height: 28px;
+    }
+    .domain {
+      font-size: 11.5px;
+    }
+    .arrow,
+    .reply .arrow {
+      margin: 21px 5px 0 -10px;
+    }
+    .reply .arrow::after {
+      right: 1px;
+      left: auto;
+      transform: rotate(45deg);
+    }
+    .item {
+      gap: 10px;
+      padding-inline: 12px;
+    }
+  }
+</style>

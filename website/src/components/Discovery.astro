@@ -1,0 +1,100 @@
+---
+// A lookup in the distributed hash table: the search asks one instance, which
+// points it to those that keep the part it needs, neighbours on the ring.
+// Drawn like Networks.astro and Exchange.astro.
+import { avatarColours } from '../lib/avatar'
+
+// Clockwise from the top. The search stands at the gap.
+const names = ['alice', 'noor', 'lin', 'ivy', 'eli', 'aiko', 'lena', 'mei', 'tomas', '', 'carol', 'sam']
+const [cx, cy, r] = [330, 163, 140]
+const at = (i: number) => {
+  const angle = (i / names.length) * 2 * Math.PI - Math.PI / 2
+  return { x: Math.round(cx + r * Math.cos(angle)), y: Math.round(cy + r * Math.sin(angle)) }
+}
+const instances = names.map((name, i) => ({ name, ...at(i), colours: avatarColours(`${name}.example`), keeper: i >= 3 && i <= 5 }))
+const search = at(names.indexOf(''))
+---
+
+<div class="wrap">
+<svg class="ring" viewBox="105 0 450 326" aria-hidden="true">
+  <defs>
+    {instances.map(({ colours: [from, to] }, i) => (
+      <linearGradient id={`d${i}`} x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color={from} />
+        <stop offset="1" stop-color={to} />
+      </linearGradient>
+    ))}
+    <marker id="head" viewBox="-9 -6 10 12" markerWidth="10" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M-7 -4.5 0 0-7 4.5" />
+    </marker>
+  </defs>
+  <circle class="rail" cx={cx} cy={cy} r={r} />
+  <path d={`M${at(3).x} ${at(3).y}A${r} ${r} 0 0 1 ${at(5).x} ${at(5).y}`} />
+  <path class="ask" d="M218 154Q295 128 321 52" />
+  <path class="ask" d="M339 52Q360 145 431 213" />
+  {instances.filter(({ name }) => name).map(({ name, x, y, keeper }) => (
+    <g>
+      <rect class:list={[{ keeper }]} x={x - 22} y={y - 22} width="44" height="44" rx="12" />
+      <circle cx={x} cy={y} r="12.5" fill={`url(#d${names.indexOf(name)})`} />
+      <circle cx={x + 4.5} cy={y - 5} r="3.1" fill="#fff" opacity="0.35" />
+    </g>
+  ))}
+  <g transform={`translate(${search.x} ${search.y})`}>
+    <rect class="keeper" x="-82" y="-21" width="164" height="42" rx="21" />
+    <path transform="translate(-66 -7.5)" d="M10.6 10.6 14 14M12 7A5 5 0 1 1 2 7a5 5 0 0 1 10 0Z" />
+    <text x="-42" y="5">birds in winter</text>
+  </g>
+</svg>
+</div>
+
+<style>
+  .wrap {
+    container-type: inline-size;
+  }
+  .ring {
+    display: block;
+    width: 100%;
+    max-width: 450px;
+    margin-inline: auto;
+    overflow: visible;
+  }
+  /* Keeps the ring under the middle of the timeline in Feeds.astro, whose card
+     moves right by half of its 88px side here. */
+  @media (min-width: 861px) {
+    @container (max-width: 560px) {
+      .ring {
+        max-width: 538px;
+        padding-left: 88px;
+      }
+    }
+  }
+  path,
+  .rail {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .rail {
+    stroke: color-mix(in srgb, var(--accent) 45%, transparent);
+    stroke-width: 1.4;
+  }
+  .ask {
+    marker-end: url(#head);
+  }
+  rect {
+    fill: var(--surface);
+    stroke: color-mix(in srgb, var(--ink) 24%, transparent);
+    stroke-width: 1.2;
+  }
+  .keeper {
+    stroke: var(--accent);
+    stroke-width: 2;
+  }
+  text {
+    fill: var(--ink);
+    font-size: 15px;
+    font-weight: 550;
+  }
+</style>

@@ -155,7 +155,13 @@ export function VisitorLayout() {
       <Outlet />
       <footer className="flex items-center justify-between border-t border-line px-4 py-5 text-[13px] text-muted">
         <span className="inline-flex items-center gap-2">
-          <Mark size={18} /> Published with Atoll
+          <Mark size={18} />
+          <span>
+            Published with{' '}
+            <a href="https://atoll.land/" className="font-medium text-soft hover:text-ink hover:underline">
+              Atoll
+            </a>
+          </span>
         </span>
         <Link to="/login" className="hover:text-ink">
           {viewer.domain ? 'Owner sign-in' : ''}

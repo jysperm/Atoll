@@ -1,6 +1,7 @@
 ---
 import Atoll from '../components/Atoll.astro'
-import Exchange from '../components/Exchange.astro'
+import Discovery from '../components/Discovery.astro'
+import Feeds from '../components/Feeds.astro'
 import Networks from '../components/Networks.astro'
 import Shot from '../components/Shot.astro'
 import Window from '../components/Window.astro'
@@ -17,12 +18,12 @@ import Base from '../layouts/Base.astro'
     <h1>A social network with no one in the middle</h1>
     <div>
       <p>
-        Everyone runs their own instance of Atoll, under their own domain name. Your posts live on yours, your friends’ posts live
+        Everyone runs their own instance of Atoll, and their domain name is their account. Your posts live on yours, your friends’ posts live
         on theirs, and the instances talk to each other directly.
       </p>
       <div class="actions">
         <a class="button" href="/docs/getting-started">Set up your own</a>
-        <a class="button quiet" href="/docs/how-it-works">How it works</a>
+        <a class="button quiet" href="https://alice.atoll.land/">See a demo</a>
       </div>
     </div>
   </section>
@@ -53,22 +54,28 @@ import Base from '../layouts/Base.astro'
     <Networks />
   </section>
 
-  <section class="page">
-    <div class="intro">
-      <h2>Like websites that read each other</h2>
-      <p>
-        On Atoll, your domain name is your account. Your instance signs its requests with a key published at your domain, so
-        other instances know it’s really you. There is nothing to sign up for, and no central service that has to stay up.
-      </p>
+  <section class="page split">
+    <div>
+      <h2>Every post stays with its author</h2>
+      <p>Every post and reply is kept on its author’s own instance, where they can edit or delete it at any time. Your instance reads the feeds of the people you follow from their domains, fetches replies from whoever wrote them, and puts it all together as your timeline.</p>
+      <p class="more"><a href="/docs/how-it-works">Read how Atoll works</a></p>
     </div>
-    <Exchange />
-    <p class="more"><a href="/docs/how-it-works">Read how Atoll works</a></p>
+    <Feeds />
+  </section>
+
+  <section class="page split">
+    <div>
+      <h2>Find posts beyond the people you follow</h2>
+      <p>Discover public posts by what they mean, in any language. No central service runs the search: instances keep the index together in a distributed hash table, and a local model on each reads the posts.</p>
+      <p class="more"><a href="/docs/how-it-works#discovery">Read how discovery works</a></p>
+    </div>
+    <Discovery />
   </section>
 
   <section class="page">
     <div class="intro">
       <h2>Still a social network</h2>
-      <p>A timeline, replies, reactions, groups and private posts all work the way you expect, without a company behind them.</p>
+      <p>A timeline, replies, reactions, groups and private posts all work the way you expect, without a central service behind them.</p>
     </div>
     <div class="features">
       <article class="a">
@@ -198,7 +205,8 @@ https://alice.example/setup?token=kJ2v…</span></code></pre>
     letter-spacing: -0.028em;
   }
   .intro p,
-  .run p {
+  .run p,
+  .split p:not(.more) {
     margin-top: 16px;
     font-size: 18px;
     color: var(--soft);
@@ -256,6 +264,12 @@ https://alice.example/setup?token=kJ2v…</span></code></pre>
     gap: 36px clamp(32px, 5vw, 72px);
     align-items: center;
   }
+  .split {
+    display: grid;
+    grid-template-columns: 5fr 7fr;
+    gap: 36px clamp(32px, 5vw, 72px);
+    align-items: center;
+  }
   pre {
     margin: 0;
     padding: 26px 28px;
@@ -280,6 +294,7 @@ https://alice.example/setup?token=kJ2v…</span></code></pre>
 
   @media (max-width: 860px) {
     .hero,
+    .split,
     .run {
       grid-template-columns: minmax(0, 1fr);
     }

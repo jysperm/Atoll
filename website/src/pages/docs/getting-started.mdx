@@ -80,6 +80,16 @@ Open **People** and enter a domain. You could start with `atoll.land`, the proje
 
 Your own page is at your domain. That is the address to give to others.
 
+## Switch on discovery
+
+This is optional. [Discovery](/docs/how-it-works#discovery) lets you search for public posts by anyone who takes part, and lets them find yours. Open **Discover** and switch it on. Your instance then downloads the local model it uses, which can take a few minutes.
+
+It needs a few hundred megabytes of disk space, and about as much memory while it is working. On a very small server, check that this much is free.
+
+## Connect an AI assistant
+
+This is optional. Under **Settings**, choose **Connect an agent**. You get a short text to paste to an assistant that supports MCP. It holds a key that lets the assistant do everything you can do, so treat it like a password. You can remove its access at any time.
+
 ## Behind a reverse proxy
 
 If another web server on the machine already handles HTTPS, let Atoll serve plain HTTP on a local port:
@@ -101,10 +111,6 @@ alice.example {
 Everything Atoll stores is in its data folder: posts, pictures, keys and certificates. To back it up, stop Atoll, copy the folder and start Atoll again. The folder holds the key that proves who you are, so keep the copy private.
 
 To update, replace the program with the newer release and restart it. Back up first.
-
-## Connect an AI assistant
-
-This is optional. Under **Settings**, choose **Connect an agent**. You get a short text to paste to an assistant that supports MCP. It holds a key that lets the assistant do everything you can do, so treat it like a password. You can remove its access at any time.
 
 ## Try it on your own computer
 

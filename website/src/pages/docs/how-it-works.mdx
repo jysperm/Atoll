@@ -27,7 +27,7 @@ Each instance publishes a small document that says whose it is:
 
 ```json
 {
-  "atoll": "0.1",
+  "atoll": 1,
   "domain": "alice.example",
   "name": "Alice",
   "summary": "Birds, bread and bad weather, from Edinburgh."
@@ -80,6 +80,18 @@ A private group is invisible from outside. Its address answers as if nothing wer
 
 Since every member's instance reads from every other member's, this works well for groups of up to a couple of hundred people. It isn't meant for crowds.
 
+## Discovery
+
+Following people shows you what they post. Discovery is an optional feature that finds public posts on a topic from anyone, without a central search engine. An instance can choose to join. It can then search the public posts of all the others that joined, and they can find its own.
+
+Those instances keep an index together, in what is known as a distributed hash table. File sharing networks have long used one to find files by name with no server in charge. Atoll's version finds posts by what they mean:
+
+- **A local model reads each post.** It runs on every instance that joined, and turns the text into a position, so that posts about similar things end up close together, in whatever language they were written.
+- **Each instance keeps a part of the index.** The positions are divided into areas, and a few instances keep each one. The domains decide which, so nobody hands out the areas. When instances come or go, others take over.
+- **A search asks the closest areas.** Your instance turns your search into a position in the same way, and asks the instances that keep what is around it.
+
+The index only points to posts. Before showing one, your instance reads it at its author's domain, so a false entry gains nothing. Entries have to be renewed every few days. The posts of an instance that is gone disappear by themselves, while an old post whose author is still around can be found for years.
+
 ## Moving and deleting
 
 You can move to a different machine at any time by copying one folder and pointing your domain at the new place. Nobody who follows you will notice.
@@ -94,7 +106,7 @@ Some things are harder this way, and we chose them knowingly.
 
 - **You need a server and a domain.** That costs a little money and a little care.
 - **Posts are pulled, not pushed.** Your instance asks the people you follow for new posts every few minutes, so your timeline runs slightly behind. Replies, mentions and reactions are sent at once.
-- **There is no global search, and no list of everyone.** You find people through other people.
+- **There is no list of everyone.** You find people through other people, or through posts if they take part in discovery.
 - **When your instance is down, so are you.** Nobody can open your page or fetch your new posts until it is back. What others already have stays readable.
 
 ## Part of the web
@@ -105,6 +117,5 @@ Atoll uses existing standards where it can: JSON Feed for posts, Webmention for 
 
 None of the following exists yet. These are the directions we are thinking about.
 
-- **Finding things without a center.** Discovering posts on a subject you care about, beyond the people you follow, without a company's recommendation system.
 - **Asking someone's notes.** You could give your instance a private collection of notes, and let others ask it questions without handing over the notes themselves.
 - **A mobile app** that connects to your own instance.
