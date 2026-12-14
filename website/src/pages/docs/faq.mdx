@@ -1,0 +1,99 @@
+---
+layout: ../../layouts/Docs.astro
+title: FAQ
+description: Common questions about Atoll.
+---
+
+import { repo } from '../../lib/links'
+
+## The basics
+
+### Do I have to run a server?
+
+Yes. Each person runs their own, and that is the point of Atoll. There is no shared server to sign up on. The smallest rented Linux server is enough, and [setting it up](/docs/getting-started) takes a few minutes.
+
+### How is it different from Mastodon?
+
+Mastodon consists of many servers that usually hold many people each. The administrators of your server can see your private posts, decide which other servers you can reach, and close your account. On Atoll there is one person per server, so you are the administrator.
+
+You can run a Mastodon server just for yourself, but it is built for communities and needs several services to run. Atoll is built for one person and is a single program.
+
+### How is it different from Bluesky?
+
+Bluesky lets you keep your data on a server of your choice, and you can use your domain as your name. What you see still comes through large services that collect everyone's posts. On Atoll your server reads directly from the people you follow.
+
+### Can I follow people on Mastodon, Bluesky or X?
+
+No. Atoll servers talk only to each other. The exception is the open web: anyone can follow your public posts in a feed reader, and blogs that support Webmention can reply to them.
+
+### What does it cost?
+
+Atoll is free. You pay for the domain and the server.
+
+## Privacy and control
+
+### Who can read my private posts?
+
+The people you chose, and nobody in between. Posts travel over encrypted connections, directly from your server to theirs. They are not end-to-end encrypted, so whoever has access to your server, or to one of theirs, could read them.
+
+Pictures and other files are a special case: anyone who has the exact address of a file can open it. The addresses can't be guessed.
+
+### Can I really delete something?
+
+Nobody can load it from your server any more, though the server keeps a hidden copy for you. The servers that fetched it learn of this the next time they check, and Atoll erases their copy too. As everywhere, nothing can make someone forget what they already received.
+
+### Can someone else shut me out?
+
+Nobody runs Atoll as a whole, so nobody can ban you from it. You still rely on your domain registrar and your hosting company. You can change either of them without losing anything, as long as you keep the domain.
+
+### What if someone bothers me?
+
+You can hide their replies under your posts. Mentions from websites outside Atoll are shown only after you approve them. There is no way to block a person completely yet.
+
+### Can I see who follows me?
+
+Yes, and so can everyone else. Following is public by default, so that anyone can check the number of followers on a page. Someone can also follow you quietly. Then you aren't told, and they don't appear in the number or the list.
+
+## Running it
+
+### What happens when my server is down?
+
+People keep what they have already fetched from you, and catch up when you are back. Your own page and timeline are unavailable in the meantime.
+
+### What if I lose my domain?
+
+Then you lose your identity on Atoll, as you would lose a phone number. Your posts are still on your server, but people would have to follow your new domain. Turn on automatic renewal.
+
+### Can I change my domain later?
+
+You can tell your followers about the new one, and their servers offer to follow it. Followers, groups and posts don't move by themselves, so choose a domain you want to keep.
+
+### What if I lose my passkey?
+
+Run `atoll setup-link` on your server to get a link for a new one. [Getting started](/docs/getting-started#set-it-up) has the full command.
+
+### Can several people share one server?
+
+Each copy of Atoll serves one person. You can run several copies on one machine, each with its own domain and data folder, behind a [reverse proxy](/docs/getting-started#behind-a-reverse-proxy).
+
+## Using it
+
+### How do I find people?
+
+Ask for their domain, or look at who replies to the people you follow. The [People page](/people) lists some who want to be found. There is no search across all of Atoll.
+
+### Why do posts take a few minutes to show up?
+
+Your server checks the people you follow every five minutes. Replies, mentions and reactions to your posts arrive right away.
+
+### Is there a mobile app?
+
+Not yet. The web interface works on phones.
+
+### Can I bring my old posts?
+
+There is no import button. An AI assistant connected to your server can do it for you, with the original dates, or you can write a script with the <a href={`${repo}/blob/main/API.md`}>API</a>.
+
+### Does Atoll use AI?
+
+Only if you connect it. Your own assistant can post, sort your timeline or import things on your behalf over MCP. Atoll itself runs no AI and sends your data to none.

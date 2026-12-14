@@ -1,0 +1,179 @@
+---
+// One post and one reply, as they travel between two servers.
+import { Image } from 'astro:assets'
+import alice from '../assets/people/alice.jpg'
+import bob from '../assets/people/bob.jpg'
+
+const post = 'Dusk over the Firth. Twenty geese went over…'
+const reply = 'Heard them over the bakery too.'
+---
+
+<div class="box"><div class="exchange">
+  <div class="heads" aria-hidden="true">
+    <div><Image src={alice} alt="" width={40} height={40} densities={[1, 2]} /><span>alice.example</span></div>
+    <div><Image src={bob} alt="" width={40} height={40} densities={[1, 2]} /><span>bob.example</span></div>
+  </div>
+  <ol>
+    <li>
+      <div class="text">
+        <h3>Alice posts</h3>
+        <p>The post is saved on her server. That copy is the one that counts, and she can edit or delete it at any time.</p>
+      </div>
+      <div class="lanes" aria-hidden="true"><div class="note left">{post}</div></div>
+    </li>
+    <li>
+      <div class="text">
+        <h3>Bob’s server asks for news</h3>
+        <p>Bob follows Alice, so his server checks hers every few minutes, the way a podcast app looks for new episodes.</p>
+      </div>
+      <div class="lanes" aria-hidden="true"><div class="arrow to-left"><span>Anything new? It’s bob.example.</span></div></div>
+    </li>
+    <li>
+      <div class="text">
+        <h3>Alice’s server answers</h3>
+        <p>It hands over what Bob is allowed to see. If a post isn’t meant for him, the answer doesn’t mention it.</p>
+      </div>
+      <div class="lanes" aria-hidden="true"><div class="arrow to-right"><span>One new post.</span></div></div>
+    </li>
+    <li>
+      <div class="text">
+        <h3>Bob replies</h3>
+        <p>The reply belongs to Bob, so it’s saved on his server. His server tells Alice’s, which then shows it under her post.</p>
+      </div>
+      <div class="lanes" aria-hidden="true">
+        <div class="note right">{reply}</div>
+        <div class="arrow to-left"><span>Bob replied to your post.</span></div>
+      </div>
+    </li>
+  </ol>
+</div></div>
+
+<style>
+  /* Laid out by its own width, since it is also used in the narrow text of the docs. */
+  .box {
+    container-type: inline-size;
+  }
+  .exchange {
+    --text: minmax(0, 5fr);
+    --lanes: minmax(0, 7fr);
+    --gap: clamp(32px, 6vw, 80px);
+    /* How far the middle of each lane is from the edge of the drawing. */
+    --lane: 76px;
+  }
+  .heads {
+    display: flex;
+    justify-content: space-between;
+    margin-left: calc((100% - var(--gap)) * 5 / 12 + var(--gap));
+    padding-bottom: 12px;
+  }
+  .heads div {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    width: calc(2 * var(--lane));
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .heads img {
+    border-radius: 50%;
+  }
+  ol {
+    padding: 0;
+    list-style: none;
+  }
+  li {
+    display: grid;
+    grid-template-columns: var(--text) var(--lanes);
+    gap: var(--gap);
+  }
+  .text {
+    padding-block: 20px;
+  }
+  h3 {
+    font-size: 19px;
+    letter-spacing: -0.01em;
+  }
+  .text p {
+    margin-top: 6px;
+    font-size: 16px;
+    color: var(--soft);
+  }
+  .lanes {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 14px;
+    padding-block: 16px;
+    background:
+      linear-gradient(var(--rail), var(--rail)) var(--lane) 0 / 2px 100% no-repeat,
+      linear-gradient(var(--rail), var(--rail)) calc(100% - var(--lane)) 0 / 2px 100% no-repeat;
+    --rail: color-mix(in srgb, var(--accent) 28%, transparent);
+  }
+  .note {
+    position: relative;
+    max-width: 250px;
+    padding: 10px 14px;
+    border-radius: 12px;
+    background: var(--surface);
+    box-shadow: 0 0 0 1px var(--line), 0 4px 14px -6px rgb(20 50 65 / 0.2);
+    font-size: 15px;
+    line-height: 1.4;
+  }
+  .note.right {
+    align-self: flex-end;
+  }
+  .arrow {
+    position: relative;
+    margin-inline: calc(var(--lane) + 8px);
+    padding-bottom: 9px;
+    text-align: center;
+    font-size: 15px;
+    line-height: 1.35;
+    color: var(--soft);
+  }
+  .arrow::before {
+    content: '';
+    position: absolute;
+    inset: auto 1px 0;
+    border-bottom: 2px solid var(--accent);
+  }
+  .arrow::after {
+    content: '';
+    position: absolute;
+    bottom: -4px;
+    width: 10px;
+    height: 10px;
+    border: solid var(--accent);
+    border-width: 2px 2px 0 0;
+  }
+  .to-right::after {
+    right: 1px;
+    transform: rotate(45deg);
+  }
+  .to-left::after {
+    left: 1px;
+    transform: rotate(225deg);
+  }
+  @container (max-width: 780px) {
+    .exchange {
+      --lane: 56px;
+    }
+    .heads {
+      margin: 0;
+    }
+    .heads div {
+      font-size: 14px;
+    }
+    li {
+      grid-template-columns: 1fr;
+      gap: 0;
+    }
+    .text {
+      padding: 22px 0 12px;
+    }
+    .note {
+      max-width: min(250px, 58cqw);
+    }
+  }
+</style>

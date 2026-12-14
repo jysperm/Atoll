@@ -1,0 +1,124 @@
+---
+import '@fontsource-variable/figtree/wght.css'
+import '../global.css'
+import { repo } from '../lib/links'
+
+interface Props {
+  title?: string
+  description?: string
+}
+const {
+  title,
+  description = 'A social network where everyone runs their own small server, under their own domain name.',
+} = Astro.props
+const fullTitle = title ? `${title} · Atoll` : 'Atoll, a social network with no one in the middle'
+const path = Astro.url.pathname.replace(/\.html$/, '').replace(/^\/index$/, '/')
+const nav = [
+  { href: '/docs/getting-started', label: 'Docs', here: path.startsWith('/docs') && path !== '/docs/faq' },
+  { href: '/docs/faq', label: 'FAQ', here: path === '/docs/faq' },
+  { href: '/people', label: 'People', here: path === '/people' },
+]
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={new URL(path, Astro.site)} />
+    <link rel="icon" href="/icon-64.png" type="image/png" />
+    <link rel="apple-touch-icon" href="/icon-192.png" />
+    <meta property="og:title" content={title ?? 'Atoll'} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content={new URL('/preview.png', Astro.site)} />
+    <meta property="og:url" content={new URL(path, Astro.site)} />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+  </head>
+  <body>
+    <header class="page">
+      <a class="brand" href="/"><img src="/icon-192.png" alt="" width="30" height="30" /> Atoll</a>
+      <nav aria-label="Site">
+        {nav.map((item) => <a href={item.href} aria-current={item.here ? 'page' : undefined}>{item.label}</a>)}
+        <a href={repo}>GitHub</a>
+      </nav>
+    </header>
+    <main><slot /></main>
+    <footer class="page">
+      <span>Atoll is open source.</span>
+      <nav aria-label="Footer">
+        <a href="/docs/getting-started">Getting started</a>
+        <a href="/docs/how-it-works">How it works</a>
+        <a href="/docs/faq">FAQ</a>
+        <a href="/people">People</a>
+        <a href={repo}>GitHub</a>
+      </nav>
+    </footer>
+  </body>
+</html>
+
+<style>
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    height: 72px;
+  }
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 19px;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+    color: var(--ink);
+  }
+  .brand:hover {
+    text-decoration: none;
+  }
+  .brand img {
+    border-radius: 26%;
+  }
+  nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px clamp(16px, 2.6vw, 30px);
+    font-size: 16px;
+  }
+  nav a {
+    color: var(--soft);
+  }
+  nav a:hover,
+  nav a[aria-current] {
+    color: var(--ink);
+  }
+  nav a[aria-current] {
+    font-weight: 600;
+  }
+  @media (max-width: 420px) {
+    header nav {
+      font-size: 15px;
+      gap: 14px;
+    }
+  }
+  footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 12px 32px;
+    margin-top: clamp(72px, 10vw, 120px);
+    padding-block: 28px 40px;
+    font-size: 15px;
+    color: var(--muted);
+  }
+  footer nav {
+    font-size: 15px;
+  }
+  footer nav a {
+    color: var(--muted);
+  }
+</style>

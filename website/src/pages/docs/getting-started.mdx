@@ -1,0 +1,123 @@
+---
+layout: ../../layouts/Docs.astro
+title: Getting started
+description: Download, install and set up your own Atoll server.
+---
+
+import { releases, repo } from '../../lib/links'
+
+Atoll is one program that you run on a server of your own. Setting it up takes a few minutes if you already have a domain name.
+
+## What you need
+
+- **A domain name**, such as `alice.example`. A subdomain like `social.alice.example` works too.
+- **A server** that is always on and reachable from the internet, with ports 80 and 443 free. The smallest Linux server you can rent is enough.
+
+The domain is your identity on the network. Other people's servers know you by it, so pick one you plan to keep. Atoll uses the whole domain, so if you already have a website there, choose a subdomain.
+
+## Install
+
+Point the domain's DNS at your server. Then download Atoll from the <a href={releases}>releases page</a>. On a typical Linux server, that is:
+
+```sh
+curl -L -o atoll \
+  https://github.com/jysperm/Atoll/releases/latest/download/atoll-linux-amd64
+chmod +x atoll
+sudo mv atoll /usr/local/bin/
+```
+
+There is nothing else to install. Use `atoll-linux-arm64` instead on an ARM server.
+
+## Run it
+
+On most Linux servers, systemd can start Atoll and keep it running. Save this as `/etc/systemd/system/atoll.service`, with your own domain:
+
+```ini
+[Unit]
+Description=Atoll
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/atoll --domain alice.example --data /var/lib/atoll
+DynamicUser=yes
+StateDirectory=atoll
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Then start it:
+
+```sh
+sudo systemctl enable --now atoll
+```
+
+Atoll gets its own HTTPS certificate, so no web server is needed in front of it. Everything it stores goes into `/var/lib/atoll`.
+
+## Set it up
+
+On its first start, Atoll writes a one-time setup link to its log. To see it:
+
+```sh
+sudo journalctl -u atoll | grep setup
+```
+
+Open the link in your browser, enter your name and create a passkey. The passkey stays on your device and signs you in from then on. There is no password.
+
+The link works for seven days. To get a new one, run this on the server:
+
+```sh
+sudo atoll setup-link --domain alice.example --data /var/lib/atoll
+```
+
+That is also the way back in if you ever lose your passkey.
+
+## Follow someone
+
+Open **People** and enter a domain. You could start with `atoll.land`, the project's own account, or with someone from the [People page](/people). Their posts appear on your timeline, and they get a notification that you follow them.
+
+Your own page is at your domain. That is the address to give to others.
+
+## Behind a reverse proxy
+
+If another web server on the machine already handles HTTPS, let Atoll serve plain HTTP on a local port:
+
+```sh
+atoll --domain alice.example --data /var/lib/atoll --listen 127.0.0.1:8080
+```
+
+With Caddy, the matching configuration is:
+
+```
+alice.example {
+    reverse_proxy 127.0.0.1:8080
+}
+```
+
+## Back up and update
+
+Everything Atoll stores is in its data folder: posts, pictures, keys and certificates. To back it up, stop Atoll, copy the folder and start Atoll again. The folder holds the key that proves who you are, so keep the copy private.
+
+To update, replace the program with the newer release and restart it. Back up first.
+
+## Connect an AI assistant
+
+This is optional. Under **Settings**, choose **Connect an agent**. You get a short text to paste to an assistant that supports MCP. It holds a key that lets the assistant do everything you can do, so treat it like a password. You can remove its access at any time.
+
+## Try it on your own computer
+
+You can look around without a domain or a server. This runs two people on one machine, with sign-in turned off:
+
+```sh
+atoll --debug-localhost --debug-no-auth --data alice \
+  --domain localhost:8081 --listen 127.0.0.1:8081
+atoll --debug-localhost --debug-no-auth --data bob \
+  --domain localhost:8082 --listen 127.0.0.1:8082
+```
+
+Run each in its own terminal, open `http://localhost:8081/login`, and follow `localhost:8082`. Never use these options on the internet, because anyone could sign in as you.
+
+Found a problem? <a href={`${repo}/issues`}>Tell us on GitHub</a>.

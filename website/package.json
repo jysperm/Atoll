@@ -1,0 +1,21 @@
+{
+  "name": "atoll-website",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro check && astro build",
+    "preview": "npx wrangler pages dev"
+  },
+  "dependencies": {
+    "@astrojs/mdx": "^8.1.0",
+    "@fontsource-variable/figtree": "^5.3.1",
+    "astro": "^7.4.1"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "@types/d3-contour": "^3.0.6",
+    "d3-contour": "^4.0.3",
+    "typescript": "^5.9.3"
+  }
+}

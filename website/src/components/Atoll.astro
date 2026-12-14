@@ -1,0 +1,99 @@
+---
+// The atoll from the icon, drawn around the windows on the home page: a ring of
+// separate islands with nothing in the middle. Coordinates are in pixels of a
+// 1120px wide page whose windows start at 0, so the parent element has to be as
+// wide as the page and placed at the top of the windows.
+import { chart } from '../lib/atoll'
+
+const lines = 12
+const wide = chart({
+  box: [-760, -620, 2640, 1500],
+  ring: { cx: 560, cy: 395, rx: 650, ry: 462 },
+  // As in the icon: a long island at the lower left, short ones at the top and the right.
+  islands: [
+    { at: -171, half: 17, height: 1.12 },
+    { at: 157, half: 13, height: 1.05 },
+    { at: -110, half: 12, height: 1.1 },
+    { at: -9, half: 13, height: 1.1 },
+  ],
+  width: 41,
+  gap: 24,
+  lines,
+  step: 10,
+})
+// On a phone the window leaves no room at its sides, so the islands are above it.
+const phone = chart({
+  box: [-200, -420, 750, 900],
+  ring: { cx: 175, cy: 172, rx: 240, ry: 212 },
+  islands: [
+    { at: -112, half: 12, height: 1.1 },
+    { at: -64, half: 9, height: 1.1 },
+  ],
+  width: 22,
+  gap: 18,
+  lines,
+  step: 6,
+})
+---
+
+{
+  [
+    { name: 'wide', drawing: wide },
+    { name: 'phone', drawing: phone },
+  ].map(({ name, drawing }) => (
+    <svg class={name} viewBox={drawing.viewBox} aria-hidden="true">
+      <path class="lagoon" d={drawing.lagoon} />
+      <path class="shallows" d={drawing.shallows} />
+      {drawing.levels.map((d, i) => (
+        <path class="line" d={d} style={`--depth: ${Math.min(100, i * 20)}%; opacity: ${(0.43 - i * 0.029).toFixed(2)}`} />
+      ))}
+      <path class="land" d={drawing.land} />
+    </svg>
+  ))
+}
+
+<style>
+  svg {
+    position: absolute;
+    z-index: -2;
+    max-width: none;
+    pointer-events: none;
+  }
+  .wide {
+    left: calc(-760 / 1120 * 100%);
+    width: calc(2640 / 1120 * 100%);
+    transform: translateY(calc(-620 / 1500 * 100%));
+    mask-image: linear-gradient(#000 74%, transparent 92%);
+  }
+  .phone {
+    display: none;
+    left: calc(50% - 375px);
+    width: 750px;
+    transform: translateY(calc(-420 / 900 * 100%));
+    mask-image: linear-gradient(#000 74%, transparent 96%);
+  }
+  .lagoon {
+    fill: var(--lagoon);
+  }
+  .shallows {
+    fill: var(--shallows);
+  }
+  .land {
+    fill: var(--sand);
+    stroke: var(--sand-edge);
+    stroke-width: 1.3;
+  }
+  .line {
+    fill: none;
+    stroke: color-mix(in srgb, var(--deep) var(--depth), var(--shore));
+    stroke-width: 1.1;
+  }
+  @media (max-width: 700px) {
+    .wide {
+      display: none;
+    }
+    .phone {
+      display: block;
+    }
+  }
+</style>

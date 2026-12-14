@@ -66,6 +66,7 @@ make test
 - `internal/api`: the operations, each defined once and served both over MCP and at `/api`.
 - `internal/server`: the HTTP surface. Its tests run several instances against each other in memory.
 - `web`: the interface (React, TypeScript, Vite, Tailwind). `npm run dev` in `web` serves it with hot reload against an instance on `localhost:8081`.
+- `website`: the project's website (Astro), made for Cloudflare Pages with `website` as the root directory, `npm run build` as the build command and `dist` as the output. `npm run dev` serves it with hot reload, `npm run preview` the built site together with the function behind the People page. The people shown there are listed in `src/people.json`.
 
 ## License & Contributions
 

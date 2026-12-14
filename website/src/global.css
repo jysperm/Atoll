@@ -1,0 +1,161 @@
+/* Colours follow web/src/index.css, so that the site and the screenshots on it
+   look like one thing. */
+:root {
+  --canvas: #f7f7f5;
+  --surface: #ffffff;
+  --sunken: #f1f1ee;
+  --line: #e6e5e0;
+  --ink: #1b1d1e;
+  --soft: #4a4f52;
+  --muted: #666c70;
+  --accent: #0b79a3;
+  --accent-strong: #086083;
+  --accent-soft: #e1f2f9;
+  --on-accent: #ffffff;
+  --water: #e2f2f0;
+  --lagoon: #edf6f4;
+  --shallows: #d6f0ec;
+  --sand: #faebc8;
+  --sand-edge: #e9d19b;
+  --shore: #12b3b0;
+  --deep: #1b86dc;
+  --shadow: 0 1px 2px rgb(20 40 50 / 0.06), 0 12px 32px -8px rgb(20 50 65 / 0.18);
+
+  --font: 'Figtree Variable', ui-sans-serif, system-ui, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --page: 1120px;
+  --gutter: clamp(20px, 4vw, 40px);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --canvas: #0d1011;
+    --surface: #14181a;
+    --sunken: #1b2023;
+    --line: #252b2e;
+    --ink: #eceeee;
+    --soft: #b9bfc2;
+    --muted: #949ca0;
+    --accent: #4cc4ec;
+    --accent-strong: #7ed6f3;
+    --accent-soft: #0f2c3a;
+    --on-accent: #04212d;
+    --water: #10201f;
+    --lagoon: #101a1a;
+    --shallows: #132c2b;
+    --sand: #3b3a2d;
+    --sand-edge: #625c43;
+    --shore: #35c4bd;
+    --deep: #4a9fe6;
+    --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 12px 32px -8px rgb(0 0 0 / 0.6);
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  color-scheme: light dark;
+  background: var(--canvas);
+  -webkit-text-size-adjust: 100%;
+  scroll-padding-top: 24px;
+}
+
+body {
+  margin: 0;
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 17px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+p,
+figure,
+ul,
+ol,
+dl,
+dd {
+  margin: 0;
+}
+
+h1,
+h2,
+h3 {
+  line-height: 1.15;
+  font-weight: 620;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+img,
+svg {
+  display: block;
+  max-width: 100%;
+}
+
+a {
+  color: var(--accent);
+  text-decoration: none;
+}
+a:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+.page {
+  max-width: calc(var(--page) + 2 * var(--gutter));
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  height: 46px;
+  padding: 0 22px;
+  border-radius: 999px;
+  font-size: 16px;
+  font-weight: 600;
+  white-space: nowrap;
+  background: var(--accent);
+  color: var(--on-accent);
+  transition: background 0.15s;
+}
+.button:hover {
+  background: var(--accent-strong);
+  text-decoration: none;
+}
+.button.quiet {
+  background: none;
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 18%, transparent);
+}
+.button.quiet:hover {
+  background: var(--sunken);
+}
+.button:focus-visible {
+  border-radius: 999px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}

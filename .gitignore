@@ -7,3 +7,7 @@
 *.db-wal
 .DS_Store
 *.memory.md
+/website/node_modules/
+/website/dist/
+/website/.astro/
+.wrangler/

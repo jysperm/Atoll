@@ -1,0 +1,36 @@
+---
+// A browser window reduced to what matters here: whose server it is.
+interface Props {
+  domain: string
+}
+const { domain } = Astro.props
+---
+
+<div class="window">
+  <div class="bar"><span>{domain}</span></div>
+  <slot />
+</div>
+
+<style>
+  .window {
+    overflow: hidden;
+    border-radius: 14px;
+    background: var(--surface);
+    box-shadow: var(--shadow), 0 0 0 1px color-mix(in srgb, var(--ink) 9%, transparent);
+  }
+  .bar {
+    display: flex;
+    justify-content: center;
+    padding: 7px 12px;
+    border-bottom: 1px solid var(--line);
+    background: var(--sunken);
+  }
+  .bar span {
+    padding: 2px 18px;
+    border-radius: 7px;
+    background: var(--surface);
+    font-size: 13px;
+    font-weight: 550;
+    color: var(--soft);
+  }
+</style>
