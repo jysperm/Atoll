@@ -1,27 +1,26 @@
 ---
 layout: ../../layouts/Docs.astro
 title: Getting started
-description: Download, install and set up your own Atoll server.
+description: Download, install and set up your own Atoll instance.
 ---
 
 import { releases, repo } from '../../lib/links'
 
-Atoll is one program that you run on a server of your own. Setting it up takes a few minutes if you already have a domain name.
+Your instance of Atoll is one program that runs on a server of yours. Setting it up takes a few minutes if you already have a domain name. To look around first, visit our two demo accounts: [Alice](https://alice.atoll.land/), in English, and [小明](https://xiaoming.atoll.land/), in Chinese.
 
 ## What you need
 
-- **A domain name**, such as `alice.example`. A subdomain like `social.alice.example` works too.
+- **A domain name.** A subdomain works too. In this guide, `alice.example` stands for yours.
 - **A server** that is always on and reachable from the internet, with ports 80 and 443 free. The smallest Linux server you can rent is enough.
 
-The domain is your identity on the network. Other people's servers know you by it, so pick one you plan to keep. Atoll uses the whole domain, so if you already have a website there, choose a subdomain.
+The domain is your identity on the network. Other people's instances know you by it, so pick one you plan to keep. Atoll uses the whole domain, so if you already have a website there, choose a subdomain.
 
 ## Install
 
 Point the domain's DNS at your server. Then download Atoll from the <a href={releases}>releases page</a>. On a typical Linux server, that is:
 
 ```sh
-curl -L -o atoll \
-  https://github.com/jysperm/Atoll/releases/latest/download/atoll-linux-amd64
+curl -L -o atoll https://github.com/jysperm/Atoll/releases/latest/download/atoll-linux-amd64
 chmod +x atoll
 sudo mv atoll /usr/local/bin/
 ```
@@ -109,15 +108,15 @@ This is optional. Under **Settings**, choose **Connect an agent**. You get a sho
 
 ## Try it on your own computer
 
-You can look around without a domain or a server. This runs two people on one machine, with sign-in turned off:
+You can also look around without a domain or a server. These commands run two people's instances on one machine, with sign-in turned off:
 
 ```sh
-atoll --debug-localhost --debug-no-auth --data alice \
-  --domain localhost:8081 --listen 127.0.0.1:8081
-atoll --debug-localhost --debug-no-auth --data bob \
-  --domain localhost:8082 --listen 127.0.0.1:8082
+atoll --debug-localhost --debug-no-auth --data alice --domain localhost:8081 --listen 127.0.0.1:8081
+atoll --debug-localhost --debug-no-auth --data bob --domain localhost:8082 --listen 127.0.0.1:8082
 ```
 
 Run each in its own terminal, open `http://localhost:8081/login`, and follow `localhost:8082`. Never use these options on the internet, because anyone could sign in as you.
 
-Found a problem? <a href={`${repo}/issues`}>Tell us on GitHub</a>.
+## Found a problem?
+
+<a href={`${repo}/issues`}>Tell us on GitHub</a>.

@@ -1,5 +1,5 @@
 ---
-// One post and one reply, as they travel between two servers.
+// One post and one reply, as they travel between two instances.
 import { Image } from 'astro:assets'
 import alice from '../assets/people/alice.jpg'
 import bob from '../assets/people/bob.jpg'
@@ -17,20 +17,20 @@ const reply = 'Heard them over the bakery too.'
     <li>
       <div class="text">
         <h3>Alice posts</h3>
-        <p>The post is saved on her server. That copy is the one that counts, and she can edit or delete it at any time.</p>
+        <p>The post is saved on her instance. That copy is the one that counts, and she can edit or delete it at any time.</p>
       </div>
       <div class="lanes" aria-hidden="true"><div class="note left">{post}</div></div>
     </li>
     <li>
       <div class="text">
-        <h3>Bob’s server asks for news</h3>
-        <p>Bob follows Alice, so his server checks hers every few minutes, the way a podcast app looks for new episodes.</p>
+        <h3>Bob’s instance asks for news</h3>
+        <p>Bob follows Alice, so his instance checks hers every few minutes, the way a podcast app looks for new episodes.</p>
       </div>
       <div class="lanes" aria-hidden="true"><div class="arrow to-left"><span>Anything new? It’s bob.example.</span></div></div>
     </li>
     <li>
       <div class="text">
-        <h3>Alice’s server answers</h3>
+        <h3>Alice’s instance answers</h3>
         <p>It hands over what Bob is allowed to see. If a post isn’t meant for him, the answer doesn’t mention it.</p>
       </div>
       <div class="lanes" aria-hidden="true"><div class="arrow to-right"><span>One new post.</span></div></div>
@@ -38,7 +38,7 @@ const reply = 'Heard them over the bakery too.'
     <li>
       <div class="text">
         <h3>Bob replies</h3>
-        <p>The reply belongs to Bob, so it’s saved on his server. His server tells Alice’s, which then shows it under her post.</p>
+        <p>The reply belongs to Bob, so it’s saved on his instance. His instance tells Alice’s, which then shows it under her post.</p>
       </div>
       <div class="lanes" aria-hidden="true">
         <div class="note right">{reply}</div>

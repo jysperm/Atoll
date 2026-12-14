@@ -17,8 +17,8 @@ import Base from '../layouts/Base.astro'
     <h1>A social network with no one in the middle</h1>
     <div>
       <p>
-        Everyone on Atoll runs their own small server, under their own domain name. Your posts live on yours, your friends’ posts
-        live on theirs, and the servers talk to each other directly.
+        Everyone runs their own instance of Atoll, under their own domain name. Your posts live on yours, your friends’ posts live
+        on theirs, and the instances talk to each other directly.
       </p>
       <div class="actions">
         <a class="button" href="/docs/getting-started">Set up your own</a>
@@ -27,7 +27,7 @@ import Base from '../layouts/Base.astro'
     </div>
   </section>
 
-  <figure class="stage">
+  <div class="stage">
     <div class="sea"><div class="page"><div><Atoll /></div></div></div>
     <div class="crop">
       <div class="page windows">
@@ -39,11 +39,7 @@ import Base from '../layouts/Base.astro'
         </div>
       </div>
     </div>
-    <figcaption class="page">
-      <span class="both">Two people, two servers. Alice reads Mei’s post on her server, and Mei reads Alice’s on hers.</span>
-      <span class="one">Alice’s post is stored on her server. Mei reads it on her own.</span>
-    </figcaption>
-  </figure>
+  </div>
 
   <section class="page">
     <div class="intro">
@@ -51,7 +47,7 @@ import Base from '../layouts/Base.astro'
       <p>
         On most social networks, the company keeps your posts, your name and the list of people who follow you. It can change the
         rules, rearrange what you see or close your account. Decentralized networks spread that power out. Atoll spreads it all the
-        way, to one person per server.
+        way, to one person per instance.
       </p>
     </div>
     <Networks />
@@ -61,8 +57,8 @@ import Base from '../layouts/Base.astro'
     <div class="intro">
       <h2>Like websites that read each other</h2>
       <p>
-        On Atoll, your domain name is your account. Your server signs its requests with a key published at your domain, so other
-        servers know it’s really you. There is nothing to sign up for, and no central service that has to stay up.
+        On Atoll, your domain name is your account. Your instance signs its requests with a key published at your domain, so
+        other instances know it’s really you. There is nothing to sign up for, and no central service that has to stay up.
       </p>
     </div>
     <Exchange />
@@ -82,13 +78,13 @@ import Base from '../layouts/Base.astro'
       </article>
       <article class="b">
         <div class="frame"><div><Shot name="groups" width={600} alt="Posts from two groups, Saturday Walk and Bread Club" /></div></div>
-        <h3>Groups that need no group server</h3>
-        <p>Whoever starts a group keeps the member list, and everyone posts from their own server. To anyone outside, a private group looks as if it didn’t exist.</p>
+        <h3>Groups that need no server of their own</h3>
+        <p>Whoever starts a group keeps the member list, and everyone posts from their own instance. To anyone outside, a private group looks as if it didn’t exist.</p>
       </article>
       <article class="c">
         <div class="frame short"><div><Shot name="reactions" width={560} alt="A post with a public reaction by Carol, and a private one with the options to make it public or remove it" /></div></div>
-        <h3>React without announcing it</h3>
-        <p>By default only the author sees your reaction. Make it public, and the post also reaches the people who follow you.</p>
+        <h3>Say what you think in one emoji</h3>
+        <p>Agree, disagree, laugh or worry about it. Only the author sees your reaction, unless you make it public. Then the post also reaches the people who follow you.</p>
       </article>
       <article class="d">
         <div class="frame short"><div><Shot name="site" width={500} alt="Alice’s public page with her picture, description and posts" /></div></div>
@@ -102,7 +98,7 @@ import Base from '../layouts/Base.astro'
     <div>
       <h2>One program, one folder</h2>
       <p>
-        Atoll is a single file that runs on a small server. The web interface and the database are built in, and everything it stores
+        Atoll is a single binary that runs on a small server. The web interface and the database are built in, and everything it stores
         is in one folder that you can copy, back up or take elsewhere.
       </p>
       <p>
@@ -190,16 +186,6 @@ https://alice.example/setup?token=kJ2v…</span></code></pre>
     flex: 0 1 370px;
     margin-top: clamp(20px, 5vw, 72px);
   }
-  figcaption.page {
-    padding-top: 16px;
-    font-size: 15px;
-    color: var(--muted);
-  }
-
-  .one {
-    display: none;
-  }
-
   section.page:not(.hero) {
     padding-top: clamp(72px, 10vw, 128px);
   }
@@ -318,12 +304,8 @@ https://alice.example/setup?token=kJ2v…</span></code></pre>
     .windows {
       height: 540px;
     }
-    .wide,
-    .both {
+    .wide {
       display: none;
-    }
-    .one {
-      display: inline;
     }
     .narrow {
       flex: 0 1 380px;

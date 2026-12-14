@@ -9,7 +9,7 @@ interface Props {
 }
 const {
   title,
-  description = 'A social network where everyone runs their own small server, under their own domain name.',
+  description = 'A social network where everyone runs their own instance, under their own domain name.',
 } = Astro.props
 const fullTitle = title ? `${title} · Atoll` : 'Atoll, a social network with no one in the middle'
 const path = Astro.url.pathname.replace(/\.html$/, '').replace(/^\/index$/, '/')
@@ -50,14 +50,8 @@ const nav = [
     </header>
     <main><slot /></main>
     <footer class="page">
-      <span>Atoll is open source. Follow <a href={account}>@atoll.land</a> for news.</span>
-      <nav aria-label="Footer">
-        <a href="/docs/getting-started">Getting started</a>
-        <a href="/docs/how-it-works">How it works</a>
-        <a href="/docs/faq">FAQ</a>
-        <a href="/community">Community</a>
-        <a href={repo}>GitHub</a>
-      </nav>
+      <span>Atoll since 2026</span>
+      <span>Source available on <a href={repo}>GitHub</a>. Follow <a href={account}>@atoll.land</a> for news.</span>
     </footer>
   </body>
 </html>
@@ -106,7 +100,7 @@ const nav = [
       font-size: 15px;
       gap: 14px;
     }
-    /* No room for everything. The footer and the docs link to it as well. */
+    /* No room for everything. The docs and the front page link to it as well. */
     header nav a[href='/docs/faq'] {
       display: none;
     }
@@ -121,16 +115,10 @@ const nav = [
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
-    gap: 12px 32px;
+    gap: 4px 32px;
     margin-top: clamp(72px, 10vw, 120px);
     padding-block: 28px 40px;
     font-size: 15px;
-    color: var(--muted);
-  }
-  footer nav {
-    font-size: 15px;
-  }
-  footer nav a {
     color: var(--muted);
   }
 </style>

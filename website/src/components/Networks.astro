@@ -2,7 +2,7 @@
 // Three ways to arrange a social network. A box is a server, a circle a person.
 import { avatarColours } from '../lib/avatar'
 
-const names = ['you.example', 'bob.example', 'ivy.example', 'mei.example', 'noor.example', 'lena.example', 'sam.example', 'eli.example', 'tomas.example']
+const names = ['alice.example', 'bob.example', 'ivy.example', 'mei.example', 'noor.example', 'lena.example', 'sam.example', 'eli.example', 'tomas.example']
 type Point = [number, number]
 const grid = (x: number, y: number, dx: number, dy: number): Point[] =>
   names.map((_, i) => [x + (i % 3) * dx, y + Math.floor(i / 3) * dy])
@@ -12,7 +12,7 @@ const own: Point[] = [[160, 112], [72, 50], [158, 30], [248, 54], [44, 122], [27
 const networks = [
   {
     title: 'One company',
-    text: 'X, Instagram, Facebook. Everyone is on the same servers, and one company decides for all of them.',
+    text: 'X, Instagram, Facebook. Everyone is on the company’s servers, and the company decides for all of them.',
     servers: [[160, 110, 176, 168]],
     links: [],
     people: grid(112, 62, 48, 48),
@@ -25,8 +25,8 @@ const networks = [
     people: trios.flatMap(([x, y]) => [[x - 34, y], [x, y], [x + 34, y]] as Point[]),
   },
   {
-    title: 'One server each',
-    text: 'Atoll. Your server holds only you. Nobody else runs your account, so nobody else can suspend it.',
+    title: 'One instance each',
+    text: 'Atoll. Your instance holds only you. Nobody else runs your account, so nobody else can suspend it.',
     servers: own.map(([x, y]) => [x, y, 42, 42]),
     links: [[0, 1], [0, 2], [0, 3], [0, 4], [0, 7], [1, 2], [3, 5], [5, 8], [7, 8], [4, 6], [6, 7], [0, 5]].map(([a, b]) => [own[a], own[b]]),
     people: own,
@@ -56,7 +56,6 @@ const networks = [
             <g>
               <circle cx={x} cy={y} r="12" fill={`url(#p${n}${i})`} />
               <circle cx={x + 4.3} cy={y - 4.8} r="3" fill="#fff" opacity="0.35" />
-              {i === 0 && <circle class="you" cx={x} cy={y} r="15.5" />}
             </g>
           ))}
         </svg>
@@ -68,7 +67,7 @@ const networks = [
     ))
   }
 </div>
-<p class="key">A box is a server and a circle is a person. The one with the ring is you.</p>
+<p class="key">A circle is a person, and a box is the server that holds their account.</p>
 
 <style>
   .networks {
@@ -88,11 +87,6 @@ const networks = [
     fill: var(--surface);
     stroke: color-mix(in srgb, var(--ink) 24%, transparent);
     stroke-width: 1.2;
-  }
-  .you {
-    fill: none;
-    stroke: var(--accent);
-    stroke-width: 2.2;
   }
   figcaption {
     margin-top: 20px;

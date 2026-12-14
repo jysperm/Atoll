@@ -14,7 +14,6 @@ const pages = [
   { href: '/docs/how-it-works', label: 'How Atoll works' },
   { href: '/docs/faq', label: 'FAQ' },
 ]
-const next = pages[pages.findIndex((page) => page.href === path) + 1]
 const sections = headings.filter((h) => h.depth === 2)
 ---
 
@@ -29,7 +28,6 @@ const sections = headings.filter((h) => h.depth === 2)
     <article>
       <h1>{frontmatter.title}</h1>
       <slot />
-      {next && <p class="next">Next: <a href={next.href}>{next.label}</a></p>}
     </article>
     <nav class="toc" aria-label="On this page">
       {sections.map((h) => <a href={`#${h.slug}`}>{h.text}</a>)}
@@ -73,11 +71,6 @@ const sections = headings.filter((h) => h.depth === 2)
   }
   .toc a {
     color: var(--muted);
-  }
-  .next {
-    margin-top: 56px;
-    padding-top: 20px;
-    border-top: 1px solid var(--line);
   }
   @media (max-width: 1080px) {
     .docs {

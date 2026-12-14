@@ -4,69 +4,30 @@ Atoll is a decentralized social network. Each person runs their own instance und
 
 - Posts, articles, media, replies and emoji reactions, each visible to everyone, to the people you follow, to specific people or to a group.
 - Groups, public or private, with no server of their own: members post from their own instances.
-- Built for agents: everything you can do in the web interface, your agent can do over MCP, including arranging your timeline to your instructions.
+- Built for agents: everything you can do in the web interface, your agent can do over MCP.
 
-An instance is a single binary with the web interface embedded and a SQLite database. It serves one person.
+An instance is a single binary that serves one person, with the web interface and the database built in.
 
-`DESIGN.md` explains what Atoll is and why it is built this way; `PROTOCOL.md` specifies how instances talk to each other; `API.md` describes the API for clients.
+## Documentation
 
-## Build
+- [Getting started](https://atoll.land/docs/getting-started): install Atoll and set up your own instance.
+- [How Atoll works](https://atoll.land/docs/how-it-works): the ideas behind it.
+- [FAQ](https://atoll.land/docs/faq)
+
+In this repository, [`DESIGN.md`](DESIGN.md) explains what Atoll is and why it is built this way, [`PROTOCOL.md`](PROTOCOL.md) specifies how instances talk to each other, and [`API.md`](API.md) describes the API for clients.
+
+## Build and run locally
 
 Needs Go 1.27 and Node.js 22, or later.
 
 ```
 make build
-```
-
-This produces `bin/atoll`, which has no runtime dependencies.
-
-## Run
-
-Point your domain at the server, then:
-
-```
-atoll --domain alice.example
-```
-
-The instance serves HTTPS on port 443 and obtains its own certificate; port 80 must be reachable too. Everything it stores goes into `./data` (change with `--data`). Back up that directory.
-
-Behind a reverse proxy that handles HTTPS, have it serve plain HTTP instead:
-
-```
-atoll --domain alice.example --listen 127.0.0.1:8080
-```
-
-The domain is your identity: other instances know you by it, so choose it once.
-
-On first start the log prints a one-time setup link. Open it to name yourself and create a passkey, which signs you in from then on. If you lose every passkey, `atoll setup-link --domain alice.example` on the server prints a new link. `atoll help` lists the other commands and options.
-
-## Connect an agent
-
-Under Settings, choose "Connect an agent". You get a short text with your instance's MCP address and an access token; paste it to your agent. The same operations are also served over plain HTTP at `POST /api/{operation}`.
-
-## Try it locally
-
-`--debug-localhost` runs instances on `localhost` over plain HTTP, and `--debug-no-auth` lets you sign in with a button instead of a passkey. Never use either on the internet.
-
-```
 bin/atoll --debug-localhost --debug-no-auth --domain localhost:8081 --listen 127.0.0.1:8081 --data data/alice
-bin/atoll --debug-localhost --debug-no-auth --domain localhost:8082 --listen 127.0.0.1:8082 --data data/bob
 ```
 
-Open `http://localhost:8081/login` and `http://localhost:8082/login`, then follow `localhost:8082` from the first.
+Open `http://localhost:8081/login` and sign in with the button. The debug options turn off HTTPS and passkeys, so never use them on the internet.
 
-## Develop
-
-```
-make test
-```
-
-- `internal/wire`, `internal/httpsig`: the protocol's documents and request signatures.
-- `internal/app`: what an instance does, on top of SQLite.
-- `internal/api`: the operations, each defined once and served both over MCP and at `/api`.
-- `internal/server`: the HTTP surface. Its tests run several instances against each other in memory.
-- `web`: the interface (React, TypeScript, Vite, Tailwind). `npm run dev` in `web` serves it with hot reload against an instance on `localhost:8081`.
-- `website`: the project's website (Astro), served by a Cloudflare Worker in front of the instance at `atoll.land`; `wrangler.toml` says how the two share the domain. `npm run dev` serves it with hot reload, `npm run build` builds it, and `npm run preview` serves the built site together with the Worker. The people on the Community page are listed in `src/people.json`.
+`make test` runs the tests. The instance is in `internal`, its web interface in `web` and the project's website in `website`; `npm run dev` in either of the last two serves it with hot reload, in `web` against the instance started above.
 
 ## License & Contributions
 

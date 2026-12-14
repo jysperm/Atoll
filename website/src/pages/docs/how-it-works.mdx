@@ -1,13 +1,13 @@
 ---
 layout: ../../layouts/Docs.astro
 title: How Atoll works
-description: The ideas behind Atoll, and how its servers work together.
+description: The ideas behind Atoll, and how its instances work together.
 ---
 
 import Exchange from '../../components/Exchange.astro'
 import { protocol } from '../../lib/links'
 
-Atoll is a social network made of personal servers. Each person has one, at their own domain, and the servers exchange posts directly. This page explains the ideas behind it and how the pieces fit together. To build something that speaks to Atoll, read the <a href={protocol}>protocol specification</a>.
+Atoll is a social network without a shared service. Each person runs their own copy of Atoll, called an instance, at their own domain, and the instances exchange posts directly. This page explains the ideas behind it and how the pieces fit together. To build something that speaks to Atoll, read the <a href={protocol}>protocol specification</a>.
 
 ## The idea
 
@@ -16,14 +16,14 @@ A social network needs to answer a few questions. Who is this? What have they po
 The web already has an answer to the first one. If you own `alice.example`, whatever is published there is yours, and nobody has to approve it. Atoll builds everything else on that:
 
 - **Your domain is your identity.** There are no accounts beyond it.
-- **Your server is the authority on what you said.** Every other copy is just a copy.
-- **Servers talk to each other directly.** There is no central service to depend on, and none that could shut you out.
+- **Your instance is the authority on what you said.** Every other copy is just a copy.
+- **Instances talk to each other directly.** There is no central service to depend on, and none that could shut you out.
 
-The rest of the design follows from keeping this simple. One server serves one person, and the whole protocol rests on three building blocks: an identity, a feed and a notification.
+The rest of the design follows from keeping this simple. One instance serves one person, and the whole protocol rests on three building blocks: an identity, a feed and a notification.
 
 ## Identity
 
-Each server publishes a small document that says whose it is:
+Each instance publishes a small document that says whose it is:
 
 ```json
 {
@@ -34,11 +34,11 @@ Each server publishes a small document that says whose it is:
 }
 ```
 
-It also publishes a public key, and signs the requests it sends with the matching private key. When Alice's server asks Bob's for something, Bob's server looks up the key at `alice.example` and checks the signature. Now it knows who is asking, even if the two have never met. Neither needed an account with the other.
+It also publishes a public key, and signs the requests it sends with the matching private key. When Alice's instance asks Bob's for something, Bob's instance looks up the key at `alice.example` and checks the signature. Now it knows who is asking, even if the two have never met. Neither needed an account with the other.
 
 ## Posts and followers
 
-What you publish becomes a feed at your domain, in the open JSON Feed format. Following someone means that your server reads their feed every few minutes and asks only for what has changed.
+What you publish becomes a feed at your domain, in the open JSON Feed format. Following someone means that your instance reads their feed every few minutes and asks only for what has changed.
 
 Because requests are signed, the same feed can answer different people differently. A stranger gets your public posts. Someone you chose to share with also gets the posts meant for them.
 
@@ -48,7 +48,7 @@ This is how podcasts and blogs have worked for twenty years. The difference is t
 
 ## Conversations
 
-A reply is a post of its own. Bob's reply to Alice lives on Bob's server and contains a link to her post:
+A reply is a post of its own. Bob's reply to Alice lives on Bob's instance and contains a link to her post:
 
 ```json
 {
@@ -62,25 +62,23 @@ A reply is a post of its own. Bob's reply to Alice lives on Bob's server and con
 }
 ```
 
-Bob's server then tells Alice's that the reply exists. That notification carries only two addresses, so it proves nothing by itself. Alice's server fetches the reply from `bob.example`, and so it knows that the words are really Bob's.
+Bob's instance then tells Alice's that the reply exists. That notification carries only two addresses, so it proves nothing by itself. Alice's instance fetches the reply from `bob.example`, and so it knows that the words are really Bob's.
 
-Alice's server keeps the list of replies to her post, and she can hide any of them there. Bob's reply is still his, on his own server. Each of them controls their own side.
+Alice's instance keeps the list of replies to her post, and she can hide any of them there. Bob's reply is still his, on his own instance. Each of them controls their own side.
 
 Reactions work the same way. A reaction is private by default, and only the author of the post learns about it. It can be made public, and then the post also reaches the people who follow whoever reacted. This takes the place of reposting. Every public reaction can be checked with the person it came from, so the numbers mean something.
 
 ## Who can see what
 
-Each post has an audience: everyone, the people you follow, specific people or the members of a group. Your server checks it on every request. It never says that something was held back. Someone who isn't in the audience gets the same answer as if the post didn't exist.
-
-This protects posts through access control, not end-to-end encryption. The servers of the people you share with hold readable copies, as their owners do.
+Each post has an audience: everyone, the people you follow, specific people or the members of a group. Your instance checks it on every request. It never says that something was held back. Someone who isn't in the audience gets the same answer as if the post didn't exist.
 
 ## Groups
 
-A group is a name and a list of members, published by the person who runs it. Nothing else is stored in one place. Members post from their own servers and mark the post as belonging to the group, and the other members' servers collect those posts.
+A group is a name and a list of members, published by the person who runs it. Nothing else is stored in one place. Members post from their own instances and mark the post as belonging to the group, and the other members' instances collect those posts.
 
-A private group is invisible from outside. Its address answers as if nothing were there, and members' servers don't reveal that they belong to it.
+A private group is invisible from outside. Its address answers as if nothing were there, and members' instances don't reveal that they belong to it.
 
-Since every member's server reads from every other member's, this works well for groups of up to a couple of hundred people. It isn't meant for crowds.
+Since every member's instance reads from every other member's, this works well for groups of up to a couple of hundred people. It isn't meant for crowds.
 
 ## Moving and deleting
 
@@ -88,16 +86,16 @@ You can move to a different machine at any time by copying one folder and pointi
 
 Changing your domain is harder, because the domain is who you are. The old one can announce where you went, and the new one confirms it. Your followers are then offered to follow the new one. Posts and followers are not carried over.
 
-Deleting a post hides it from everyone and leaves a marker in its place. Other servers see the marker the next time they check, and erase their copy. Nothing can force someone else's server to forget, and that is true of anything you send to another person.
+Deleting a post hides it from everyone and leaves a marker in its place. Other instances see the marker the next time they check, and erase their copy. Nothing can force someone else's instance to forget, and that is true of anything you send to another person.
 
 ## The trade-offs
 
 Some things are harder this way, and we chose them knowingly.
 
 - **You need a server and a domain.** That costs a little money and a little care.
-- **Posts take a few minutes to arrive.** Servers check for news instead of being sent it. Replies and mentions arrive at once.
+- **Posts are pulled, not pushed.** Your instance asks the people you follow for new posts every few minutes, so your timeline runs slightly behind. Replies, mentions and reactions are sent at once.
 - **There is no global search, and no list of everyone.** You find people through other people.
-- **Your server has to be up** for others to fetch your new posts. What they already have stays readable.
+- **When your instance is down, so are you.** Nobody can open your page or fetch your new posts until it is back. What others already have stays readable.
 
 ## Part of the web
 
@@ -108,5 +106,5 @@ Atoll uses existing standards where it can: JSON Feed for posts, Webmention for 
 None of the following exists yet. These are the directions we are thinking about.
 
 - **Finding things without a center.** Discovering posts on a subject you care about, beyond the people you follow, without a company's recommendation system.
-- **Asking someone's notes.** You could give your server a private collection of notes, and let others ask it questions without handing over the notes themselves.
-- **A mobile app** that connects to your own server.
+- **Asking someone's notes.** You could give your instance a private collection of notes, and let others ask it questions without handing over the notes themselves.
+- **A mobile app** that connects to your own instance.

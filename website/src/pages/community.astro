@@ -7,12 +7,12 @@ import { followerText, loadPeople } from '../lib/people'
 const people = await loadPeople()
 ---
 
-<Base title="Community" description="People who run their own Atoll server.">
+<Base title="Community" description="People who run their own Atoll instance.">
   <div class="page">
     <h1>People on Atoll</h1>
     <p class="lead">
       There is no central list of who is on Atoll, so this is a list of people who asked to be on it. Everything shown here comes
-      from their own servers.
+      from their own instances.
     </p>
     <ul>
       {
@@ -34,7 +34,7 @@ const people = await loadPeople()
       }
     </ul>
     <p class="join">
-      Running Atoll yourself? <a href={`${repo}/edit/main/website/src/people.json`}>Add your domain on GitHub</a> and you’ll appear here.
+      Running Atoll yourself? <a href={`${repo}/edit/main/website/src/people.json`}>Suggest your domain on GitHub</a>.
     </p>
   </div>
 </Base>
@@ -43,7 +43,7 @@ const people = await loadPeople()
   import { followerText, type Person } from '../lib/people'
 
   // The page holds what was true when the site was built. Bring it up to date,
-  // and leave the people alone whose server did not answer this time.
+  // and leave the people alone whose instance did not answer this time.
   async function refresh() {
     const res = await fetch('/community.json')
     if (!res.ok) return
