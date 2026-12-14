@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jysperm/Atoll/internal/app"
 	"github.com/jysperm/Atoll/internal/wire"
@@ -111,7 +112,7 @@ func TestEditAndDeletePropagate(t *testing.T) {
 	w.settle()
 	wantTexts(t, timelineTexts(t, bob, app.TimelineQuery{}), []string{"staying"}, []string{"second draft"})
 
-	// The deleted item stays as a marker with its content erased, and is left
+	// The deleted item stays as a marker without its content, and is left
 	// out of what a plain feed reader gets.
 	item := readJSON[wire.Item](t, w.fetch("GET", byID(post.URL), "", ""))
 	if !item.Meta().Deleted || item.ContentHTML != "" {
@@ -412,5 +413,64 @@ func TestMediaNeedsOnlyItsAddress(t *testing.T) {
 	check(t, alice.app.DeletePost(ctx, post.URL))
 	if got := status(); got != http.StatusNotFound {
 		t.Errorf("media of a deleted post answered %d, want 404", got)
+	}
+}
+
+// Deleting hides a post from everyone, its author's interface included, but
+// the instance keeps what was written and what came in reply.
+func TestDeletedPostIsKeptButShownToNobody(t *testing.T) {
+	w := newWorld(t, "alice", "bob")
+	alice, bob := w.get("alice"), w.get("bob")
+	must[*app.Connection](t)(bob.app.Follow(ctx, "alice.test", new(false)))
+	root := must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "the root"}))
+	w.advance(time.Minute)
+	post := must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Title: "A title", Content: "the secret",
+		Refs: []wire.Ref{{Rel: "reply", URL: root.URL}}}))
+	w.settle()
+	must[*app.Post](t)(bob.app.CreatePost(ctx, app.PostInput{Content: "an answer", Refs: []wire.Ref{{Rel: "reply", URL: post.URL}}}))
+	must[*app.OwnReaction](t)(bob.app.React(ctx, app.ReactInput{URL: post.URL, Emoji: "🔥", Public: true}))
+	w.settle()
+	if got := must[*app.Post](t)(alice.app.OwnPost(ctx, post.URL)).Counts; got == nil || got.Replies != 1 || len(got.Reactions) != 1 {
+		t.Fatalf("counts before the deletion = %+v", got)
+	}
+	check(t, alice.app.DeletePost(ctx, post.URL))
+	w.settle()
+
+	thread := must[*app.Thread](t)(alice.app.Thread(ctx, post.URL))
+	if p := thread.Post; !p.Deleted || p.Title != "" || p.Content != "" || p.Refs != nil || p.Counts != nil || len(thread.Replies) != 0 {
+		t.Errorf("alice sees %+v with %d replies, want a bare marker", p, len(thread.Replies))
+	}
+	for _, list := range [][]app.Reactor{
+		must[[]app.Reactor](t)(alice.app.Reactors(ctx, post.URL)),
+		must[[]app.Reactor](t)(alice.app.PublicReactors(ctx, post.URL)),
+	} {
+		if len(list) != 0 {
+			t.Errorf("reactions to a deleted post are still listed: %+v", list)
+		}
+	}
+	for _, requester := range []string{"", "bob.test"} {
+		for _, since := range []string{"", "2020-01-01T00:00:00Z"} {
+			feed := must[*wire.Feed](t)(alice.app.Feed(ctx, app.FeedQuery{Requester: requester, Since: since}))
+			raw := must[[]byte](t)(json.Marshal(feed))
+			for _, s := range []string{"the secret", "A title", "bob.test", "🔥"} {
+				if strings.Contains(string(raw), s) {
+					t.Errorf("the feed for %q since %q has %q", requester, since, s)
+				}
+			}
+		}
+	}
+	tl := must[*app.Timeline](t)(alice.app.Timeline(ctx, app.TimelineQuery{}))
+	raw := must[[]byte](t)(json.Marshal(tl))
+	if strings.Contains(string(raw), "the secret") {
+		t.Errorf("the timeline has the deleted post: %s", raw)
+	}
+
+	var content string
+	var refs, mentions int
+	check(t, alice.app.DB().QueryRow(`
+		SELECT i.content, (SELECT COUNT(*) FROM item_refs WHERE item_id = i.id), (SELECT COUNT(*) FROM mentions WHERE target = ?)
+		FROM items i WHERE i.deleted_at IS NOT NULL`, post.URL).Scan(&content, &refs, &mentions))
+	if content != "the secret" || refs != 1 || mentions != 2 {
+		t.Errorf("kept content %q, %d references, %d mentions", content, refs, mentions)
 	}
 }

@@ -48,6 +48,9 @@ func (a *App) Thread(ctx context.Context, id string) (*Thread, error) {
 			return nil, err
 		}
 		t := &Thread{Post: post, Replies: []ThreadReply{}}
+		if post.Deleted {
+			return t, nil
+		}
 		err = a.each(ctx, `
 			SELECT id, source, rel, external, title, status FROM mentions
 			WHERE target = ? AND rel <> 'reaction' ORDER BY published_at ASC, id ASC LIMIT ?`, []any{post.URL, maxThreadReplies}, func(s scanner) error {
@@ -152,7 +155,7 @@ func (a *App) fillReplies(ctx context.Context, replies []ThreadReply) {
 	}
 	var own []string
 	for _, id := range ids {
-		if p := cached[id]; p != nil && p.Mine {
+		if p := cached[id]; p != nil && p.Mine && !p.Deleted {
 			own = append(own, id)
 		}
 	}

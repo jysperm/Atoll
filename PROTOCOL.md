@@ -293,7 +293,7 @@ A deleted item stays in place as a marker, so that others can learn its state fr
 }
 ```
 
-- The content, attachments and references are erased. Only the id and the time of deletion remain.
+- The marker has no content, attachments or references, only the id and the time of deletion.
 - The marker is served to those who could see the item before it was deleted, both when fetching the item and in responses to `since`. It is kept permanently.
 - Narrowing an item's audience is not announced to those who lose access. Copies they already hold stay as they are. To withdraw an item, the author deletes it and publishes it again.
 - Markers are left out of feed responses that have no `since` parameter, so ordinary feed readers do not show them.

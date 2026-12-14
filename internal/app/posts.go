@@ -425,8 +425,9 @@ func (a *App) UpdatePost(ctx context.Context, in PostUpdate) (*Post, error) {
 	return a.OwnPost(ctx, localID)
 }
 
-// DeletePost turns one of the owner's items into a deletion marker: the id
-// and the audience stay, so those who had it learn it is gone; the content is erased.
+// DeletePost turns one of the owner's items into a deletion marker: everyone
+// else gets its id and that it is gone. This instance keeps the content and
+// the replies and reactions; loadOwn and the queries on those leave them out.
 // A reaction has no content worth a marker and is removed outright.
 func (a *App) DeletePost(ctx context.Context, id string) error {
 	existing, err := a.OwnPost(ctx, id)
@@ -445,18 +446,10 @@ func (a *App) DeletePost(ctx context.Context, id string) error {
 		if existing.Type == typeReaction {
 			_, err = tx.ExecContext(ctx, `DELETE FROM items WHERE id = ?`, localID)
 		} else {
-			_, err = tx.ExecContext(ctx, `
-				UPDATE items SET title = '', content = '', listed = 0,
-					deleted_at = ?, modified_at = ?, changed_at = ?
-				WHERE id = ?`, now, now, now, localID)
+			_, err = tx.ExecContext(ctx, `UPDATE items SET deleted_at = ?, changed_at = ? WHERE id = ?`, now, now, localID)
 		}
 		if err != nil {
 			return err
-		}
-		for _, table := range []string{"item_refs", "item_media"} {
-			if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE item_id = ?`, localID); err != nil {
-				return err
-			}
 		}
 		for _, ref := range existing.Refs {
 			if err := a.queueWebmention(ctx, tx, existing.URL, ref.URL); err != nil {
@@ -466,14 +459,7 @@ func (a *App) DeletePost(ctx context.Context, id string) error {
 				return err
 			}
 		}
-		// References others made to it have nothing left to point at.
-		if _, err := tx.ExecContext(ctx, `DELETE FROM mentions WHERE target = ?`, existing.URL); err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM notifications WHERE kind = 'reaction' AND target = ?`, existing.URL); err != nil {
-			return err
-		}
-		_, err = tx.ExecContext(ctx, `DELETE FROM annotations WHERE item_id = ?`, existing.URL)
+		_, err = tx.ExecContext(ctx, `DELETE FROM notifications WHERE kind = 'reaction' AND target = ?`, existing.URL)
 		return err
 	})
 	if err != nil {

@@ -85,9 +85,10 @@ func anys[T any](in []T) []any {
 }
 
 const ownColumns = `i.id, i.type, i.title, i.content, i.audience, i.audience_group,
-	i.group_url, i.published_at, i.modified_at, i.deleted_at IS NOT NULL, i.disclosed`
+	i.group_url, i.published_at, COALESCE(i.deleted_at, i.modified_at), i.deleted_at IS NOT NULL, i.disclosed`
 
-// loadOwn loads the owner's items matching a condition on "items i".
+// loadOwn loads the owner's items matching a condition on "items i". Of a
+// deleted one it gives the marker only, without the content still stored.
 func (a *App) loadOwn(ctx context.Context, tail string, args ...any) ([]*Post, error) {
 	rows, err := a.db.QueryContext(ctx, `SELECT `+ownColumns+` FROM items i `+tail, args...)
 	if err != nil {
@@ -123,6 +124,9 @@ func (a *App) loadOwn(ctx context.Context, tail string, args ...any) ([]*Post, e
 		posts = append(posts, p)
 		byLocal[localID] = p
 		localIDs = append(localIDs, localID)
+		if p.Deleted {
+			p.Title, p.Content = "", ""
+		}
 	}
 	if err := rows.Err(); err != nil || len(posts) == 0 {
 		return posts, err
@@ -135,7 +139,9 @@ func (a *App) loadOwn(ctx context.Context, tail string, args ...any) ([]*Post, e
 		if err := s.Scan(&id, &ref.Rel, &ref.URL); err != nil {
 			return err
 		}
-		byLocal[id].Refs = append(byLocal[id].Refs, ref)
+		if !byLocal[id].Deleted {
+			byLocal[id].Refs = append(byLocal[id].Refs, ref)
+		}
 		return nil
 	})
 	if err != nil {
@@ -162,7 +168,9 @@ func (a *App) loadOwn(ctx context.Context, tail string, args ...any) ([]*Post, e
 			return err
 		}
 		m.URL = a.mediaURL(m.ID, ext)
-		byLocal[id].Media = append(byLocal[id].Media, m)
+		if !byLocal[id].Deleted {
+			byLocal[id].Media = append(byLocal[id].Media, m)
+		}
 		return nil
 	})
 	if err != nil {
@@ -259,7 +267,7 @@ func (a *App) decorate(ctx context.Context, posts []*Post) error {
 	for _, p := range posts {
 		byID[p.URL] = p
 		ids = append(ids, p.URL)
-		if p.Mine {
+		if p.Mine && !p.Deleted {
 			own = append(own, p.URL)
 		}
 		if p.Group != nil {
@@ -332,7 +340,9 @@ func (a *App) decorate(ctx context.Context, posts []*Post) error {
 		}
 		json.Unmarshal([]byte(tags), &an.Tags)
 		json.Unmarshal([]byte(replies), &an.Replies)
-		byID[id].Annotation = an
+		if !byID[id].Deleted {
+			byID[id].Annotation = an
+		}
 		return nil
 	})
 }

@@ -433,7 +433,8 @@ func (a *App) replyLinks(ctx context.Context, column string, ids []string) ([]re
 	var links []replyLink
 	err := a.each(ctx, `
 		SELECT id, parent FROM (
-			SELECT ? || ir.item_id AS id, ir.url AS parent FROM item_refs ir WHERE ir.rel = 'reply'
+			SELECT ? || ir.item_id AS id, ir.url AS parent FROM item_refs ir JOIN items i ON i.id = ir.item_id
+			WHERE ir.rel = 'reply' AND i.deleted_at IS NULL
 			UNION ALL
 			SELECT rr.item_id, rr.url FROM remote_refs rr WHERE rr.rel = 'reply'
 		) WHERE `+column+` IN (`+placeholders(len(ids))+`)`, append([]any{a.itemURL("")}, anys(ids)...), func(s scanner) error {

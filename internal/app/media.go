@@ -117,7 +117,8 @@ func (a *App) OpenMedia(ctx context.Context, name string, owner bool) (*MediaFil
 	var mime, storedExt string
 	var inUse bool
 	err := a.db.QueryRowContext(ctx, `
-		SELECT mime, ext, public OR EXISTS (SELECT 1 FROM item_media im WHERE im.media_id = media.id)
+		SELECT mime, ext, public OR EXISTS (
+			SELECT 1 FROM item_media im JOIN items i ON i.id = im.item_id WHERE im.media_id = media.id AND i.deleted_at IS NULL)
 		FROM media WHERE id = ?`, id).Scan(&mime, &storedExt, &inUse)
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && (storedExt != ext || (!inUse && !owner))) {
 		return nil, ErrNotFound

@@ -48,7 +48,7 @@ To import history from elsewhere, set published_at to when it was originally wri
 	type postURL struct {
 		URL string `json:"url" jsonschema:"the post's URL"`
 	}
-	add(r, "post_delete", "Delete one of the owner's own posts. The content is erased and people who had it are told it is gone. Copies others already hold cannot be recalled.",
+	add(r, "post_delete", "Delete one of the owner's own posts. Nobody can get it any more, and people who had it are told it is gone. Copies others already hold cannot be recalled.",
 		func(ctx context.Context, in postURL) (OK, error) {
 			return ok, a.DeletePost(ctx, in.URL)
 		}, destructive())

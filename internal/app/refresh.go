@@ -60,6 +60,9 @@ func (a *App) refreshInBackground(fn func(context.Context)) <-chan struct{} {
 // of the owner's items. A deletion is announced only once, by a Webmention
 // that may never have arrived.
 func (a *App) recheckMentions(ctx context.Context, target string) {
+	if a.targetKind(ctx, target) != "item" {
+		return // deleted
+	}
 	a.recheck(ctx, target, `
 		SELECT m.source, m.domain FROM mentions m LEFT JOIN remote_items r ON r.id = m.source
 		WHERE COALESCE(r.fetched_at, 0) <= ? AND m.target = ? AND m.external = 0 AND m.domain <> ?

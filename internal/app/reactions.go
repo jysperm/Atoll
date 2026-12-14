@@ -423,6 +423,9 @@ func (a *App) PublicReactors(ctx context.Context, id string) ([]Reactor, error) 
 
 func (a *App) ownReactors(ctx context.Context, id, cond string, args []any) ([]Reactor, error) {
 	list := []Reactor{}
+	if a.targetKind(ctx, id) != "item" {
+		return list, nil // deleted
+	}
 	err := a.each(ctx, `
 		SELECT m.domain, m.emoji, m.private FROM mentions m WHERE m.target = ? AND m.rel = 'reaction' AND `+cond+`
 		ORDER BY m.private, m.published_at DESC, m.id DESC LIMIT 500`, append([]any{id}, args...), func(s scanner) error {

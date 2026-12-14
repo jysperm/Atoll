@@ -343,7 +343,7 @@ function PostMenu({ post, extra, onDeleted }: { post: Post; extra?: MenuEntry[];
           onDeleted?.()
         }}
       >
-        Its content is erased here, and everyone who received it is told it is gone. Copies other people already keep cannot be recalled.
+        Nobody can load it any more, and everyone who received it is told it is gone. Copies other people already keep cannot be recalled.
       </Confirm>
     </>
   )
