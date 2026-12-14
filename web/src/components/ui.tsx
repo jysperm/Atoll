@@ -249,6 +249,24 @@ export function Badge({ children, tone = 'neutral' }: { children: ReactNode; ton
   )
 }
 
+export function ExpBadge() {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
+  return (
+    <span
+      onPointerEnter={(event) => event.pointerType === 'mouse' && setAnchor(event.currentTarget)}
+      onPointerLeave={() => setAnchor(null)}
+      className="inline-flex shrink-0 cursor-default items-center rounded-md border border-accent/25 bg-accent-soft px-1.5 py-0.5 text-[10px] leading-none font-semibold tracking-wider text-accent uppercase"
+    >
+      EXP
+      {anchor && (
+        <Popover anchor={anchor} align="center" className="px-3 py-1.5 text-[13px] text-ink whitespace-nowrap">
+          Experimental feature, still in development.
+        </Popover>
+      )}
+    </span>
+  )
+}
+
 // --- Toasts ---
 
 const ToastContext = createContext<(message: string) => void>(() => {})
@@ -546,13 +564,16 @@ export function useTitle(title: string | undefined) {
   }, [title])
 }
 
-export function PageHeader({ title, back, children }: { title: string; back?: ReactNode; children?: ReactNode }) {
+export function PageHeader({ title, badge, back, children }: { title: string; badge?: ReactNode; back?: ReactNode; children?: ReactNode }) {
   useTitle(`${title} · Atoll`)
   const { wide, enabled, setEnabled } = useSide()
   return (
     <header className="sticky top-0 z-20 flex h-13 items-center gap-2 border-b border-line bg-surface/85 px-4 backdrop-blur-md">
       {back}
-      <h1 className="min-w-0 flex-1 truncate text-[17px] font-semibold">{title}</h1>
+      <h1 className="flex min-w-0 flex-1 items-center gap-2 text-[17px] font-semibold">
+        <span className="truncate">{title}</span>
+        {badge}
+      </h1>
       {children}
       {wide && (
         <IconButton
@@ -568,10 +589,13 @@ export function PageHeader({ title, back, children }: { title: string; back?: Re
   )
 }
 
-export function Section({ title, description, children }: { title: string; description?: ReactNode; children: ReactNode }) {
+export function Section({ title, badge, description, children }: { title: string; badge?: ReactNode; description?: ReactNode; children: ReactNode }) {
   return (
     <section className="border-b border-line px-4 py-6 last:border-b-0 sm:px-6">
-      <h2 className="text-[15px] font-semibold">{title}</h2>
+      <h2 className="flex items-center gap-2 text-[15px] font-semibold">
+        {title}
+        {badge}
+      </h2>
       {description && <p className="mt-1 text-sm text-muted">{description}</p>}
       <div className="mt-4">{children}</div>
     </section>

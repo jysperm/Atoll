@@ -6,7 +6,7 @@ import { fullTime, plural, timeAgo } from '../lib/format'
 import type { Credential, Credentials, CurationState, Profile } from '../lib/types'
 import { useViewer } from '../lib/viewer'
 import { passkeysSupported, registerPasskey } from '../lib/webauthn'
-import { Avatar, Button, Confirm, Dialog, ErrorNote, Field, Input, Loading, PageHeader, Section, Textarea, useToast } from '../components/ui'
+import { Avatar, Button, Confirm, Dialog, ErrorNote, ExpBadge, Field, Input, Loading, PageHeader, Section, Textarea, useToast } from '../components/ui'
 
 export function SettingsPage() {
   useEffect(() => {
@@ -16,7 +16,6 @@ export function SettingsPage() {
     <>
       <PageHeader title="Settings" />
       <ProfileSection />
-      <TimelineSection />
       <AgentsSection />
       <PasskeysSection />
       <MoveSection />
@@ -157,7 +156,7 @@ function MoveSection() {
   )
 }
 
-function TimelineSection() {
+function TimelineInstructions() {
   const client = useQueryClient()
   const toast = useToast()
   const curation = useQuery({ queryKey: ['curation'], queryFn: () => call<CurationState>('curation_get') })
@@ -166,9 +165,8 @@ function TimelineSection() {
   const [clearing, setClearing] = useState(false)
   const [error, setError] = useState('')
 
-  if (!curation.data) return <Section title="Timeline">{curation.isError ? <ErrorNote>{errorMessage(curation.error)}</ErrorNote> : <Loading />}</Section>
   const state = curation.data
-  const value = instructions ?? state.instructions
+  const value = instructions ?? state?.instructions ?? ''
 
   const save = async () => {
     setBusy(true)
@@ -186,51 +184,60 @@ function TimelineSection() {
   }
 
   return (
-    <Section
-      title="Timeline"
-      description="Tell your agent, in your own words, how you want your timeline arranged. It reads this every time it goes through your timeline."
-    >
-      <Textarea
-        value={value}
-        onChange={(event) => setInstructions(event.target.value)}
-        rows={5}
-        maxLength={8000}
-        placeholder={'For example: Highlight posts from close friends and anything about sailing. Fold local news I have likely seen. Gather posts about the same event.'}
-      />
-      <ErrorNote className="mt-3">{error}</ErrorNote>
-      <div className="mt-3 flex flex-wrap items-center gap-3">
-        <Button variant="primary" busy={busy} disabled={value === state.instructions} onClick={save}>
-          Save instructions
-        </Button>
-        <Button variant="ghost" onClick={() => setClearing(true)}>
-          Reset the timeline
-        </Button>
-      </div>
-      <p className="mt-4 text-[13px] text-muted">
-        {state.reviewed_until ? (
-          <>
-            Your agent last went through the timeline <span title={fullTime(state.reviewed_until)}>{timeAgo(state.reviewed_until)}</span>
-            {state.unreviewed > 0 ? `; ${plural(state.unreviewed, 'post')} since then.` : ' and is up to date.'}
-          </>
-        ) : (
-          'No agent has gone through your timeline yet.'
-        )}
-        {state.feedback.length > 0 && <> You gave {plural(state.feedback.length, 'piece', 'pieces')} of “more / less like this” feedback it has not taken in yet.</>}
+    <div className="mt-6 border-t border-line pt-5">
+      <h3 className="text-sm font-semibold">Timeline instructions</h3>
+      <p className="mt-1 text-sm text-muted">
+        Tell your agent, in your own words, how you want your timeline arranged. It reads this every time it goes through your timeline.
       </p>
-      <Confirm
-        open={clearing}
-        onClose={() => setClearing(false)}
-        title="Reset the timeline?"
-        action="Reset"
-        onConfirm={async () => {
-          await call('curation_clear')
-          await Promise.all([client.invalidateQueries({ queryKey: ['timeline'] }), client.invalidateQueries({ queryKey: ['curation'] })])
-          toast('Timeline reset')
-        }}
-      >
-        Everything your agent highlighted, folded, gathered or put in Currents is removed, and “For you” goes back to time order. Your instructions are kept.
-      </Confirm>
-    </Section>
+      <div className="mt-4">
+        {!state ? (
+          curation.isError ? <ErrorNote>{errorMessage(curation.error)}</ErrorNote> : <Loading />
+        ) : (
+          <>
+            <Textarea
+              value={value}
+              onChange={(event) => setInstructions(event.target.value)}
+              rows={5}
+              maxLength={8000}
+              placeholder={'For example: Highlight posts from close friends and anything about sailing. Fold local news I have likely seen. Gather posts about the same event.'}
+            />
+            <ErrorNote className="mt-3">{error}</ErrorNote>
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <Button variant="primary" busy={busy} disabled={value === state.instructions} onClick={save}>
+                Save instructions
+              </Button>
+              <Button variant="ghost" onClick={() => setClearing(true)}>
+                Reset the timeline
+              </Button>
+            </div>
+            <p className="mt-4 text-[13px] text-muted">
+              {state.reviewed_until ? (
+                <>
+                  Your agent last went through the timeline <span title={fullTime(state.reviewed_until)}>{timeAgo(state.reviewed_until)}</span>
+                  {state.unreviewed > 0 ? `; ${plural(state.unreviewed, 'post')} since then.` : ' and is up to date.'}
+                </>
+              ) : (
+                'No agent has gone through your timeline yet.'
+              )}
+              {state.feedback.length > 0 && <> You gave {plural(state.feedback.length, 'piece', 'pieces')} of “more / less like this” feedback it has not taken in yet.</>}
+            </p>
+            <Confirm
+              open={clearing}
+              onClose={() => setClearing(false)}
+              title="Reset the timeline?"
+              action="Reset"
+              onConfirm={async () => {
+                await call('curation_clear')
+                await Promise.all([client.invalidateQueries({ queryKey: ['timeline'] }), client.invalidateQueries({ queryKey: ['curation'] })])
+                toast('Timeline reset')
+              }}
+            >
+              Everything your agent highlighted, folded, gathered or put in Currents is removed, and “For you” goes back to time order. Your instructions are kept.
+            </Confirm>
+          </>
+        )}
+      </div>
+    </div>
   )
 }
 
@@ -325,7 +332,7 @@ function AgentsSection() {
     <section id="agents" className="scroll-mt-14 border-b border-line px-4 py-6 sm:px-6">
       <div className="flex items-center justify-between gap-3">
         <h2 className="flex items-center gap-2 text-[15px] font-semibold">
-          <Bot className="size-4.5 text-accent" /> Agents
+          <Bot className="size-4.5 text-accent" /> Agents <ExpBadge />
         </h2>
         <Button size="sm" onClick={() => setNaming(true)}>
           Connect an agent
@@ -345,6 +352,8 @@ function AgentsSection() {
           ))}
         </div>
       )}
+
+      <TimelineInstructions />
 
       <Dialog open={naming} onClose={close} title={created ? 'Paste this to your agent' : 'Connect an agent'} wide={!!created}>
         {created ? (
