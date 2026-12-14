@@ -1,4 +1,4 @@
-package gyre
+package discovery
 
 import (
 	"context"
@@ -187,7 +187,7 @@ func (s *Service) noAnswer(ctx context.Context, domain string) {
 // that the node is there.
 func (s *Service) ask(ctx context.Context, domain string, key Key) (*NodesDocument, error) {
 	var doc NodesDocument
-	if err := s.get(ctx, domain, "/gyre/nodes.json?near="+key.String(), &doc); err != nil {
+	if err := s.get(ctx, domain, "/discovery/nodes.json?near="+key.String(), &doc); err != nil {
 		s.noAnswer(ctx, domain)
 		return nil, err
 	}

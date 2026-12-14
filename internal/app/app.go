@@ -23,7 +23,7 @@ import (
 	_ "modernc.org/sqlite"
 
 	"github.com/jysperm/Atoll/internal/config"
-	"github.com/jysperm/Atoll/internal/gyre"
+	"github.com/jysperm/Atoll/internal/discovery"
 	"github.com/jysperm/Atoll/internal/httpsig"
 )
 
@@ -52,11 +52,11 @@ type App struct {
 	denied map[string]time.Time
 
 	// discovery is nil while the owner has it switched off.
-	discoveryMu  sync.Mutex
-	discovery    *discovery
-	wakeGyre     chan struct{}
-	gyreNetworks []*gyre.Network
-	gyreModel    gyre.Embedder
+	discoveryMu       sync.Mutex
+	discovery         *runningDiscovery
+	wakeDiscovery     chan struct{}
+	discoveryNetworks []*discovery.Network
+	discoveryModel    discovery.Embedder
 
 	version string
 	// latest is the version of the latest release, once known.
@@ -75,9 +75,9 @@ type Options struct {
 	Now       func() time.Time
 	// Version replaces that of the build, for tests.
 	Version string
-	// GyreModel and GyreNetworks replace those of the release, for tests.
-	GyreModel    gyre.Embedder
-	GyreNetworks []*gyre.Network
+	// DiscoveryModel and DiscoveryNetworks replace those of the release, for tests.
+	DiscoveryModel    discovery.Embedder
+	DiscoveryNetworks []*discovery.Network
 }
 
 // Error is a failure the caller caused, safe to show to them.
@@ -112,15 +112,15 @@ func Open(cfg *config.Config, opts Options) (*App, error) {
 	db.SetMaxOpenConns(8)
 
 	a := &App{
-		cfg:        cfg,
-		db:         db,
-		log:        opts.Logger,
-		now:        opts.Now,
-		wakeSync:   make(chan struct{}, 1),
-		wakeOutbox: make(chan struct{}, 1),
-		wakeInbox:  make(chan struct{}, 1),
-		wakeGyre:   make(chan struct{}, 1),
-		gyreModel:  opts.GyreModel, gyreNetworks: opts.GyreNetworks,
+		cfg:            cfg,
+		db:             db,
+		log:            opts.Logger,
+		now:            opts.Now,
+		wakeSync:       make(chan struct{}, 1),
+		wakeOutbox:     make(chan struct{}, 1),
+		wakeInbox:      make(chan struct{}, 1),
+		wakeDiscovery:  make(chan struct{}, 1),
+		discoveryModel: opts.DiscoveryModel, discoveryNetworks: opts.DiscoveryNetworks,
 		refreshing: map[string]time.Time{},
 		asked:      map[string]time.Time{},
 		denied:     map[string]time.Time{},

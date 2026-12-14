@@ -1,4 +1,4 @@
-package gyre
+package discovery
 
 import (
 	"context"

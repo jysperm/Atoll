@@ -1,4 +1,4 @@
-package gyre
+package discovery
 
 import (
 	"context"
@@ -320,7 +320,7 @@ func (s *Service) publish(ctx context.Context) error {
 }
 
 func (s *Service) announce(ctx context.Context, domain string, cells map[string][]int) error {
-	err := s.exchange(ctx, http.MethodPost, domain, "/gyre/announce", Announcement{Domain: s.domain, Cells: cells}, nil)
+	err := s.exchange(ctx, http.MethodPost, domain, "/discovery/announce", Announcement{Domain: s.domain, Cells: cells}, nil)
 	if err != nil {
 		s.noAnswer(ctx, domain)
 	}

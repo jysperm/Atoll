@@ -1,4 +1,4 @@
-package gyre
+package discovery
 
 import (
 	"context"
@@ -134,7 +134,7 @@ func (s *Service) readCells(ctx context.Context, job *readingJob) error {
 	limited := false
 	for {
 		var doc PostsDocument
-		path := fmt.Sprintf("/gyre/posts.json?network=%s&cells=%s&after=%s", url.QueryEscape(n.ID),
+		path := fmt.Sprintf("/discovery/posts.json?network=%s&cells=%s&after=%s", url.QueryEscape(n.ID),
 			strings.Trim(jsonInts(job.cells), "[]"), url.QueryEscape(after))
 		if err := s.get(ctx, job.domain, path, &doc); err != nil {
 			return err

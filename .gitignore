@@ -12,6 +12,6 @@
 /website/.astro/
 .wrangler/
 
-# Trains the cells of a new Gyre network. Kept on the machine it is used on,
+# Trains the cells of a new discovery network. Kept on the machine it is used on,
 # together with the texts.
-/cmd/gyre/
+/cmd/discovery/

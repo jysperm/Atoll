@@ -185,12 +185,12 @@ func (s *Server) handleWebmention(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusAccepted)
 }
 
-// handleGyre serves this instance's part of the index for discovery.
-func (s *Server) handleGyre(w http.ResponseWriter, r *http.Request) {
-	if !s.limit(w, r, "gyre", 600) {
+// handleDiscovery serves this instance's part of the index for discovery.
+func (s *Server) handleDiscovery(w http.ResponseWriter, r *http.Request) {
+	if !s.limit(w, r, "discovery", 600) {
 		return
 	}
-	if !s.app.ServeGyre(w, r) {
+	if !s.app.ServeDiscovery(w, r) {
 		writeError(w, http.StatusNotFound, "this instance does not take part in discovery")
 	}
 }

@@ -436,7 +436,7 @@ It stores a file from the web address in `url`, or a small one given in `data` a
 
 `discover` finds public posts by anyone, matched by what they mean rather than by words. There are no further pages: ask for up to 50. `since` leaves out what entered the index earlier, for following a topic. There is always a closest post, so `match` says how well each fits: `close`, `related` or `loose`. `score` is the cosine of the two vectors.
 
-`DiscoveryState`: `enabled`, `ready` (false while the model is being downloaded after switching on), `progress` (of that download, 0 to 1), `problem` (why it last failed, if it did; it is tried again every minute), `instances` (others known to take part), `own` (the owner's posts in the index) and `kept` (posts kept here for others). `discover` answers `409` while discovery is off and `503` while it is not ready.
+`DiscoveryState`: `enabled`, `ready` (false while the model is being downloaded after switching on), `progress` (of that download, 0 to 1), `problem` (why it last failed, if it did; it is tried again every minute), `instances` (others known to take part), `apart?` (more that use another version of the index and cannot be searched; if there are only these, suggest updating), `own` (the owner's posts in the index), `kept` (posts kept here for others) and `networks` (the versions of the index the instance takes part in, each with its `id`, `model`, number of `cells` and the month they were `trained`). `discover` answers `409` while discovery is off and `503` while it is not ready.
 
 ### People
 

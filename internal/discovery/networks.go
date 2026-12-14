@@ -1,4 +1,4 @@
-package gyre
+package discovery
 
 import (
 	"embed"
@@ -14,27 +14,28 @@ import (
 //go:embed networks
 var networkFiles embed.FS
 
-const copies = 3
-
 // Networks returns the networks this release takes part in, the newest first.
 // To replace one, add its successor and keep it for a few releases: instances
 // find each other's posts only through a network they have in common.
 func Networks() ([]*Network, error) {
 	var out []*Network
 	for _, n := range []struct {
-		file, model string
-		dims        int
+		model        string
+		dims, copies int
+		trained      string // also the name of the file
 	}{
-		{"2026-12.cells", "multilingual-e5-small-neutral", 384},
+		{model: "multilingual-e5-small-neutral", dims: 384, copies: 3, trained: "2026-12"},
 	} {
-		raw, err := fs.ReadFile(networkFiles, "networks/"+n.file)
+		raw, err := fs.ReadFile(networkFiles, "networks/"+n.trained+".cells")
 		if err != nil {
 			return nil, err
 		}
 		if len(raw) == 0 || len(raw)%n.dims != 0 {
-			return nil, fmt.Errorf("%s is damaged", n.file)
+			return nil, fmt.Errorf("the cells of %s are damaged", n.trained)
 		}
-		out = append(out, NewNetwork(n.model, copies, DecodeCells(raw, n.dims)))
+		network := NewNetwork(n.model, n.copies, DecodeCells(raw, n.dims))
+		network.Trained = n.trained
+		out = append(out, network)
 	}
 	return out, nil
 }

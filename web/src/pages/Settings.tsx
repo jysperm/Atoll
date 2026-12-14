@@ -271,6 +271,11 @@ function DiscoverySection() {
               : 'Getting ready: the model that understands what posts are about is being downloaded.'}
           </p>
           {!state.ready && <DownloadProgress state={state} />}
+          {state.networks?.map((n) => (
+            <p key={n.id} className="mt-1 text-[13px] break-words text-muted">
+              Index {n.id}: {n.model}, {n.cells} cells, {n.trained}.
+            </p>
+          ))}
           <Button className="mt-3" onClick={() => setLeaving(true)}>
             Switch off
           </Button>

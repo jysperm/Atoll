@@ -1,4 +1,4 @@
-package gyre
+package discovery
 
 import (
 	"encoding/json"
@@ -10,11 +10,13 @@ import (
 )
 
 const (
+	protocolVersion = 1
+
 	postsPerPage    = 500
 	maxCellsPerList = 256
 )
 
-// The documents exchanged, as PROTOCOL.md specifies them.
+// The documents exchanged, as DISCOVERY.md specifies them.
 
 type NodeInfo struct {
 	Domain   string   `json:"domain"`
@@ -22,6 +24,8 @@ type NodeInfo struct {
 }
 
 type NodesDocument struct {
+	// Version of the protocol; see DISCOVERY.md for when it goes up.
+	Version  int        `json:"discovery"`
 	Networks []string   `json:"networks"`
 	Nodes    []NodeInfo `json:"nodes"`
 }
@@ -60,13 +64,13 @@ type ResultsDocument struct {
 	Results []Result `json:"results"`
 }
 
-// Handler serves the part of the index other instances use, under /gyre/.
+// Handler serves the part of the index other instances use, under /discovery/.
 func (s *Service) Handler() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /gyre/nodes.json", s.handleNodes)
-	mux.HandleFunc("GET /gyre/posts.json", s.handlePosts)
-	mux.HandleFunc("POST /gyre/announce", s.handleAnnounce)
-	mux.HandleFunc("POST /gyre/search", s.handleSearch)
+	mux.HandleFunc("GET /discovery/nodes.json", s.handleNodes)
+	mux.HandleFunc("GET /discovery/posts.json", s.handlePosts)
+	mux.HandleFunc("POST /discovery/announce", s.handleAnnounce)
+	mux.HandleFunc("POST /discovery/search", s.handleSearch)
 	return mux
 }
 
@@ -76,7 +80,7 @@ func (s *Service) handleNodes(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, errBadRequest)
 		return
 	}
-	doc := NodesDocument{Networks: s.networkIDs(), Nodes: []NodeInfo{}}
+	doc := NodesDocument{Version: protocolVersion, Networks: s.networkIDs(), Nodes: []NodeInfo{}}
 	for _, n := range s.table.closest(key, "", maxNodesPerAnswer) {
 		doc.Nodes = append(doc.Nodes, NodeInfo{Domain: n.domain, Networks: n.networks})
 	}

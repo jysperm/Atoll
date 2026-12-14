@@ -85,6 +85,10 @@ export interface DiscoveryState {
   // Why the last attempt to download failed; it is tried again every minute.
   problem?: string
   instances: number
+  // More that take part, but with another version of the index.
+  apart?: number
+  // The versions of the index this instance takes part in, the newest first.
+  networks?: { id: string; model: string; cells: number; trained: string }[]
   own: number
   kept: number
 }

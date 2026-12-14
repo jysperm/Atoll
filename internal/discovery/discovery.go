@@ -1,11 +1,11 @@
-// Package gyre finds posts by meaning, without a central service. It is named
-// after the ocean currents that gather what drifts. It is a distributed hash
-// table: the space of meanings is divided into cells, and each cell is kept by
-// the few instances whose names hash closest to its number.
+// Package discovery finds posts by meaning, without a central service, as
+// specified in DISCOVERY.md. It is a distributed hash table: the space of
+// meanings is divided into cells, and each cell is kept by the few instances
+// whose names hash closest to its number.
 //
 // Nothing in it is signed. An instance lists its own posts on its own domain;
 // whoever keeps them, or finds them, reads them there.
-package gyre
+package discovery
 
 import (
 	"bytes"
@@ -42,7 +42,7 @@ type Post struct {
 }
 
 // TextOf puts together the text a post is found by. Everyone has to do this
-// the same way, so PROTOCOL.md specifies it.
+// the same way, so DISCOVERY.md specifies it.
 func TextOf(title string, tags []string, content string) string {
 	var parts []string
 	for _, p := range []string{title, strings.Join(tags, ", "), content} {
@@ -188,7 +188,7 @@ func (s *Service) Step(ctx context.Context) {
 
 func (s *Service) warn(what string, err error) {
 	if !errors.Is(err, context.Canceled) {
-		s.Logger.Warn("gyre: "+what, "error", err)
+		s.Logger.Warn("discovery: "+what, "error", err)
 	}
 }
 
@@ -258,14 +258,23 @@ func parallel[T any](values []T, limit int, fn func(T)) {
 }
 
 type Stats struct {
-	// Nodes are the other instances known to take part and answering.
-	Nodes int
+	// Nodes are the other instances known to take part and answering. Apart
+	// are those that share no network with this one, so that neither finds the
+	// other's posts: one of the two is out of date.
+	Nodes, Apart int
 	// Own counts the owner's posts in the index, Kept those of others here.
 	Own, Kept int
 }
 
 func (s *Service) Stats(ctx context.Context) (*Stats, error) {
-	st := &Stats{Nodes: len(s.table.closest(s.table.self, "", bucketSize*256))}
+	st := &Stats{}
+	for _, n := range s.table.closest(s.table.self, "", bucketSize*256) {
+		if slices.ContainsFunc(n.networks, func(id string) bool { return s.network(id) != nil }) {
+			st.Nodes++
+		} else {
+			st.Apart++
+		}
+	}
 	err := s.db.QueryRowContext(ctx, `SELECT (SELECT count(DISTINCT id) FROM own), (SELECT count(DISTINCT url) FROM entries)`).Scan(&st.Own, &st.Kept)
 	return st, err
 }

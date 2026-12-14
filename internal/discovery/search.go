@@ -1,4 +1,4 @@
-package gyre
+package discovery
 
 import (
 	"cmp"
@@ -99,7 +99,7 @@ func (s *Service) searchModel(ctx context.Context, model string, v Vector, since
 		}
 		parallel(next, searchParallel, func(domain string) {
 			var doc ResultsDocument
-			if err := s.exchange(ctx, http.MethodPost, domain, "/gyre/search", query, &doc); err != nil {
+			if err := s.exchange(ctx, http.MethodPost, domain, "/discovery/search", query, &doc); err != nil {
 				s.noAnswer(ctx, domain)
 				return
 			}

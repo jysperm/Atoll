@@ -55,12 +55,13 @@ func (a *App) Run(ctx context.Context) {
 			}
 		}()
 	}
+	a.logNetworks(ctx)
 	loop(15*time.Second, a.wakeSync, func() { a.SyncDue(ctx) })
 	loop(20*time.Second, a.wakeOutbox, func() { a.ProcessOutbox(ctx) })
 	loop(20*time.Second, a.wakeInbox, func() { a.ProcessInbox(ctx) })
 	loop(time.Minute, nil, func() { a.refreshGroups(ctx, false) })
 	loop(10*time.Minute, nil, func() { a.fetchReferenced(ctx) })
-	loop(time.Minute, a.wakeGyre, func() { a.StepDiscovery(ctx) })
+	loop(time.Minute, a.wakeDiscovery, func() { a.StepDiscovery(ctx) })
 	loop(time.Hour, nil, func() { a.housekeeping(ctx) })
 	loop(24*time.Hour, nil, func() { a.CheckRelease(ctx) })
 	wg.Wait()

@@ -5,6 +5,7 @@ import { Compass } from 'lucide-react'
 import { call, errorMessage } from '../lib/api'
 import { cx } from '../lib/format'
 import { useDiscovery } from '../lib/discovery'
+import { releasesURL } from '../lib/viewer'
 import type { DiscoveredPost, DiscoveryState } from '../lib/types'
 import { PostCard } from '../components/PostCard'
 import { DownloadProgress } from '../components/DownloadProgress'
@@ -36,6 +37,14 @@ export function DiscoverPage() {
       ) : (
         <>
           <SearchBox key={query} initial={query} onSearch={(q) => setParams(q ? { q } : {})} />
+          {state.data.instances === 0 && !!state.data.apart && (
+            <p className="border-b border-line bg-sunken px-4 py-3 text-[14px] text-soft">
+              Other instances use a different version of the index, so their posts cannot be found from here.{' '}
+              <a href={releasesURL} target="_blank" rel="noopener noreferrer" className="font-medium text-accent hover:underline">
+                Update Atoll
+              </a>
+            </p>
+          )}
           {!query ? (
             <Empty title="Find posts about anything" icon={<Compass className="size-5" />}>
               Describe what interests you, in any language. Posts are found by what they mean, whoever wrote them.
@@ -46,7 +55,11 @@ export function DiscoverPage() {
             <ErrorNote className="m-4">{errorMessage(results.error)}</ErrorNote>
           ) : results.data?.posts.length === 0 ? (
             <Empty title="Nothing found" icon={<Compass className="size-5" />}>
-              {state.data.instances === 0 ? 'Your instance has not found any others that take part yet.' : 'Nobody has published anything about this yet.'}
+              {state.data.instances > 0
+                ? 'Nobody has published anything about this yet.'
+                : state.data.apart
+                  ? 'There are no instances yours can search at the moment.'
+                  : 'Your instance has not found any others that take part yet.'}
             </Empty>
           ) : (
             results.data?.posts.map((post) => <PostCard key={post.url} post={post} note={<Match post={post} />} />)

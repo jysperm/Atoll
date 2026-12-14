@@ -13,20 +13,20 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/jysperm/Atoll/internal/discovery"
 	"github.com/jysperm/Atoll/internal/embed"
-	"github.com/jysperm/Atoll/internal/gyre"
 	"github.com/jysperm/Atoll/internal/wire"
 )
 
 // Discovery finds public posts by what they are about, anywhere in the
-// network. The work is done by package gyre; this connects it to the
+// network. The work is done by package discovery; this connects it to the
 // instance's posts and to the owner's switch.
 
 const discoveryKey = "discovery"
 
-type discovery struct {
-	service *gyre.Service
-	model   gyre.Embedder
+type runningDiscovery struct {
+	service *discovery.Service
+	model   discovery.Embedder
 	// problem is why the model could not be downloaded, if so.
 	problem atomic.Pointer[string]
 
@@ -36,7 +36,7 @@ type discovery struct {
 	using sync.WaitGroup
 }
 
-func (a *App) gyreDir() string { return filepath.Join(a.cfg.DataDir, "gyre") }
+func (a *App) discoveryDir() string { return filepath.Join(a.cfg.DataDir, "discovery") }
 
 func (a *App) startDiscovery(ctx context.Context) error {
 	a.discoveryMu.Lock()
@@ -44,40 +44,40 @@ func (a *App) startDiscovery(ctx context.Context) error {
 	if a.discovery != nil {
 		return nil
 	}
-	if err := os.MkdirAll(a.gyreDir(), 0o700); err != nil {
+	if err := os.MkdirAll(a.discoveryDir(), 0o700); err != nil {
 		return err
 	}
-	networks, model := a.gyreNetworks, a.gyreModel
+	networks, model := a.discoveryNetworks, a.discoveryModel
 	if model == nil {
 		var err error
-		if networks, err = gyre.Networks(); err != nil {
+		if networks, err = discovery.Networks(); err != nil {
 			return err
 		}
 		// The model is large: no time limit for getting it. Half of the cores
 		// leave room for serving the site.
 		client := &http.Client{Transport: a.http.Transport}
-		model = embed.NewE5(filepath.Join(a.gyreDir(), "models"), client, min(4, (runtime.NumCPU()+1)/2))
+		model = embed.NewE5(filepath.Join(a.discoveryDir(), "models"), client, min(4, (runtime.NumCPU()+1)/2))
 	}
-	service, err := gyre.Open(ctx, gyre.Options{
+	service, err := discovery.Open(ctx, discovery.Options{
 		Domain:    a.cfg.Domain,
-		Path:      filepath.Join(a.gyreDir(), "index.db"),
+		Path:      filepath.Join(a.discoveryDir(), "index.db"),
 		Networks:  networks,
-		Embedders: []gyre.Embedder{model},
-		Seeds:     a.gyreSeeds,
-		Posts:     a.gyrePosts,
-		Fetch:     a.gyreFetch,
+		Embedders: []discovery.Embedder{model},
+		Seeds:     a.discoverySeeds,
+		Posts:     a.discoveryPosts,
+		Fetch:     a.discoveryFetch,
 		Client:    a.http,
 		Origin:    a.origin,
 		PostURL:   a.itemURLAt,
 		Normalize: a.NormalizeDomain,
-		Wake:      func() { wake(a.wakeGyre) },
+		Wake:      func() { wake(a.wakeDiscovery) },
 		Logger:    a.log,
 		Now:       a.now,
 	})
 	if err != nil {
 		return err
 	}
-	a.discovery = &discovery{service: service, model: model}
+	a.discovery = &runningDiscovery{service: service, model: model}
 	a.discovery.ctx, a.discovery.cancel = context.WithCancel(context.Background())
 	return nil
 }
@@ -100,7 +100,7 @@ func (a *App) stopDiscovery() error {
 
 // useDiscovery returns discovery for use until done is called, or nil while it
 // is off. The context ends when it is switched off.
-func (a *App) useDiscovery(ctx context.Context) (d *discovery, inner context.Context, done func()) {
+func (a *App) useDiscovery(ctx context.Context) (d *runningDiscovery, inner context.Context, done func()) {
 	a.discoveryMu.Lock()
 	defer a.discoveryMu.Unlock()
 	d = a.discovery
@@ -124,6 +124,14 @@ type downloaded interface {
 	Download(context.Context) error
 }
 
+func (a *App) logNetworks(ctx context.Context) {
+	d, _, done := a.useDiscovery(ctx)
+	defer done()
+	if d != nil {
+		a.log.Info("taking part in discovery", "networks", d.service.Networks)
+	}
+}
+
 // StepDiscovery does the background work of discovery that is due. The model
 // comes first: without it the instance can neither search nor keep anything.
 func (a *App) StepDiscovery(ctx context.Context) {
@@ -145,8 +153,8 @@ func (a *App) StepDiscovery(ctx context.Context) {
 	}
 }
 
-// ServeGyre answers what other instances ask of this one's part of the index.
-func (a *App) ServeGyre(w http.ResponseWriter, r *http.Request) bool {
+// ServeDiscovery answers what other instances ask of this one's part of the index.
+func (a *App) ServeDiscovery(w http.ResponseWriter, r *http.Request) bool {
 	d, ctx, done := a.useDiscovery(r.Context())
 	defer done()
 	if d == nil {
@@ -156,7 +164,7 @@ func (a *App) ServeGyre(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
-func (a *App) gyreSeeds(ctx context.Context) []string {
+func (a *App) discoverySeeds(ctx context.Context) []string {
 	seeds := append([]string{}, a.cfg.Seeds...)
 	err := a.each(ctx, `SELECT domain FROM follows UNION SELECT domain FROM followers`, nil, func(s scanner) error {
 		var domain string
@@ -172,10 +180,10 @@ func (a *App) gyreSeeds(ctx context.Context) []string {
 	return seeds
 }
 
-// gyrePosts lists what the owner has in the index: everything they published
+// discoveryPosts lists what the owner has in the index: everything they published
 // for anyone to see. Reactions, follows and the like are not listed posts.
-func (a *App) gyrePosts(ctx context.Context) ([]gyre.Post, error) {
-	var posts []gyre.Post
+func (a *App) discoveryPosts(ctx context.Context) ([]discovery.Post, error) {
+	var posts []discovery.Post
 	err := a.each(ctx, `
 		SELECT id, title, tags, content, modified_at FROM items
 		WHERE audience = 'public' AND listed = 1 AND deleted_at IS NULL ORDER BY published_at DESC`, nil, func(s scanner) error {
@@ -184,18 +192,18 @@ func (a *App) gyrePosts(ctx context.Context) ([]gyre.Post, error) {
 		if err := s.Scan(&id, &title, &tags, &content, &modified); err != nil {
 			return err
 		}
-		if text := gyre.TextOf(title, decodeTags(tags), content); text != "" {
-			posts = append(posts, gyre.Post{ID: id, Modified: time.UnixMilli(modified), Text: text})
+		if text := discovery.TextOf(title, decodeTags(tags), content); text != "" {
+			posts = append(posts, discovery.Post{ID: id, Modified: time.UnixMilli(modified), Text: text})
 		}
 		return nil
 	})
 	return posts, err
 }
 
-// gyreFetch reads a post as anyone can, because what is in the index must be
+// discoveryFetch reads a post as anyone can, because what is in the index must be
 // what everyone can see. It stores nothing: most of what an instance keeps for
 // others its owner never sees.
-func (a *App) gyreFetch(ctx context.Context, domain, id string) (*gyre.Post, error) {
+func (a *App) discoveryFetch(ctx context.Context, domain, id string) (*discovery.Post, error) {
 	if !itemIDPattern.MatchString(id) {
 		return nil, nil
 	}
@@ -220,7 +228,7 @@ func (a *App) gyreFetch(ctx context.Context, domain, id string) (*gyre.Post, err
 		}
 	}
 	meta := item.Meta()
-	if item.ID != id || meta.Deleted || meta.Visibility == wire.VisibilityRestricted || meta.Type == typeReaction || meta.Type == typeFollow {
+	if item.ID != id || meta.Deleted || meta.Restricted() || meta.Type == typeReaction || meta.Type == typeFollow {
 		return nil, nil
 	}
 	content := ""
@@ -231,22 +239,32 @@ func (a *App) gyreFetch(ctx context.Context, domain, id string) (*gyre.Post, err
 	if modified == "" {
 		modified = item.DatePublished
 	}
-	return &gyre.Post{ID: id, Modified: time.UnixMilli(wire.ParseTime(modified)),
-		Text: gyre.TextOf(item.Title, item.Tags, content), Source: item}, nil
+	return &discovery.Post{ID: id, Modified: time.UnixMilli(wire.ParseTime(modified)),
+		Text: discovery.TextOf(item.Title, item.Tags, content), Source: item}, nil
 }
 
 // --- The owner's side ---
+
+// DiscoveryNetwork describes a network of the index, for people to compare.
+type DiscoveryNetwork struct {
+	ID      string `json:"id"`
+	Model   string `json:"model"`
+	Cells   int    `json:"cells"`
+	Trained string `json:"trained" jsonschema:"the month its cells are from"`
+}
 
 type DiscoveryState struct {
 	Enabled bool `json:"enabled"`
 	// Ready is false while the model is being downloaded.
 	Ready bool `json:"ready" jsonschema:"whether searching works yet; after switching on, a model has to be downloaded first"`
 	// Progress and Problem are about the download.
-	Progress  float64 `json:"progress" jsonschema:"how much of the model has been downloaded, from 0 to 1"`
-	Problem   string  `json:"problem,omitempty" jsonschema:"why the last attempt to download the model failed; it is tried again every minute"`
-	Instances int     `json:"instances" jsonschema:"how many other instances taking part are known"`
-	Own       int     `json:"own" jsonschema:"how many of the owner's posts are in the index"`
-	Kept      int     `json:"kept" jsonschema:"how many posts this instance keeps in the index for others"`
+	Progress  float64            `json:"progress" jsonschema:"how much of the model has been downloaded, from 0 to 1"`
+	Problem   string             `json:"problem,omitempty" jsonschema:"why the last attempt to download the model failed; it is tried again every minute"`
+	Instances int                `json:"instances" jsonschema:"how many other instances taking part are known"`
+	Apart     int                `json:"apart,omitempty" jsonschema:"how many more take part with another version of the index, so that neither finds the other's posts; when there are no instances but these, updating Atoll should help"`
+	Own       int                `json:"own" jsonschema:"how many of the owner's posts are in the index"`
+	Kept      int                `json:"kept" jsonschema:"how many posts this instance keeps in the index for others"`
+	Networks  []DiscoveryNetwork `json:"networks,omitempty" jsonschema:"the versions of the index this instance takes part in, the newest first; instances find each other's posts if they have one in common"`
 }
 
 func (a *App) Discovery(ctx context.Context) (*DiscoveryState, error) {
@@ -259,7 +277,10 @@ func (a *App) Discovery(ctx context.Context) (*DiscoveryState, error) {
 	if err != nil {
 		return nil, err
 	}
-	st := &DiscoveryState{Enabled: true, Ready: true, Progress: 1, Instances: stats.Nodes, Own: stats.Own, Kept: stats.Kept}
+	st := &DiscoveryState{Enabled: true, Ready: true, Progress: 1, Instances: stats.Nodes, Apart: stats.Apart, Own: stats.Own, Kept: stats.Kept}
+	for _, n := range d.service.Networks {
+		st.Networks = append(st.Networks, DiscoveryNetwork{ID: n.ID, Model: n.Model, Cells: len(n.Cells), Trained: n.Trained})
+	}
 	if m, ok := d.model.(downloaded); ok && !m.Ready() {
 		st.Ready, st.Progress = false, m.Progress()
 		if p := d.problem.Load(); p != nil {
@@ -269,7 +290,7 @@ func (a *App) Discovery(ctx context.Context) (*DiscoveryState, error) {
 	return st, nil
 }
 
-func (d *discovery) ready() bool {
+func (d *runningDiscovery) ready() bool {
 	m, ok := d.model.(downloaded)
 	return !ok || m.Ready()
 }
@@ -289,7 +310,8 @@ func (a *App) SetDiscovery(ctx context.Context, enabled bool) (*DiscoveryState, 
 		if err := a.startDiscovery(ctx); err != nil {
 			return nil, err
 		}
-		wake(a.wakeGyre)
+		a.logNetworks(ctx)
+		wake(a.wakeDiscovery)
 	} else if err := a.stopDiscovery(); err != nil {
 		return nil, err
 	}
@@ -348,7 +370,7 @@ func (a *App) Discover(ctx context.Context, q DiscoverQuery) (*Discovered, error
 	if !d.ready() {
 		return nil, &Error{Status: http.StatusServiceUnavailable, Message: "discovery is still being set up; try again in a few minutes"}
 	}
-	found, err := d.service.Search(ctx, gyre.TextOf("", nil, query), since, q.Limit)
+	found, err := d.service.Search(ctx, discovery.TextOf("", nil, query), since, q.Limit)
 	if err != nil {
 		return nil, err
 	}

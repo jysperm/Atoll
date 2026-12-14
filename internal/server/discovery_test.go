@@ -6,13 +6,14 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/jysperm/Atoll/internal/app"
-	"github.com/jysperm/Atoll/internal/gyre"
+	"github.com/jysperm/Atoll/internal/discovery"
 )
 
 // topics is a stand-in for the language model: it knows a few words of each
@@ -59,7 +60,7 @@ func (w *world) enableDiscovery(names ...string) {
 	w.enableDiscoveryWith(topics{}, names...)
 }
 
-func (w *world) enableDiscoveryWith(model gyre.Embedder, names ...string) {
+func (w *world) enableDiscoveryWith(model discovery.Embedder, names ...string) {
 	w.t.Helper()
 	var cells [][]float32
 	for i := range topicWords {
@@ -67,7 +68,7 @@ func (w *world) enableDiscoveryWith(model gyre.Embedder, names ...string) {
 		c[i] = 1
 		cells = append(cells, c)
 	}
-	network := gyre.NewNetwork("topics", 2, cells)
+	network := discovery.NewNetwork("topics", 2, cells)
 	for _, name := range names {
 		in := w.get(name)
 		cfg := in.app.Config()
@@ -75,7 +76,7 @@ func (w *world) enableDiscoveryWith(model gyre.Embedder, names ...string) {
 		check(w.t, in.app.Close())
 		quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
 		in.app = must[*app.App](w.t)(app.Open(cfg, app.Options{Transport: w, Logger: quiet, Now: w.clock,
-			GyreModel: model, GyreNetworks: []*gyre.Network{network}}))
+			DiscoveryModel: model, DiscoveryNetworks: []*discovery.Network{network}}))
 		w.t.Cleanup(func() { in.app.Close() })
 		in.srv = must[*Server](w.t)(New(in.app, testIndex, quiet))
 		in.handler = in.srv.Handler()
@@ -175,7 +176,7 @@ func TestDiscoveryDownload(t *testing.T) {
 func TestDiscoverySwitch(t *testing.T) {
 	w := newWorld(t, "alice", "bob")
 	alice := w.get("alice")
-	nodes := "https://alice.test/gyre/nodes.json?near=" + strings.Repeat("0", 64)
+	nodes := "https://alice.test/discovery/nodes.json?near=" + strings.Repeat("0", 64)
 	if res := w.fetch("GET", nodes, "", ""); res.StatusCode != http.StatusNotFound {
 		t.Errorf("while off, the index answered %d", res.StatusCode)
 	}
@@ -195,7 +196,7 @@ func TestDiscoverySwitch(t *testing.T) {
 		t.Errorf("bob's state = %+v", st)
 	}
 
-	if st := must[*app.DiscoveryState](t)(alice.app.SetDiscovery(ctx, false)); *st != (app.DiscoveryState{}) {
+	if st := must[*app.DiscoveryState](t)(alice.app.SetDiscovery(ctx, false)); !reflect.DeepEqual(*st, app.DiscoveryState{}) {
 		t.Errorf("state after switching off = %+v", st)
 	}
 	alice.app.StepDiscovery(ctx)

@@ -1,9 +1,10 @@
-package gyre
+package discovery
 
 import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
+	"fmt"
 	"math"
 	"net"
 	"slices"
@@ -17,11 +18,15 @@ import (
 // post goes into. Changing any of it makes another network, so an instance can
 // be in several at once while one replaces another.
 type Network struct {
+	// ID is a hash of the model's name, Copies and Cells.
 	ID     string
 	Model  string
 	Copies int
 	// Cells holds the unit vector at the centre of each cell.
 	Cells [][]float32
+	// Trained is the month the cells are from, for people to tell networks
+	// apart by.
+	Trained string
 }
 
 func NewNetwork(model string, copies int, cells [][]float32) *Network {
@@ -34,6 +39,11 @@ func NewNetwork(model string, copies int, cells [][]float32) *Network {
 		}
 	}
 	return &Network{ID: hex.EncodeToString(h.Sum(nil))[:16], Model: model, Copies: copies, Cells: cells}
+}
+
+// String describes the network, for logs.
+func (n *Network) String() string {
+	return fmt.Sprintf("%s (%s, %d cells, %s)", n.ID, n.Model, len(n.Cells), n.Trained)
 }
 
 // nearest returns the n cells closest to a vector, closest first.

@@ -15,7 +15,7 @@ An instance is a single binary that serves one person, with the web interface an
 - [How Atoll works](https://atoll.land/docs/how-it-works): the ideas behind it.
 - [FAQ](https://atoll.land/docs/faq)
 
-In this repository, [`DESIGN.md`](DESIGN.md) explains what Atoll is and why it is built this way, [`PROTOCOL.md`](PROTOCOL.md) specifies how instances talk to each other, and [`API.md`](API.md) describes the API for clients.
+In this repository, [`DESIGN.md`](DESIGN.md) explains what Atoll is and why it is built this way, [`PROTOCOL.md`](PROTOCOL.md) specifies how instances talk to each other, [`DISCOVERY.md`](DISCOVERY.md) how they find public posts together, and [`API.md`](API.md) describes the API for clients.
 
 ## Build and run locally
 

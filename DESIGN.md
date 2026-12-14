@@ -2,7 +2,7 @@
 
 Atoll is a decentralized social network. Each person runs their own instance (this project) under their own domain.
 
-This is the authoritative design document: what Atoll is, how it is designed, and the trade-offs behind the design. The protocol between instances is specified in `PROTOCOL.md`, and the API for clients is described in `API.md`.
+This is the authoritative design document: what Atoll is, how it is designed, and the trade-offs behind the design. The protocol between instances is specified in `PROTOCOL.md`, that of discovery in `DISCOVERY.md`, and the API for clients is described in `API.md`.
 
 ## Background
 
@@ -95,7 +95,7 @@ Authors can see how far their content reaches: active subscribers, followers gai
 
 ## Discovery
 
-Discovery finds public posts on a topic, from anyone in the network, without a central service recommending or gathering them. Its code name is Gyre.
+Discovery finds public posts on a topic, from anyone in the network, without a central service recommending or gathering them.
 
 - The instances that take part keep an index of public posts together: a semantic DHT, similar to how eDonkey finds files in a distributed hash table. Posts are found by what they mean, in any language, not by words.
 - It is about content, not people. Walking the social graph suits finding people better.
@@ -103,7 +103,7 @@ Discovery finds public posts on a topic, from anyone in the network, without a c
 - Each instance understands posts with a small language model of its own, on an ordinary server. With a vendor's API every instance would need a key, and the index would die with the model.
 - The model, and how the index is divided between instances, have to be the same for everyone and will change. So networks can run side by side, and instances move from one to the next gradually.
 - A post does not drop out of the index for being old, only when its author's instance is gone.
-- It stands apart from the rest of the protocol and needs no signed requests. What a post says is always read from its author's domain, so a false claim about a post gains nothing.
+- It stands apart from the rest of the protocol, with a version of its own, and needs no signed requests. What a post says is always read from its author's domain, so a false claim about a post gains nothing.
 - It has one switch in the settings. While it is on, all of the owner's public posts are in the index; there is no separate choice for that. It is off by default, as it needs a model downloaded and some memory.
 
 ## Agents

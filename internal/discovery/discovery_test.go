@@ -1,4 +1,4 @@
-package gyre
+package discovery
 
 import (
 	"cmp"
@@ -128,7 +128,7 @@ func (w *testWorld) add(domain string, networks ...*Network) *testNode {
 	n := &testNode{posts: map[string]Post{}}
 	s, err := Open(context.Background(), Options{
 		Domain:    domain,
-		Path:      filepath.Join(w.t.TempDir(), "gyre.db"),
+		Path:      filepath.Join(w.t.TempDir(), "index.db"),
 		Networks:  networks,
 		Embedders: []Embedder{topicModel{"topics"}},
 		Seeds: func(context.Context) []string {
@@ -383,7 +383,7 @@ func TestLyingKeepersGainNothing(t *testing.T) {
 		honest := n.Handler()
 		w.post(n, "advert", "adverts buy now")
 		n.intercept = http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-			if r.URL.Path != "/gyre/search" {
+			if r.URL.Path != "/discovery/search" {
 				honest.ServeHTTP(rw, r)
 				return
 			}
@@ -421,7 +421,7 @@ func TestPostsAreKeptOnlyWhereTheyBelong(t *testing.T) {
 	}
 	honest := author.Handler()
 	author.intercept = http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/gyre/posts.json" {
+		if r.URL.Path != "/discovery/posts.json" {
 			honest.ServeHTTP(rw, r)
 			return
 		}
