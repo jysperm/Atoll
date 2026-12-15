@@ -371,14 +371,15 @@ In the tables, `?` marks optional input. Operations without a result answer `{ "
 | `timeline_refresh` | | |
 | `post_get` | `url` | `Thread` |
 | `post_list` | `only?`, `before?`, `limit?` | `PostList` of the owner's own posts |
-| `person_posts` | `domain`, `before?`, `limit?` | `PostList` |
+| `person_posts` | `domain`, `groups?`, `before?`, `limit?` | `PostList` |
 | `group_posts` | `url?`, `before?`, `limit?` | `PostList`; of all groups the owner is in without `url` |
 
 - `view`: `curated`, the default, applies what the owner's agent arranged and shows replies under what they reply to. `chronological` is every post by itself, in time order.
 - `scope`: `all`, the default, `following` (nothing from groups) or `groups`.
 - `group`: only posts in the group with this URL.
 - `since`: only posts published after this time.
-- `only`: `posts` (no replies) or `replies`.
+- `only`: `posts` (no replies) or `replies`, both outside groups, or `groups` for everything posted in groups. All of them without it.
+- `groups`: `true` lists what the person posted in the groups the owner is in too, instead of what they posted outside groups.
 
 `timeline_refresh` pulls all followed feeds and groups now. Apart from that, the instance updates by itself what is being looked at, waiting at most a moment or finishing in the background, so a later call can return newer content.
 

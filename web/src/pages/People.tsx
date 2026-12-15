@@ -4,11 +4,12 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { ArrowLeft, CircleAlert, Ellipsis, ExternalLink, EyeOff, Globe, Users } from 'lucide-react'
 import { ApiError, call, errorMessage, useRefresh } from '../lib/api'
 import { displayName, personPath } from '../lib/format'
+import { useTab } from '../lib/tab'
 import type { Connection, FollowCounts, PostList } from '../lib/types'
 import { FollowNumbers } from '../components/Follows'
 import { LoadMore } from '../components/Layout'
 import { PostCard } from '../components/PostCard'
-import { Avatar, Badge, Button, Empty, ErrorNote, IconButton, Input, Loading, Menu, MovedNote, PageHeader, PersonLine, Segmented, useToast } from '../components/ui'
+import { Avatar, Badge, Button, Empty, ErrorNote, IconButton, Input, Loading, Menu, MovedNote, PageHeader, PersonLine, Segmented, Tabs, useToast } from '../components/ui'
 
 function cleanDomain(value: string): string {
   return value.trim().replace(/^@/, '').replace(/^https?:\/\//, '').replace(/\/.*$/, '').toLowerCase()
@@ -96,6 +97,7 @@ export function PersonPage() {
   const toast = useToast()
   const domain = cleanDomain(useParams().domain ?? '')
   const [busy, setBusy] = useState(false)
+  const [tab, setTab] = useTab(['posts', 'groups'] as const)
 
   const person = useQuery({
     queryKey: ['person', 'lookup', domain],
@@ -106,8 +108,8 @@ export function PersonPage() {
   // The domain looked up can redirect to another one.
   const address = person.data?.domain ?? domain
   const posts = useInfiniteQuery({
-    queryKey: ['person', 'posts', address],
-    queryFn: ({ pageParam }) => call<PostList>('person_posts', { domain: address, before: pageParam || undefined }),
+    queryKey: ['person', tab, address],
+    queryFn: ({ pageParam }) => call<PostList>('person_posts', { domain: address, groups: tab === 'groups', before: pageParam || undefined }),
     initialPageParam: '',
     getNextPageParam: (last) => last.next || undefined,
     enabled: !!person.data?.atoll,
@@ -240,6 +242,17 @@ export function PersonPage() {
         )}
       </div>
 
+      {who.atoll && (
+        <Tabs
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: 'posts', label: 'Posts' },
+            { value: 'groups', label: 'Groups' },
+          ]}
+        />
+      )}
+
       {!who.atoll ? (
         <Empty title="This is not an Atoll instance">
           {who.domain} answered, but it does not run Atoll, so there is nothing to follow. You can still reply to its pages by their address.
@@ -247,7 +260,11 @@ export function PersonPage() {
       ) : posts.isLoading ? (
         <Loading />
       ) : list.length === 0 ? (
-        <Empty title="Nothing to show">{who.following ? 'They have not published anything you can see yet.' : 'They have not published anything public.'}</Empty>
+        tab === 'groups' ? (
+          <Empty title="No posts in groups">Posts by {displayName(who)} in the groups you are both in appear here.</Empty>
+        ) : (
+          <Empty title="Nothing to show">{who.following ? 'They have not published anything you can see yet.' : 'They have not published anything public.'}</Empty>
+        )
       ) : (
         <>
           {list.map((post) => (

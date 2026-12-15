@@ -332,6 +332,8 @@ func TestPagesDoNotLeakRestrictedContent(t *testing.T) {
 	secret := must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{
 		Content: "the launch code is 0000", Audience: "direct", To: []string{"bob.test"}}))
 	must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "public greeting <script>alert(1)</script>"}))
+	group := must[*app.Group](t)(alice.app.CreateGroup(ctx, app.GroupInput{Slug: "open", Name: "Open", Visibility: "public"}))
+	must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "said in a group", Group: group.URL}))
 
 	// What a visitor may not see answers like what does not exist.
 	for path, want := range map[string]int{
@@ -356,5 +358,10 @@ func TestPagesDoNotLeakRestrictedContent(t *testing.T) {
 	_, home := alice.call(t, "GET", "/", nil, "")
 	if !strings.Contains(home, "public greeting") {
 		t.Error("the home page does not carry the public post for readers without JavaScript")
+	}
+	// The copy follows the tab the interface shows.
+	_, groups := alice.call(t, "GET", "/?tab=groups", nil, "")
+	if strings.Contains(home, "said in a group") || !strings.Contains(groups, "said in a group") || strings.Contains(groups, "public greeting") {
+		t.Error("the copy of the home page does not follow its tab")
 	}
 }

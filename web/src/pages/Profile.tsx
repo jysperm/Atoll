@@ -5,6 +5,7 @@ import { Copy, Rss } from 'lucide-react'
 import { call, errorMessage } from '../lib/api'
 import { banner, displayName } from '../lib/format'
 import type { PostList, PublicProfile } from '../lib/types'
+import { useTab } from '../lib/tab'
 import { useViewer } from '../lib/viewer'
 import { FollowNumbers } from '../components/Follows'
 import { LoadMore } from '../components/Layout'
@@ -15,7 +16,7 @@ export function ProfilePage() {
   const viewer = useViewer()
   const toast = useToast()
   const [following, setFollowing] = useState(false)
-  const [tab, setTab] = useState<'posts' | 'replies'>('posts')
+  const [tab, setTab] = useTab(['posts', 'groups', 'replies'] as const)
 
   const profile = useQuery({ queryKey: ['public', 'profile'], queryFn: () => call<PublicProfile>('public_profile') })
   // The owner sees everything they posted, restricted items included;
@@ -80,6 +81,7 @@ export function ProfilePage() {
         onChange={setTab}
         options={[
           { value: 'posts', label: 'Posts' },
+          { value: 'groups', label: 'Groups' },
           { value: 'replies', label: 'Replies' },
         ]}
       />
@@ -91,6 +93,10 @@ export function ProfilePage() {
       ) : list.length === 0 ? (
         tab === 'replies' ? (
           <Empty title="No replies yet" />
+        ) : tab === 'groups' ? (
+          <Empty title="No posts in groups">
+            {viewer.owner ? 'What you post in groups appears here. Visitors see the posts in public groups.' : `Posts by ${displayName(person)} in public groups appear here.`}
+          </Empty>
         ) : (
           <Empty title="No posts yet">{viewer.owner ? 'What you publish appears here, for anyone who visits.' : `${displayName(person)} has not published anything public.`}</Empty>
         )

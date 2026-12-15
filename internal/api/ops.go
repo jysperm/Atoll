@@ -63,7 +63,7 @@ To import history from elsewhere, set published_at to when it was originally wri
 		Limit  int    `json:"limit,omitempty" jsonschema:"page size, 30 by default, at most 100"`
 	}
 	type ownListInput struct {
-		Only string `json:"only,omitempty" jsonschema:"posts (leaving out replies) or replies; both when left out"`
+		Only string `json:"only,omitempty" jsonschema:"posts (outside groups, leaving out replies), groups (everything posted in groups) or replies (outside groups); all of them when left out"`
 		listInput
 	}
 	add(r, "post_list", "List the owner's own posts, newest first.",
@@ -157,12 +157,13 @@ To follow a topic, ask again from time to time with since. Discovery has to be s
 
 	type personPostsInput struct {
 		Domain string `json:"domain"`
+		Groups bool   `json:"groups,omitempty" jsonschema:"list what they posted in the groups the owner is in too, instead of what they posted outside groups"`
 		Before string `json:"before,omitempty"`
 		Limit  int    `json:"limit,omitempty"`
 	}
 	add(r, "person_posts", "List what one person has published, as far as the owner may see it, newest first.",
 		func(ctx context.Context, in personPostsInput) (*app.PostList, error) {
-			return a.PersonPosts(ctx, in.Domain, in.Before, in.Limit)
+			return a.PersonPosts(ctx, in.Domain, in.Groups, in.Before, in.Limit)
 		}, readOnly())
 
 	type followInput struct {

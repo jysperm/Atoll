@@ -57,7 +57,7 @@ func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	head, root, found := s.pageContent(r.Context(), r.URL.Path)
+	head, root, found := s.pageContent(r.Context(), r.URL.Path, r.URL.Query().Get("tab"))
 	page := strings.Replace(s.index, headSlot, head, 1)
 	page = strings.Replace(page, rootSlot, root, 1)
 
@@ -115,8 +115,9 @@ func (m pageMeta) html(feedURL string) string {
 }
 
 // pageContent returns what goes into the page at a path, and whether there is
-// anything public there or it is one of the interface's own pages.
-func (s *Server) pageContent(ctx context.Context, urlPath string) (head, root string, found bool) {
+// anything public there or it is one of the interface's own pages. tab is the
+// tab of the owner's page that the interface shows.
+func (s *Server) pageContent(ctx context.Context, urlPath, tab string) (head, root string, found bool) {
 	profile := s.app.Profile(ctx)
 	feedURL := s.cfg.BaseURL() + "/feed.json"
 	meta := pageMeta{title: "Atoll", kind: "website"}
@@ -129,9 +130,14 @@ func (s *Server) pageContent(ctx context.Context, urlPath string) (head, root st
 		meta.image = profile.Avatar
 		meta.url = s.app.HomeURL()
 		meta.kind = "profile"
+		if tab != "groups" && tab != "replies" {
+			tab = "posts"
+		} else {
+			meta.url += "?tab=" + tab
+		}
 		var b strings.Builder
 		b.WriteString(`<div class="h-feed">` + authorCard(profile, true))
-		if list, err := s.app.PublicTimeline(ctx, "posts", "", 20); err == nil {
+		if list, err := s.app.PublicTimeline(ctx, tab, "", 20); err == nil {
 			for _, p := range list.Posts {
 				b.WriteString(staticPost(&p.Post, profile))
 			}

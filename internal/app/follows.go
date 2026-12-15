@@ -197,17 +197,21 @@ func (a *App) Followers(ctx context.Context) ([]Connection, error) {
 }
 
 // PersonPosts lists a person's content as far as this instance has it. For
-// someone the owner does not follow it looks at their feed first.
-func (a *App) PersonPosts(ctx context.Context, domain, before string, limit int) (*PostList, error) {
+// someone the owner does not follow it looks at their feed first. With groups
+// set it lists what they posted in the groups the owner is in too.
+func (a *App) PersonPosts(ctx context.Context, domain string, groups bool, before string, limit int) (*PostList, error) {
 	domain, err := a.NormalizeDomain(domain)
 	if err != nil {
 		return nil, err
 	}
 	if a.isSelf(domain) {
-		return a.OwnPosts(ctx, "", before, limit)
+		if groups {
+			return a.OwnPosts(ctx, onlyGroups, before, limit)
+		}
+		return a.ownPosts(ctx, `i.deleted_at IS NULL AND i.listed = 1 AND i.group_url = ''`, "", before, limit)
 	}
 	limit = clampLimit(limit)
-	if before == "" && !a.follows(ctx, domain) {
+	if !groups && before == "" && !a.follows(ctx, domain) {
 		if feed, err := a.getFeed(ctx, a.feedURL(domain, url.Values{})); err == nil {
 			empty := ""
 			for i := range feed.Items {
@@ -215,7 +219,11 @@ func (a *App) PersonPosts(ctx context.Context, domain, before string, limit int)
 			}
 		}
 	}
-	where := `WHERE r.domain = ? AND r.group_url = '' AND r.listed = 1 AND r.deleted = 0`
+	scope := `r.group_url = ''`
+	if groups {
+		scope = `r.group_url IN (SELECT url FROM groups WHERE status = 'active')`
+	}
+	where := `WHERE r.domain = ? AND ` + scope + ` AND r.listed = 1 AND r.deleted = 0`
 	args := []any{domain}
 	if before != "" {
 		t, id, err := parsePageCursor(before)

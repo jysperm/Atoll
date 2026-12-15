@@ -141,6 +141,7 @@ The reader's agent can influence which items appear on the timeline and how they
 - An item's page shows replies in two levels, as Threads does: replies, and the replies to them. Further replies expand in place there.
 - The timeline has one choice of view, "For you" or "Latest", and no filters by source. Opening Groups shows the posts of all the reader's groups; managing groups lives one step deeper.
 - The owner's own page is what visitors see of the instance, so it differs from the pages of other people.
+- What someone posts in groups has a tab of its own on their page, left of the replies. Visitors see posts in public groups there. On the page of another person, a reader sees their posts in the groups both are in, private ones included.
 - Someone without an avatar gets one generated from their domain: a gradient of two colours with a pale spot. The same colours make the banner of the owner's page.
 - In notifications, all reactions to one item are shown as one entry, which tells apart the emoji and which reactions are public. Each reply has an entry of its own.
 - On a large screen a right column sits beside the timeline, titled Currents. It shows what people are talking about lately: one or two topics the reader's agent picks from the posts it can see, each a sentence of summary and a few related posts. They stay until the agent replaces them, with the time of the last update next to them. On the Groups page it lists the reader's groups instead.

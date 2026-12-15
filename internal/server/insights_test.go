@@ -29,7 +29,7 @@ func TestInsights(t *testing.T) {
 	w.settle()
 
 	// Dave only looks: at the profile, then at a post, twice.
-	must[*app.PostList](t)(dave.app.PersonPosts(ctx, "alice.test", "", 0))
+	must[*app.PostList](t)(dave.app.PersonPosts(ctx, "alice.test", false, "", 0))
 	must[*app.Thread](t)(dave.app.Thread(ctx, post.URL))
 	w.advance(2 * time.Minute)
 	must[*app.Thread](t)(dave.app.Thread(ctx, post.URL))

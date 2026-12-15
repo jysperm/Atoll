@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jysperm/Atoll/internal/app"
 	"github.com/jysperm/Atoll/internal/wire"
@@ -207,6 +208,67 @@ func TestPublicGroupWithRequests(t *testing.T) {
 	if res.StatusCode != http.StatusNotFound {
 		t.Errorf("a deleted group's document answered %d", res.StatusCode)
 	}
+}
+
+// What someone posts in groups is listed apart on their profile: visitors see
+// public groups, other people on their own instance the groups they share.
+func TestGroupPostsOnProfiles(t *testing.T) {
+	w := newWorld(t, "alice", "bob", "carol")
+	alice, bob, carol := w.get("alice"), w.get("bob"), w.get("carol")
+	open := must[*app.Group](t)(alice.app.CreateGroup(ctx, app.GroupInput{Slug: "open", Name: "Open", Visibility: "public"}))
+	closed := must[*app.Group](t)(alice.app.CreateGroup(ctx, app.GroupInput{Slug: "closed", Name: "Closed"}))
+	for _, g := range []*app.Group{open, closed} {
+		check(t, alice.app.InviteToGroup(ctx, g.URL, "bob.test"))
+		w.settle()
+		must[*app.Group](t)(bob.app.JoinGroup(ctx, g.URL))
+		w.settle()
+	}
+	must[*app.Post](t)(bob.app.CreatePost(ctx, app.PostInput{Content: "outside"}))
+	inOpen := must[*app.Post](t)(bob.app.CreatePost(ctx, app.PostInput{Content: "in open", Group: open.URL}))
+	must[*app.Post](t)(bob.app.CreatePost(ctx, app.PostInput{Content: "in closed", Group: closed.URL}))
+	must[*app.Post](t)(bob.app.CreatePost(ctx, app.PostInput{Content: "reply in open", Refs: []wire.Ref{{Rel: "reply", URL: inOpen.URL}}}))
+	w.settle()
+
+	all := []string{"outside", "in open", "in closed", "reply in open"}
+	lists := func(list *app.PostList, want ...string) {
+		t.Helper()
+		var got, absent []string
+		for _, p := range list.Posts {
+			got = append(got, p.Content)
+		}
+		for _, text := range all {
+			if !contains(want, text) {
+				absent = append(absent, text)
+			}
+		}
+		wantTexts(t, got, want, absent)
+	}
+	own := func(only string) *app.PostList { return must[*app.PostList](t)(bob.app.OwnPosts(ctx, only, "", 0)) }
+	visitor := func(only string) *app.PostList {
+		return must[*app.PostList](t)(bob.app.PublicTimeline(ctx, only, "", 0))
+	}
+	person := func(in *instance, groups bool) *app.PostList {
+		return must[*app.PostList](t)(in.app.PersonPosts(ctx, "bob.test", groups, "", 0))
+	}
+	lists(own("posts"), "outside")
+	lists(own("replies"))
+	lists(own("groups"), "in open", "in closed", "reply in open")
+	lists(own(""), all...)
+	lists(visitor("posts"), "outside")
+	lists(visitor("replies"))
+	lists(visitor("groups"), "in open", "reply in open")
+	for _, in := range []*instance{alice, bob} {
+		lists(person(in, false), "outside")
+		lists(person(in, true), "in open", "in closed", "reply in open")
+	}
+	lists(person(carol, true))
+
+	private := "private"
+	must[*app.Group](t)(alice.app.UpdateGroup(ctx, app.GroupUpdate{URL: open.URL, Visibility: &private}))
+	w.advance(time.Hour)
+	w.settle()
+	lists(visitor("groups"))
+	lists(own("groups"), "in open", "in closed", "reply in open")
 }
 
 func TestAudienceLimitedToGroup(t *testing.T) {

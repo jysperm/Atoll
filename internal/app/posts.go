@@ -522,10 +522,12 @@ type PostList struct {
 
 const (
 	onlyPosts   = "posts"
+	onlyGroups  = "groups"
 	onlyReplies = "replies"
 )
 
-// OwnPosts lists what the owner wrote. only narrows it to posts or replies.
+// OwnPosts lists what the owner wrote. only narrows it to posts or replies
+// outside groups, or to everything posted in groups.
 func (a *App) OwnPosts(ctx context.Context, only, before string, limit int) (*PostList, error) {
 	return a.ownPosts(ctx, `i.deleted_at IS NULL AND i.listed = 1`, only, before, limit)
 }
@@ -537,11 +539,13 @@ func (a *App) ownPosts(ctx context.Context, cond, only, before string, limit int
 	switch only {
 	case "":
 	case onlyPosts:
-		where += ` AND NOT ` + isReply
+		where += ` AND i.group_url = '' AND NOT ` + isReply
+	case onlyGroups:
+		where += ` AND i.group_url <> ''`
 	case onlyReplies:
-		where += ` AND ` + isReply
+		where += ` AND i.group_url = '' AND ` + isReply
 	default:
-		return nil, invalid("only must be posts or replies")
+		return nil, invalid("only must be posts, groups or replies")
 	}
 	args := []any{}
 	if before != "" {
