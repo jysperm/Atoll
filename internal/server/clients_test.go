@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"html"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -327,7 +328,7 @@ func TestWebmentionOutsideAtoll(t *testing.T) {
 }
 
 func TestPagesDoNotLeakRestrictedContent(t *testing.T) {
-	w := newWorld(t, "alice")
+	w := newWorld(t, "alice", "bob")
 	alice := w.get("alice")
 	secret := must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{
 		Content: "the launch code is 0000", Audience: "direct", To: []string{"bob.test"}}))
@@ -359,6 +360,38 @@ func TestPagesDoNotLeakRestrictedContent(t *testing.T) {
 	if !strings.Contains(home, "public greeting") {
 		t.Error("the home page does not carry the public post for readers without JavaScript")
 	}
+	// A post's copy carries its public replies; a public group's, its posts.
+	bob := w.get("bob")
+	greeting := must[*app.PostList](t)(alice.app.PublicTimeline(ctx, "posts", "", 0)).Posts[0]
+	must[*app.Post](t)(bob.app.CreatePost(ctx, app.PostInput{Content: "hello back", Refs: []wire.Ref{{Rel: "reply", URL: greeting.URL}}}))
+	w.settle()
+	if _, page := alice.call(t, "GET", strings.TrimPrefix(greeting.URL, "https://alice.test"), nil, ""); !strings.Contains(page, `class="p-comment h-entry"`) || !strings.Contains(page, "hello back") {
+		t.Error("the copy of a post leaves out its replies")
+	}
+	if _, page := alice.call(t, "GET", "/groups/open", nil, ""); !strings.Contains(page, "said in a group") {
+		t.Error("the copy of a public group leaves out its posts")
+	}
+	// Further pages are linked for readers without JavaScript.
+	for range 20 {
+		must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "filler"}))
+	}
+	_, first := alice.call(t, "GET", "/", nil, "")
+	at := strings.Index(first, `rel="next" href="`)
+	if at < 0 {
+		t.Fatal("the copy of the home page has no link to older posts")
+	}
+	next := html.UnescapeString(first[at+len(`rel="next" href="`):])
+	next = strings.TrimPrefix(next[:strings.Index(next, `"`)], "https://alice.test")
+	if _, older := alice.call(t, "GET", next, nil, ""); !strings.Contains(older, "public greeting") {
+		t.Errorf("%s does not lead to older posts", next)
+	}
+
+	// Someone mentioned in the text is not named a second time.
+	mention := must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "ask @bob.test"}))
+	if _, page := alice.call(t, "GET", strings.TrimPrefix(mention.URL, "https://alice.test"), nil, ""); !strings.Contains(page, `href="https://bob.test/"`) || strings.Contains(page, "Mentions") {
+		t.Errorf("the copy of a post with a mention reads %q", page[strings.Index(page, `<div id="root">`):])
+	}
+
 	// The copy follows the tab the interface shows.
 	_, groups := alice.call(t, "GET", "/?tab=groups", nil, "")
 	if strings.Contains(home, "said in a group") || !strings.Contains(groups, "said in a group") || strings.Contains(groups, "public greeting") {

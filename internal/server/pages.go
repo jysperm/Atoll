@@ -5,9 +5,12 @@ import (
 	"html"
 	"io/fs"
 	"net/http"
+	"net/url"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jysperm/Atoll/internal/app"
 	"github.com/jysperm/Atoll/internal/wire"
@@ -57,7 +60,10 @@ func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	head, root, found := s.pageContent(r.Context(), r.URL.Path, r.URL.Query().Get("tab"))
+	head, root, found := s.pageContent(r.Context(), r.URL.Path, r.URL.Query())
+	if root != "" {
+		head += staticStyle
+	}
 	page := strings.Replace(s.index, headSlot, head, 1)
 	page = strings.Replace(page, rootSlot, root, 1)
 
@@ -115,9 +121,11 @@ func (m pageMeta) html(feedURL string) string {
 }
 
 // pageContent returns what goes into the page at a path, and whether there is
-// anything public there or it is one of the interface's own pages. tab is the
-// tab of the owner's page that the interface shows.
-func (s *Server) pageContent(ctx context.Context, urlPath, tab string) (head, root string, found bool) {
+// anything public there or it is one of the interface's own pages. Of the
+// query it reads tab, the tab of the owner's page that the interface shows,
+// and before, for further pages of a list: the interface loads those itself,
+// but readers without JavaScript need a link.
+func (s *Server) pageContent(ctx context.Context, urlPath string, query url.Values) (head, root string, found bool) {
 	profile := s.app.Profile(ctx)
 	feedURL := s.cfg.BaseURL() + "/feed.json"
 	meta := pageMeta{title: "Atoll", kind: "website"}
@@ -128,22 +136,27 @@ func (s *Server) pageContent(ctx context.Context, urlPath, tab string) (head, ro
 		meta.title = profile.Name + " (@" + profile.Domain + ")"
 		meta.description = profile.Summary
 		meta.image = profile.Avatar
-		meta.url = s.app.HomeURL()
 		meta.kind = "profile"
+		tab, page := query.Get("tab"), url.Values{}
 		if tab != "groups" && tab != "replies" {
 			tab = "posts"
 		} else {
-			meta.url += "?tab=" + tab
+			page.Set("tab", tab)
 		}
 		var b strings.Builder
-		b.WriteString(`<div class="h-feed">` + authorCard(profile, true))
-		if list, err := s.app.PublicTimeline(ctx, tab, "", 20); err == nil {
+		b.WriteString(`<main class="h-feed">` + authorCard(profile) + `<h2>` + tabHeadings[tab] + `</h2>`)
+		if list, err := s.app.PublicTimeline(ctx, tab, query.Get("before"), 20); err == nil {
 			for _, p := range list.Posts {
-				b.WriteString(staticPost(&p.Post, profile))
+				b.WriteString(staticPost(&p.Post, entry{}))
 			}
+			b.WriteString(olderLink(s.app.HomeURL(), page, list.Next))
 		}
-		b.WriteString(`</div>`)
+		b.WriteString(`</main>`)
 		root = b.String()
+		if before := query.Get("before"); before != "" {
+			page.Set("before", before)
+		}
+		meta.url = withQuery(s.app.HomeURL(), page)
 
 	case strings.HasPrefix(urlPath, "/posts/"):
 		thread, err := s.app.PublicThread(ctx, strings.TrimPrefix(urlPath, "/posts/"))
@@ -170,10 +183,42 @@ func (s *Server) pageContent(ctx context.Context, urlPath, tab string) (head, ro
 				break
 			}
 		}
-		root = staticPost(p, profile)
+		var replies strings.Builder
+		if len(thread.Replies) > 0 {
+			replies.WriteString(`<section><h2>Replies</h2>`)
+		}
+		for _, r := range thread.Replies {
+			if r.Post == nil {
+				// A page outside Atoll, or a reply whose content is not here.
+				title := r.Title
+				if title == "" {
+					title = r.URL
+				}
+				replies.WriteString(`<article class="p-comment h-cite"><a class="u-url p-name" href="` + html.EscapeString(r.URL) + `">` +
+					html.EscapeString(title) + `</a></article>`)
+				continue
+			}
+			var nested strings.Builder
+			for _, n := range r.Replies {
+				nested.WriteString(staticPost(n, entry{reply: true}))
+			}
+			if r.More > 0 {
+				nested.WriteString(`<p class="meta"><a href="` + html.EscapeString(r.Post.URL) + `">` + plural(r.More, "more reply", "more replies") + `</a></p>`)
+			}
+			replies.WriteString(staticPost(r.Post, entry{reply: true, inner: nested.String()}))
+		}
+		if len(thread.Replies) > 0 {
+			replies.WriteString(`</section>`)
+		}
+		root = `<main>` + staticPost(p, entry{page: true, inner: replies.String()}) + `</main>`
 
 	case strings.HasPrefix(urlPath, "/groups/"):
-		g, err := s.app.PublicGroup(ctx, strings.TrimSuffix(strings.TrimPrefix(urlPath, "/groups/"), "/about"), "")
+		slug, about := strings.CutSuffix(strings.TrimPrefix(urlPath, "/groups/"), "/about")
+		before := ""
+		if !about {
+			before = query.Get("before")
+		}
+		g, err := s.app.PublicGroup(ctx, slug, before)
 		if err != nil {
 			break
 		}
@@ -182,7 +227,18 @@ func (s *Server) pageContent(ctx context.Context, urlPath, tab string) (head, ro
 		meta.description = g.Group.Summary
 		meta.image = g.Group.Icon
 		meta.url = g.Group.URL
-		root = `<h1>` + html.EscapeString(g.Group.Name) + `</h1><p>` + html.EscapeString(g.Group.Summary) + `</p>`
+		var b strings.Builder
+		b.WriteString(`<main class="h-feed"><header><h1 class="p-name">` + html.EscapeString(g.Group.Name) + `</h1>`)
+		if g.Group.Summary != "" {
+			b.WriteString(`<p class="p-summary">` + html.EscapeString(g.Group.Summary) + `</p>`)
+		}
+		b.WriteString(`<p class="meta">A group by <a rel="author" href="` + html.EscapeString(s.app.HomeURL()) + `">` + html.EscapeString(profile.Name) + `</a></p></header>`)
+		for _, p := range g.Posts {
+			b.WriteString(staticPost(&p.Post, entry{inGroup: true}))
+		}
+		b.WriteString(olderLink(g.Group.URL, url.Values{}, g.Next))
+		b.WriteString(`</main>`)
+		root = b.String()
 
 	default:
 		first, _, _ := strings.Cut(strings.TrimPrefix(urlPath, "/"), "/")
@@ -204,19 +260,47 @@ func excerpt(text string, n int) string {
 	return text
 }
 
-func authorCard(profile app.Profile, full bool) string {
+func authorCard(profile app.Profile) string {
 	e := html.EscapeString
 	var b strings.Builder
-	b.WriteString(`<div class="h-card">`)
-	if profile.Avatar != "" && full {
+	b.WriteString(`<header class="p-author h-card">`)
+	if profile.Avatar != "" {
 		b.WriteString(`<img class="u-photo" src="` + e(profile.Avatar) + `" alt="" width="96" height="96">`)
 	}
-	b.WriteString(`<a class="p-name u-url" href="/">` + e(profile.Name) + `</a>`)
-	if full && profile.Summary != "" {
+	b.WriteString(`<h1><a class="p-name u-url" rel="author" href="/">` + e(profile.Name) + `</a></h1>`)
+	if profile.Summary != "" {
 		b.WriteString(`<p class="p-note">` + e(profile.Summary) + `</p>`)
 	}
-	b.WriteString(`</div>`)
+	b.WriteString(`</header>`)
 	return b.String()
+}
+
+var tabHeadings = map[string]string{"posts": "Posts", "groups": "Posts in groups", "replies": "Replies"}
+
+func olderLink(base string, query url.Values, next string) string {
+	if next == "" {
+		return ""
+	}
+	q := url.Values{}
+	for k, v := range query {
+		q[k] = v
+	}
+	q.Set("before", next)
+	return `<p><a rel="next" href="` + html.EscapeString(withQuery(base, q)) + `">Older posts</a></p>`
+}
+
+func withQuery(base string, query url.Values) string {
+	if len(query) == 0 {
+		return base
+	}
+	return base + "?" + query.Encode()
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return strconv.Itoa(n) + " " + many
 }
 
 // refClasses maps relations to the microformats2 properties that Webmention
@@ -228,19 +312,62 @@ var refClasses = map[string]string{
 	wire.RelQuote:    "u-quotation-of",
 }
 
-func staticPost(p *app.Post, profile app.Profile) string {
+var refWords = map[string]string{wire.RelReply: "Replying to", wire.RelQuote: "Quoting"}
+
+// entry says where a post is written. Static copies are plain HTML, marked
+// up with microformats2 for Webmention receivers outside Atoll.
+type entry struct {
+	page    bool   // the post the page is about, whose title is the page's heading
+	reply   bool   // under the post it replies to, which need not be named again
+	inGroup bool   // on the page of its group, which need not be named again
+	inner   string // what goes inside the post's entry, such as its replies
+}
+
+func staticPost(p *app.Post, at entry) string {
 	e := html.EscapeString
 	var b strings.Builder
-	b.WriteString(`<article class="h-entry"><div class="p-author">` + authorCard(profile, false) + `</div>`)
-	if p.Title != "" {
-		b.WriteString(`<h1 class="p-name">` + e(p.Title) + `</h1>`)
+	class := "h-entry"
+	if at.reply {
+		class = "p-comment h-entry"
 	}
+	b.WriteString(`<article class="` + class + `">`)
+	heading := "h2"
+	if at.page {
+		heading = "h1"
+	}
+	if p.Title != "" {
+		b.WriteString(`<` + heading + ` class="p-name">` + e(p.Title) + `</` + heading + `>`)
+	}
+	name := p.Author.Name
+	if name == "" {
+		name = p.Author.Domain
+	}
+	b.WriteString(`<p class="meta"><a class="p-author h-card" rel="author" href="` + e(homeOf(p.URL)) + `">` + e(name) + `</a> · ` +
+		`<a class="u-url" href="` + e(p.URL) + `"><time class="dt-published" datetime="` + e(p.PublishedAt) + `">` + e(dateOf(p.PublishedAt)) + `</time></a>`)
+	if p.Group != nil && !at.inGroup {
+		group := p.Group.Name
+		if group == "" {
+			group = p.Group.URL
+		}
+		b.WriteString(` · in <a href="` + e(p.Group.URL) + `">` + e(group) + `</a>`)
+	}
+	b.WriteString(`</p>`)
 	for _, ref := range p.Refs {
+		word := refWords[ref.Rel]
+		if ref.Rel == wire.RelReply && at.reply {
+			continue
+		}
 		class := refClasses[ref.Rel]
 		if class == "" {
 			class = "u-mention"
+			word = "Mentions"
+			// Someone mentioned in the text is linked there already. The link
+			// is all a Webmention receiver outside Atoll checks for.
+			if strings.Contains(p.HTML, `href="`+e(ref.URL)+`"`) {
+				continue
+			}
 		}
-		b.WriteString(`<p><a class="` + class + `" href="` + e(ref.URL) + `">` + e(ref.URL) + `</a></p>`)
+		b.WriteString(`<p class="meta">` + word + ` <a class="` + class + `" href="` + e(ref.URL) + `">` + e(shortURL(ref.URL)) + `</a></p>`)
 	}
 	b.WriteString(`<div class="e-content">` + p.HTML + `</div>`)
 	for _, m := range p.Media {
@@ -248,7 +375,45 @@ func staticPost(p *app.Post, profile app.Profile) string {
 			b.WriteString(`<img class="u-photo" src="` + e(m.URL) + `" alt="` + e(m.Alt) + `">`)
 		}
 	}
-	b.WriteString(`<a class="u-url" href="` + e(p.URL) + `"><time class="dt-published" datetime="` + e(p.PublishedAt) + `">` +
-		e(p.PublishedAt) + `</time></a></article>`)
+	b.WriteString(at.inner + `</article>`)
 	return b.String()
 }
+
+func homeOf(postURL string) string {
+	if u, err := url.Parse(postURL); err == nil && u.Host != "" {
+		return u.Scheme + "://" + u.Host + "/"
+	}
+	return "/"
+}
+
+func shortURL(s string) string {
+	return strings.TrimSuffix(strings.TrimPrefix(strings.TrimPrefix(s, "https://"), "http://"), "/")
+}
+
+func dateOf(t string) string {
+	if d, err := time.Parse(time.RFC3339, t); err == nil {
+		return d.UTC().Format("2 Jan 2006")
+	}
+	return t
+}
+
+// staticStyle makes the static copy readable for people without
+// JavaScript. The interface's own styles reset what browsers do by default.
+const staticStyle = `<style>
+#root>main{max-width:40rem;margin:0 auto;padding:2rem 1rem;line-height:1.55}
+#root>main h1{font-size:1.6rem;font-weight:700;line-height:1.25;margin:.5rem 0}
+#root>main h2{font-size:1.2rem;font-weight:600;margin:1.25rem 0 .5rem}
+#root>main a{text-decoration:underline;text-underline-offset:2px}
+#root>main p,#root>main pre,#root>main blockquote{margin:.5rem 0}
+#root>main ul{list-style:disc;padding-left:1.5rem}
+#root>main ol{list-style:decimal;padding-left:1.5rem}
+#root>main img{max-width:100%;height:auto;border-radius:.5rem;margin:.5rem 0}
+#root>main header img{border-radius:50%}
+#root>main article{border-top:1px solid rgb(128 128 128/.3);padding:1rem 0}
+#root>main article article{margin-left:1.5rem;padding-bottom:0}
+#root>main .meta{font-size:.875rem;opacity:.7;margin:.25rem 0}
+#root>main>article:first-child{border-top:0;padding-top:0}
+#root>main h1 a{text-decoration:none}
+#root>main .e-content :is(h1,h2,h3,h4){font-size:1rem;font-weight:600;margin:1rem 0 .25rem}
+</style>
+`
