@@ -34,6 +34,6 @@ Open `http://localhost:8081/login` and sign in with the button. The debug option
 
 You may view, build, modify, and run this software for your own use, or package and redistribute the original software for free via public distribution channels with attribution. All other rights reserved; provided as-is, without warranty or commitment.
 
-`internal/rembed` is based on [rembed](https://github.com/rostamlabs/rembed) and is under the Apache License 2.0.
+Third-party components remain under their own licenses. Run `atoll licenses` for the full notices.
 
 PRs are welcome. However, I will not merge your PR directly; instead, I will use it as a reference, re-implement it from scratch, and credit you via `Co-authored-by`.

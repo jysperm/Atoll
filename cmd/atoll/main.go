@@ -32,6 +32,7 @@ Usage:
   atoll [serve] [flags]   run the instance
   atoll setup-link        print a one-time link for registering a passkey
   atoll rotate-key        start signing with a new key
+  atoll licenses [--list] print third-party license notices or a one-line summary per dependency
   atoll version
 
 Flags (each can also be set through the environment):
@@ -54,6 +55,21 @@ func main() {
 	args := os.Args[1:]
 	if len(args) > 0 && len(args[0]) > 0 && args[0][0] != '-' {
 		command, args = args[0], args[1:]
+	}
+
+	if command == "licenses" {
+		flags := flag.NewFlagSet("atoll licenses", flag.ExitOnError)
+		list := flags.Bool("list", false, "show one line per dependency")
+		flags.Parse(args)
+		if flags.NArg() != 0 {
+			flags.Usage()
+			os.Exit(2)
+		}
+		if err := printLicenses(os.Stdout, *list); err != nil {
+			fmt.Fprintf(os.Stderr, "atoll: %v\n", err)
+			os.Exit(1)
+		}
+		return
 	}
 
 	cfg := &config.Config{}
