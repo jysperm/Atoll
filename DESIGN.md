@@ -11,7 +11,6 @@ The project owner set out to build a social network with no central service, use
 - Decentralized: the domain is the identity and the means of authentication, and users fully own their data.
 - Groups, including private groups, and privacy control for ordinary content.
 - Agent Native: users maintain content together with their agents, and agents can shape how the timeline is displayed.
-- Digital identity: Q&A over a personal knowledge base, optionally through a Telegram bot.
 
 ## Principles
 
@@ -31,7 +30,7 @@ The project owner set out to build a social network with no central service, use
 - Signed requests use the wire format of the IETF Web Bot Auth draft, not a format of Atoll's own. The draft is still changing, so `PROTOCOL.md` states the format in full.
 - Publishing follows a pull model similar to RSS, using JSON Feed. Subscriptions are kept on the subscriber's own instance.
 - A subscriber asks for what is new since a time of its own choosing, and the author's instance answers with what has changed, or become visible to that subscriber, since then. The author's instance keeps no record of what each subscriber has. An earlier design used opaque cursors into a change log; it was more complicated, and missed content a reader gained access to later.
-- There is no push for now. Other people's new content appears after the next poll; replies and mentions are announced at once through Webmention. Feeds are polled every five minutes for now; smarter intervals can come later.
+- There is no push. Other people's new content appears after the next poll; replies and mentions are announced at once through Webmention. Feeds are polled every five minutes for now.
 - Information that is already held is brought up to date when the user looks at it, with a minimum interval and a limit on the number of requests, rather than by going through everything old regularly in the background. Opening one's own post, for example, checks whether the replies and reactions to it still exist. The background pulls only what is new.
 - An item or a group has one address, which is its page; with `.json` added it is its data. The feed is at `/feed.json`, and one endpoint receives all notifications. A new kind of interaction is a new kind of reference, not a new endpoint. An instance has its domain to itself, so paths need no prefix, and they are spelled out rather than abbreviated. They are fixed by the protocol, not configurable per instance.
 
@@ -117,14 +116,13 @@ Discovery finds public posts on a topic, from anyone in the network, without a c
 The reader's agent can influence which items appear on the timeline and how they are arranged: by the user's interests, by aggregating duplicate information, or by aggregating related posts from several friends.
 
 - Atoll provides the capabilities for an agent to shape the timeline. The judgment belongs to the user's own agent, which works through MCP and is not always online, so curation is asynchronous. No agent runs on the server for this.
-- The timeline has two layers. The raw layer is fetched content in chronological order, readable when no agent has run. The curation layer is written back to the instance by the agent and rendered by the web and mobile interfaces. The interface shows both: "For you" with the curation applied, "Latest" without it.
+- The timeline has two layers. The raw layer is fetched content in chronological order, readable when no agent has run. The curation layer is written back to the instance by the agent and rendered by the interface, which shows both: "For you" with the curation applied, "Latest" without it.
 - The curation layer holds annotations on single items (highlight, fold, tags, a short reason), stacks, and the topics shown beside the timeline.
 - A few items carry one or two replies right below them on the timeline. By default these are replies from people the reader follows; the agent can choose others or drop them. A reply shown this way does not appear again as an item of its own.
 - A reply that reaches the timeline is shown together with what it replies to. This is done when the timeline is displayed; feeds carry only the reply, not the original.
 - A stack gathers items under a heading the agent writes. There is one kind of stack: in the owner's view, one person posting many times on one topic, several people posting the same news, and a single post too involved to skim all come to the same thing. The first item is shown and the rest fold under it, opening in place; each item opens on its own, the stack does not. The sign for AI content marks the stack, without further explanation. A summary is added only when it says something the items do not.
 - AI-written summaries should be rare. They appear only when duplicates are truly excessive, or when describing what items from several sources have in common. Ordinary items are shown as they are. This guidance reaches agents through the prompts delivered with the MCP.
 - The user's preferences are natural-language timeline instructions stored on the instance. Feedback given in the interface, such as "less of this", is recorded for the agent to read next time.
-- Arbitrary agent-generated HTML for rendering is left for later.
 
 ## The Instance
 
@@ -134,33 +132,17 @@ The reader's agent can influence which items appear on the timeline and how they
 - An instance ships as a single self-contained binary with the web interface embedded, plus one data directory. Docker is not required. The server is written in Go; the web interface uses a modern TypeScript stack, built ahead of time.
 - The owner is told in the interface when there is a newer release, which the instance learns from GitHub; what changed is described there.
 - The binary obtains its own HTTPS certificate, so no reverse proxy is needed. Domain identity depends on HTTPS.
-- For now all pages, public ones included, are rendered by the web frontend. The server only adds, to public pages, title and preview metadata and a plain static copy of the content, which outside sites and search engines read.
-- A mobile client will come later. It offers the same features as the web interface and is not a full instance.
+- All pages, public ones included, are rendered by the web frontend. The server only adds, to public pages, title and preview metadata and a plain static copy of the content, which outside sites and search engines read.
 
 ## The Interface
 
 - The interface is simple and modern, and function comes first. It should look good and refined without the design drawing attention to itself. Threads and Mastodon are close to the intended style.
-- On a phone there is a single column, and opening an item goes to its own page. Timeline items do not expand in place, because the page would shift under the reader; the folded items of a stack are the exception. Since a mobile client will come later, the web interface only needs an ordinary responsive layout on phones, not one designed for them.
+- On a phone there is a single column, and opening an item goes to its own page. Timeline items do not expand in place, because the page would shift under the reader; the folded items of a stack are the exception. The web interface has an ordinary responsive layout on phones, not one designed for them.
 - An item's page shows replies in two levels, as Threads does: replies, and the replies to them. Further replies expand in place there.
 - The timeline has one choice of view, "For you" or "Latest", and no filters by source. Opening Groups shows the posts of all the reader's groups; managing groups lives one step deeper.
 - The owner's own page is what visitors see of the instance, so it differs from the pages of other people.
 - Someone without an avatar gets one generated from their domain: a gradient of two colours with a pale spot. The same colours make the banner of the owner's page.
 - In notifications, all reactions to one item are shown as one entry, which tells apart the emoji and which reactions are public. Each reply has an entry of its own.
-- On a large screen a right column sits beside the timeline, titled Currents. It shows what people are talking about lately: one or two topics the reader's agent picks from the posts it can see, each a sentence of summary and a few related posts. They stay until the agent replaces them, with the time of the last update next to them. Recommendations can join it once discovery exists. On the Groups page it lists the reader's groups instead.
+- On a large screen a right column sits beside the timeline, titled Currents. It shows what people are talking about lately: one or two topics the reader's agent picks from the posts it can see, each a sentence of summary and a few related posts. They stay until the agent replaces them, with the time of the last update next to them. On the Groups page it lists the reader's groups instead.
 - A switch sets where an item opens on a large screen: on its own page, with the timeline as the main column in proportions like Twitter's, or in the right column, with the two columns about equally wide. Closing the item brings back what the right column showed before.
 - The layout changes only when this switch is changed, never while browsing.
-
-## Directions Not Yet Designed
-
-These are part of what Atoll is meant to become. Each has only the owner's ideas and the direction agreed so far; the design is left for when it is built.
-
-### Knowledge Base and Digital Twin
-
-An optional feature.
-
-- Besides ordinary content, an instance can hold a knowledge base that the user fills with the help of an agent, for example from their notes.
-- Other users can talk to the knowledge base (and the public content), for example asking the owner about a topic. The owner's AI answers from the knowledge base without handing over the raw material, following a prompt the owner has set. The prompt leaves a lot of room for customization, and answers grounded in private knowledge are meant to spark curiosity. The instance's website could host the entry point.
-- Paid Q&A could be added with a protocol such as x402.
-- It could connect to a Telegram bot: answering questions on Telegram, or collecting chat history from Telegram into the knowledge base. A group could be linked to a bot in a Telegram group and have its own knowledge base.
-- The difficulty is that this needs an agent running on the server, or tasks dispatched to the user's subscribed agent. Asking users to configure a subscription account or an API key on the server is possible but feels like a burden on them, which is why the feature is optional.
-- Agreed direction: make Q&A asynchronous ordinary content. A question is private content addressed to the owner, and the answer is a reply visible only to the asker. Who generates the answer can then vary: an API key on the server answering in real time, or the owner's local agent picking up tasks through MCP and answering later.

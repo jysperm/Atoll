@@ -1,6 +1,6 @@
 # Atoll Client API
 
-This document describes the API between an instance and its clients: the web interface today, a mobile app later. How instances talk to each other is in `PROTOCOL.md`.
+This document describes the API between an instance and its clients, such as the web interface. How instances talk to each other is in `PROTOCOL.md`.
 
 It lists every operation and field, with short explanations. For the finer points, see `internal/api/ops.go`, where the operations are defined.
 
@@ -54,8 +54,6 @@ An instance has one user, its owner. A request acts as the owner when it carries
 
 - **A session cookie**, for browsers. It is set by signing in with a passkey and lasts 90 days. Cross-site requests are refused.
 - **An access token**, for every other client, as `Authorization: Bearer {token}`. It can do everything the owner can and is valid until it is removed. The owner creates one in Settings.
-
-How a mobile app gets its token is not designed yet.
 
 `GET /api/session` needs no sign-in. Clients call it first, to learn whose instance this is and whether they are signed in:
 

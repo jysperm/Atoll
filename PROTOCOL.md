@@ -1,6 +1,6 @@
 # Atoll Protocol
 
-This document specifies how Atoll instances talk to each other. It is what a third-party implementation needs to interoperate. The API between an instance and its owner's clients (web, mobile, MCP) is not part of it; see `API.md`.
+This document specifies how Atoll instances talk to each other. It is what a third-party implementation needs to interoperate. The API between an instance and its owner's clients (web, MCP) is not part of it; see `API.md`.
 
 This is version 1 of the protocol. The design it builds on is in `DESIGN.md`.
 
