@@ -258,7 +258,6 @@ function DiscoverySection() {
   return (
     <Section
       title="Discovery"
-      badge={<ExpBadge />}
       description="Find posts about any topic, from anyone. Instances that take part keep an index of public posts together: all of your public posts can be found through it, and your server keeps a share of it."
     >
       {!state ? (

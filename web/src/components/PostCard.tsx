@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronRight, CornerDownRight, Ellipsis, ExternalLink, Link2, Lock, MessageCircle, Pencil, Sparkle, ThumbsDown, ThumbsUp, Trash2, Users } from 'lucide-react'
 import { call, errorMessage, useRefresh } from '../lib/api'
-import { cx, displayName, fullTime, groupPath, hostOf, names, plainText, shortURL, timeAgo } from '../lib/format'
+import { cx, displayName, fullTime, groupName, groupPath, hostOf, names, plainText, shortURL, timeAgo } from '../lib/format'
 import { PostLink, useOpenPost, useSidePost } from '../lib/side'
 import type { Post, Thread } from '../lib/types'
 import { releasesURL, useViewer } from '../lib/viewer'
@@ -127,7 +127,7 @@ function GroupNote({ post }: { post: Post }) {
   return (
     <Link to={viewer.owner ? groupPath(post.group.url, viewer.baseURL) : post.group.url} className="flex items-center gap-1.5 hover:text-ink">
       <Users className="size-3.5 shrink-0" />
-      <span className="truncate">{post.group.name || hostOf(post.group.url)}</span>
+      <span className="truncate">{groupName(post.group)}</span>
     </Link>
   )
 }

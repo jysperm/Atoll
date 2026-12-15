@@ -215,3 +215,25 @@ func TestDiscoverySwitch(t *testing.T) {
 		t.Errorf("state after switching on again = %+v", st)
 	}
 }
+
+// A post found in a public group the reader is not in shows the group's name.
+func TestDiscoveredGroupPostsShowTheirGroup(t *testing.T) {
+	w := newWorld(t, "alice", "bob")
+	w.enableDiscovery("alice", "bob")
+	alice, bob := w.get("alice"), w.get("bob")
+	group := must[*app.Group](t)(alice.app.CreateGroup(ctx, app.GroupInput{Slug: "crag", Name: "Crag days", Visibility: "public"}))
+	must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "Who is up for the rock on Sunday?", Group: group.URL}))
+	w.stepDiscovery(4, "alice", "bob")
+
+	found := must[*app.Discovered](t)(bob.app.Discover(ctx, app.DiscoverQuery{Query: "climbing"}))
+	if len(found.Posts) != 1 || found.Posts[0].Group == nil || found.Posts[0].Group.Name != "Crag days" {
+		t.Fatalf("found %+v", found.Posts)
+	}
+	// Bob is not a member for knowing its name.
+	if g := must[*app.Group](t)(bob.app.GroupDetail(ctx, group.URL)); g.Status != "" || g.Name != "Crag days" {
+		t.Errorf("the group is %+v", g)
+	}
+	if list := must[[]*app.Group](t)(bob.app.Groups(ctx)); len(list) != 0 {
+		t.Errorf("bob's groups: %+v", list)
+	}
+}

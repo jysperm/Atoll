@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jysperm/Atoll/internal/wire"
@@ -342,7 +343,8 @@ func (a *App) Groups(ctx context.Context) ([]*Group, error) {
 func (a *App) GroupDetail(ctx context.Context, groupURL string) (*Group, error) {
 	groupURL = strings.TrimSpace(groupURL)
 	g, err := a.group(ctx, groupURL)
-	if errors.Is(err, ErrNotFound) {
+	// Of a group known only by name, the members are not kept here.
+	if errors.Is(err, ErrNotFound) || err == nil && g.Status == "" && !g.Mine {
 		doc, err := a.fetchGroupDoc(ctx, groupURL)
 		if err != nil {
 			return nil, err
@@ -385,6 +387,35 @@ func (a *App) GroupDetail(ctx context.Context, groupURL string) (*Group, error) 
 		g.Members = append(g.Members, GroupMember{Person: people[d], Status: statuses[i]})
 	}
 	return g, nil
+}
+
+// learnGroups copies the documents of public groups that posts from outside
+// were found in, for their names. The owner has no relation to such a group,
+// so it is kept with an empty status, which nothing takes for membership.
+func (a *App) learnGroups(ctx context.Context, urls []string) {
+	var wg sync.WaitGroup
+	for _, u := range urls {
+		var status string
+		var fetchedAt int64
+		err := a.db.QueryRowContext(ctx, `SELECT status, fetched_at FROM groups WHERE url = ?`, u).Scan(&status, &fetchedAt)
+		if err == nil && (status != "" || a.now().Sub(time.UnixMilli(fetchedAt)) < peerDocMaxAge) || err != nil && !errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		wg.Go(func() {
+			doc, err := a.fetchGroupDoc(ctx, u)
+			if err != nil {
+				return
+			}
+			a.db.ExecContext(ctx, `
+				INSERT INTO groups (url, owner, name, summary, icon, visibility, join_mode, status, fetched_at, created_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?, '', ?, ?)
+				ON CONFLICT (url) DO UPDATE SET name = excluded.name, summary = excluded.summary, icon = excluded.icon,
+					visibility = excluded.visibility, join_mode = excluded.join_mode, fetched_at = excluded.fetched_at
+				WHERE groups.status = ''`,
+				u, doc.Owner, doc.Name, doc.Summary, doc.Icon, doc.Visibility, doc.Join, a.nowMs(), a.nowMs())
+		})
+	}
+	wg.Wait()
 }
 
 func (a *App) fetchGroupDoc(ctx context.Context, groupURL string) (*wire.Group, error) {

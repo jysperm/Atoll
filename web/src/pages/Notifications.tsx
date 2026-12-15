@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowRightLeft, AtSign, Bell, Link2, MessageCircle, Quote, SmilePlus, UserPlus, UsersRound } from 'lucide-react'
 import { call, errorMessage } from '../lib/api'
-import { cx, displayName, groupPath, hostOf, names, personPath, plainText, timeAgo } from '../lib/format'
+import { cx, displayName, groupName, groupPath, hostOf, names, personPath, plainText, timeAgo } from '../lib/format'
 import type { Notification, NotificationList } from '../lib/types'
 import { PostLink, useSidePost } from '../lib/side'
 import { useViewer } from '../lib/viewer'
@@ -21,7 +21,7 @@ interface Shape {
 
 function describe(n: Notification, baseURL: string): Shape {
   const who = <b className="font-semibold">{displayName(n.actor)}</b>
-  const group = n.group ? <b className="font-semibold">{n.group.name || hostOf(n.group.url)}</b> : 'a group'
+  const group = n.group ? <b className="font-semibold">{groupName(n.group)}</b> : 'a group'
   const postTo = (n.post ?? n.target)?.url
   const groupTo = n.group ? groupPath(n.group.url, baseURL) : '/groups'
   switch (n.kind) {

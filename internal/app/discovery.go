@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -396,6 +397,7 @@ func (a *App) Discover(ctx context.Context, q DiscoverQuery) (*Discovered, error
 	// replied to and reacted to.
 	var authors sync.WaitGroup
 	asked := map[string]bool{}
+	var groups []string
 	ids := make([]string, 0, len(found))
 	scores := map[string]float64{}
 	for _, f := range found {
@@ -404,14 +406,19 @@ func (a *App) Discover(ctx context.Context, q DiscoverQuery) (*Discovered, error
 		if a.isSelf(f.Domain) {
 			continue
 		}
-		if err := a.storeRemoteItem(ctx, f.Domain, f.Post.Source.(*wire.Item), false, nil); err != nil {
+		item := f.Post.Source.(*wire.Item)
+		if err := a.storeRemoteItem(ctx, f.Domain, item, false, nil); err != nil {
 			return nil, err
+		}
+		if item.Atoll != nil && item.Atoll.Group != "" && !slices.Contains(groups, item.Atoll.Group) {
+			groups = append(groups, item.Atoll.Group)
 		}
 		if !asked[f.Domain] {
 			asked[f.Domain] = true
 			authors.Go(func() { a.peer(ctx, f.Domain, peerDocMaxAge) })
 		}
 	}
+	authors.Go(func() { a.learnGroups(ctx, groups) })
 	authors.Wait()
 	byID, err := a.postsByID(ctx, ids)
 	if err != nil {

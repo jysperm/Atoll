@@ -73,6 +73,18 @@ export function hostOf(url: string): string {
   }
 }
 
+// groupName is what to call a group whose name is not known here: its address
+// without the scheme, as its owner's domain alone does not tell groups apart.
+export function groupName(group: { url: string; name?: string }): string {
+  if (group.name) return group.name
+  try {
+    const u = new URL(group.url)
+    return u.host + u.pathname
+  } catch {
+    return group.url
+  }
+}
+
 export function shortURL(url: string): string {
   try {
     const u = new URL(url)

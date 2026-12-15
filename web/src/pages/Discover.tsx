@@ -9,7 +9,7 @@ import { releasesURL } from '../lib/viewer'
 import type { DiscoveredPost, DiscoveryState, Post } from '../lib/types'
 import { PostCard } from '../components/PostCard'
 import { DownloadProgress } from '../components/DownloadProgress'
-import { Button, Empty, ErrorNote, ExpBadge, Input, Loading, PageHeader } from '../components/ui'
+import { Button, Empty, ErrorNote, Input, Loading, PageHeader } from '../components/ui'
 
 export function DiscoverPage() {
   const [params, setParams] = useSearchParams()
@@ -24,7 +24,7 @@ export function DiscoverPage() {
 
   return (
     <>
-      <PageHeader title="Discover" badge={<ExpBadge />} />
+      <PageHeader title="Discover" />
       {!state.data ? (
         state.isError ? <ErrorNote className="m-4">{errorMessage(state.error)}</ErrorNote> : <Loading />
       ) : !state.data.enabled ? (
