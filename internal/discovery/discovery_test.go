@@ -492,3 +492,25 @@ func TestKeepersAreOnDifferentSites(t *testing.T) {
 		t.Errorf("keepers %v leave out other sites", got)
 	}
 }
+
+func TestWanderingFindsPostsWithoutATopic(t *testing.T) {
+	w := newTestWorld(t)
+	w.populate(8, 12, 10, testNetwork("a", 256))
+	w.rounds(6, 2*time.Minute)
+	reader := w.nodes["node2.test"]
+	// Nothing entered the index after now, so it falls back to older posts.
+	found, err := reader.Wander(context.Background(), 3, w.clock(), 12)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, f := range found {
+		if f.Domain == reader.domain {
+			t.Errorf("found the reader's own post %s", f.Post.ID)
+		}
+		seen[f.Domain+"/"+f.Post.ID] = true
+	}
+	if len(found) != 12 || len(seen) != 12 {
+		t.Errorf("found %d posts, %d of them different; want 12", len(found), len(seen))
+	}
+}

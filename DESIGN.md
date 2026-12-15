@@ -98,6 +98,7 @@ Discovery finds public posts on a topic, from anyone in the network, without a c
 
 - The instances that take part keep an index of public posts together: a semantic DHT, similar to how eDonkey finds files in a distributed hash table. Posts are found by what they mean, in any language, not by words.
 - It is about content, not people. Walking the social graph suits finding people better.
+- Discover opens on public posts about a few topics picked at random, different each time, so there is something to look at before searching. They come from the whole network: a sample of what one's own instance keeps would show the same corner every time. That they fit their topic loosely does not matter.
 - Second-degree connections were considered instead, as harder to spam. The owner finds them less pure, and hard to bootstrap for new accounts.
 - Each instance understands posts with a small language model of its own, on an ordinary server. With a vendor's API every instance would need a key, and the index would die with the model.
 - The model, and how the index is divided between instances, have to be the same for everyone and will change. So networks can run side by side, and instances move from one to the next gradually.

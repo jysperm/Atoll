@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"errors"
+	"math/rand/v2"
 	"net/http"
 	"slices"
 	"sync"
@@ -18,7 +19,11 @@ const (
 	// is searched completely.
 	searchNodes    = 16
 	searchParallel = 8
-	maxResults     = 50
+	// Posts found at random need not be the closest to anything, so a few
+	// instances around a cell are enough to ask: three cells cost about one
+	// search, twice that while there are few recent posts.
+	wanderNodes = keepers
+	maxResults  = 50
 	// No author fills the results as long as there are others.
 	resultsPerSite = 5
 )
@@ -27,7 +32,8 @@ const (
 type Found struct {
 	Domain string
 	Post   *Post
-	// Score is the similarity to what was searched for, computed here.
+	// Score is the similarity to what was searched for, computed here; Wander
+	// leaves it out.
 	Score float64
 }
 
@@ -46,7 +52,7 @@ func (s *Service) Search(ctx context.Context, text string, since time.Time, limi
 			return nil, err
 		}
 		for _, f := range found {
-			if !slices.ContainsFunc(all, func(o Found) bool { return o.Domain == f.Domain && o.Post.ID == f.Post.ID }) {
+			if !slices.ContainsFunc(all, f.same) {
 				all = append(all, f)
 			}
 		}
@@ -55,7 +61,70 @@ func (s *Service) Search(ctx context.Context, text string, since time.Time, limi
 	return all[:min(limit, len(all))], nil
 }
 
+// Wander finds posts for browsing without a topic: around a few cells picked at
+// random, taking from each in turn. A cell's centre lies where texts do, unlike
+// a random direction, which is about as far from every post. Posts that entered
+// the index after since come first, others only when there are too few.
+func (s *Service) Wander(ctx context.Context, topics int, since time.Time, limit int) ([]Found, error) {
+	limit = max(1, min(limit, maxResults))
+	n := s.Networks[rand.IntN(len(s.Networks))]
+	topics = max(1, min(topics, limit, len(n.Cells)))
+	each := (limit + topics - 1) / topics
+	groups := make([][]Result, topics)
+	errs := make([]error, topics)
+	var wg sync.WaitGroup
+	for i, cell := range rand.Perm(len(n.Cells))[:topics] {
+		wg.Go(func() {
+			v := Quantize(n.Cells[cell])
+			groups[i], errs[i] = s.gather(ctx, n.Model, v, since, wanderNodes, 0)
+			if errs[i] == nil && len(groups[i]) < each && !since.IsZero() {
+				var older []Result
+				if older, errs[i] = s.gather(ctx, n.Model, v, time.Time{}, wanderNodes, 0); errs[i] == nil {
+					groups[i] = append(groups[i], older...)
+				}
+			}
+		})
+	}
+	wg.Wait()
+
+	// Cells near each other share posts, and in a small network all of them
+	// do, so only what is left after taking turns is read from its authors.
+	var picked []Result
+	seen := map[string]bool{}
+	for at, more := 0, true; more && len(picked) < limit+limit/2; at++ {
+		more = false
+		for _, group := range groups {
+			if at < len(group) && len(picked) < limit+limit/2 {
+				more = true
+				if r := group[at]; !seen[r.Domain+"/"+r.ID] {
+					seen[r.Domain+"/"+r.ID] = true
+					picked = append(picked, r)
+				}
+			}
+		}
+	}
+	if len(picked) == 0 {
+		return nil, errors.Join(errs...)
+	}
+	return s.readPosts(ctx, picked, limit), ctx.Err()
+}
+
+func (f Found) same(other Found) bool { return f.Domain == other.Domain && f.Post.ID == other.Post.ID }
+
 func (s *Service) searchModel(ctx context.Context, model string, v Vector, since time.Time, limit int) ([]Found, error) {
+	ranked, err := s.gather(ctx, model, v, since, searchNodes, limit)
+	if err != nil {
+		return nil, err
+	}
+	// The scores are the keepers' word. What is shown is read from its author
+	// and measured again, with some to spare for what turns out to be gone.
+	return s.verify(ctx, s.embedders[model], v, ranked[:min(len(ranked), limit+limit/2)], limit)
+}
+
+// gather asks nodes keepers of the cells closest to a vector, as many again
+// while it has fewer than want results, and returns what they found, the
+// closest first.
+func (s *Service) gather(ctx context.Context, model string, v Vector, since time.Time, nodes, want int) ([]Result, error) {
 	query := Query{Vector: base64.StdEncoding.EncodeToString(v.bytes()), Limit: maxResults}
 	if !since.IsZero() {
 		query.Since = &since
@@ -78,7 +147,8 @@ func (s *Service) searchModel(ctx context.Context, model string, v Vector, since
 			if domain, err := s.normalize(r.Domain); err != nil || domain == s.domain || domain != r.Domain || len(r.ID) > 64 {
 				continue
 			}
-			if link := s.PostURL(r.Domain, r.ID); results[link].Score < r.Score {
+			link := s.PostURL(r.Domain, r.ID)
+			if old, ok := results[link]; !ok || old.Score < r.Score {
 				results[link] = r
 			}
 		}
@@ -86,10 +156,10 @@ func (s *Service) searchModel(ctx context.Context, model string, v Vector, since
 	collect(own.Results)
 
 	asked := map[string]bool{s.domain: true}
-	order := s.searchOrder(ctx, query.Networks, v)
-	for round := 0; round < 2 && (round == 0 || len(results) < limit); round++ {
+	order := s.searchOrder(ctx, query.Networks, v, nodes)
+	for round := 0; round < 2 && (round == 0 || len(results) < want); round++ {
 		var next []string
-		for len(next) < searchNodes {
+		for len(next) < nodes {
 			domain, ok := order(ctx, asked)
 			if !ok {
 				break
@@ -113,15 +183,12 @@ func (s *Service) searchModel(ctx context.Context, model string, v Vector, since
 	slices.SortFunc(ranked, func(a, b Result) int {
 		return cmp.Or(cmp.Compare(b.Score, a.Score), cmp.Compare(a.Domain+a.ID, b.Domain+b.ID))
 	})
-	// The scores are the keepers' word. What is shown is read from its author
-	// and measured again, with some to spare for what turns out to be gone.
-	ranked = spread(ranked)
-	return s.verify(ctx, s.embedders[model], v, ranked[:min(len(ranked), limit+limit/2)], limit)
+	return spread(ranked), nil
 }
 
 // searchOrder yields the instances to ask: a keeper of the closest cell,
 // then one of the next, and so on, over all networks in turn.
-func (s *Service) searchOrder(ctx context.Context, networks []string, v Vector) func(context.Context, map[string]bool) (string, bool) {
+func (s *Service) searchOrder(ctx context.Context, networks []string, v Vector, nodes int) func(context.Context, map[string]bool) (string, bool) {
 	type place struct {
 		network string
 		cell    int
@@ -143,7 +210,7 @@ func (s *Service) searchOrder(ctx context.Context, networks []string, v Vector) 
 		}
 	}
 	// What has to be looked up is looked up at once, and then cached.
-	parallel(places[:min(searchNodes, len(places))], searchParallel, func(p place) { s.keepersOf(ctx, p.network, p.cell) })
+	parallel(places[:min(nodes, len(places))], searchParallel, func(p place) { s.keepersOf(ctx, p.network, p.cell) })
 	return func(ctx context.Context, asked map[string]bool) (string, bool) {
 		for len(places) > 0 && ctx.Err() == nil {
 			p := places[0]
@@ -177,8 +244,33 @@ func spread(ranked []Result) []Result {
 }
 
 func (s *Service) verify(ctx context.Context, e Embedder, v Vector, ranked []Result, limit int) ([]Found, error) {
-	// Reading a post counts as a visit to it, so the spare ones are read only
-	// in place of those that are gone.
+	found := s.readPosts(ctx, ranked, limit)
+	var texts []string
+	var missing []int
+	for i := range found {
+		if known := s.vectorOf(ctx, e.Model(), found[i]); known != nil {
+			found[i].Score = similarity(v, known)
+		} else {
+			missing = append(missing, i)
+			texts = append(texts, found[i].Post.Text)
+		}
+	}
+	if len(texts) > 0 {
+		vectors, err := e.Embed(ctx, texts, false)
+		if err != nil {
+			return nil, err
+		}
+		for i, at := range missing {
+			found[at].Score = similarity(v, Quantize(vectors[i]))
+		}
+	}
+	return found, ctx.Err()
+}
+
+// readPosts reads the first limit posts that are still there from their
+// authors, in order. Reading a post counts as a visit to it, so the spare ones
+// are read only in place of those that are gone.
+func (s *Service) readPosts(ctx context.Context, ranked []Result, limit int) []Found {
 	posts := make([]*Post, len(ranked))
 	for next, have := 0, 0; next < len(ranked) && have < limit && ctx.Err() == nil; {
 		var batch []int
@@ -195,31 +287,12 @@ func (s *Service) verify(ctx context.Context, e Embedder, v Vector, ranked []Res
 		}
 	}
 	var found []Found
-	var texts []string
-	var missing []int
 	for i, p := range posts {
-		if p == nil || p.Text == "" || len(found) == limit {
-			continue
-		}
-		f := Found{Domain: ranked[i].Domain, Post: p}
-		if known := s.vectorOf(ctx, e.Model(), f); known != nil {
-			f.Score = similarity(v, known)
-		} else {
-			missing = append(missing, len(found))
-			texts = append(texts, p.Text)
-		}
-		found = append(found, f)
-	}
-	if len(texts) > 0 {
-		vectors, err := e.Embed(ctx, texts, false)
-		if err != nil {
-			return nil, err
-		}
-		for i, at := range missing {
-			found[at].Score = similarity(v, Quantize(vectors[i]))
+		if p != nil && p.Text != "" && len(found) < limit {
+			found = append(found, Found{Domain: ranked[i].Domain, Post: p})
 		}
 	}
-	return found, ctx.Err()
+	return found
 }
 
 // vectorOf returns the vector this instance computed itself for a post, if the

@@ -127,7 +127,7 @@ Each entry is either a single post, or a stack in which an agent gathered posts 
 
 	add(r, "discover", `Find public posts about something, from anyone in the network and not only people the owner follows. Posts are matched by meaning, in any language, whatever words they use.
 
-To follow a topic, ask again from time to time with since. Discovery has to be switched on; discovery_get tells.`,
+To follow a topic, ask again from time to time with since. To look around without a topic, ask with random instead of a query. Discovery has to be switched on; discovery_get tells.`,
 		func(ctx context.Context, in app.DiscoverQuery) (*app.Discovered, error) {
 			return a.Discover(ctx, in)
 		}, readOnly())

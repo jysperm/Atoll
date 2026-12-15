@@ -133,6 +133,14 @@ func TestDiscovery(t *testing.T) {
 	if p := found.Posts[0]; p.Content != "Saturday" || p.Author.Domain != "bob.test" || !slices.Equal(p.Tags, []string{"sailing boat", "harbour"}) {
 		t.Errorf("searching for boats found %+v", p.Post)
 	}
+	// A small network has every public post near any topic.
+	random := must[*app.Discovered](t)(dave.app.Discover(ctx, app.DiscoverQuery{Random: true}))
+	if len(random.Posts) != 3 || random.Posts[0].Match != "" || random.Posts[0].Score != 0 {
+		t.Errorf("at random: %+v", random.Posts)
+	}
+	if _, err := dave.app.Discover(ctx, app.DiscoverQuery{Random: true, Query: "rock"}); err == nil {
+		t.Error("random took a query")
+	}
 	// What was found is not on the timeline, but can be opened.
 	if texts := timelineTexts(t, dave, app.TimelineQuery{}); len(texts) != 0 {
 		t.Errorf("the timeline shows what was found: %q", texts)

@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Compass } from 'lucide-react'
+import { Compass, Shuffle } from 'lucide-react'
 import { call, errorMessage } from '../lib/api'
 import { cx } from '../lib/format'
 import { useDiscovery } from '../lib/discovery'
 import { releasesURL } from '../lib/viewer'
-import type { DiscoveredPost, DiscoveryState } from '../lib/types'
+import type { DiscoveredPost, DiscoveryState, Post } from '../lib/types'
 import { PostCard } from '../components/PostCard'
 import { DownloadProgress } from '../components/DownloadProgress'
 import { Button, Empty, ErrorNote, ExpBadge, Input, Loading, PageHeader } from '../components/ui'
@@ -46,20 +46,14 @@ export function DiscoverPage() {
             </p>
           )}
           {!query ? (
-            <Empty title="Find posts about anything" icon={<Compass className="size-5" />}>
-              Describe what interests you, in any language. Posts are found by what they mean, whoever wrote them.
-            </Empty>
+            <RandomPosts state={state.data} />
           ) : results.isLoading ? (
             <Loading />
           ) : results.isError ? (
             <ErrorNote className="m-4">{errorMessage(results.error)}</ErrorNote>
           ) : results.data?.posts.length === 0 ? (
             <Empty title="Nothing found" icon={<Compass className="size-5" />}>
-              {state.data.instances > 0
-                ? 'Nobody has published anything about this yet.'
-                : state.data.apart
-                  ? 'There are no instances yours can search at the moment.'
-                  : 'Your instance has not found any others that take part yet.'}
+              {state.data.instances > 0 ? 'Nobody has published anything about this yet.' : alone(state.data)}
             </Empty>
           ) : (
             results.data?.posts.map((post) => <PostCard key={post.url} post={post} note={<Match post={post} />} />)
@@ -68,6 +62,61 @@ export function DiscoverPage() {
       )}
     </>
   )
+}
+
+function alone(state: DiscoveryState) {
+  return state.apart ? 'There are no instances yours can search at the moment.' : 'Your instance has not found any others that take part yet.'
+}
+
+// What is shown before searching: posts on a few topics picked at random. They
+// stay while the page has been left for less than a few minutes, so that coming
+// back from a post finds them again.
+function RandomPosts({ state }: { state: DiscoveryState }) {
+  const results = useQuery({
+    queryKey: ['discover-random'],
+    queryFn: () => call<{ posts: Post[] }>('discover', { random: true, limit: 20 }),
+    staleTime: Infinity,
+    gcTime: 5 * 60_000,
+  })
+  const posts = results.data && distinct(results.data.posts)
+  return (
+    <>
+      <div className="flex items-center justify-between gap-3 border-b border-line py-2 pr-2 pl-4 text-[13px] text-muted">
+        <span>Picked at random from across the network</span>
+        <Button size="sm" variant="ghost" busy={results.isFetching} onClick={() => results.refetch()}>
+          {!results.isFetching && <Shuffle className="size-4" aria-hidden />}
+          Shuffle
+        </Button>
+      </div>
+      {results.isError ? (
+        <ErrorNote className="m-4">{errorMessage(results.error)}</ErrorNote>
+      ) : !posts ? (
+        <Loading />
+      ) : posts.length === 0 ? (
+        <Empty title="Nothing here yet" icon={<Compass className="size-5" />}>
+          {state.instances > 0 ? 'Nobody has published anything that can be found yet.' : alone(state)}
+        </Empty>
+      ) : (
+        <div className={cx('transition-opacity', results.isFetching && 'opacity-50')}>
+          {posts.map((post) => (
+            <PostCard key={post.url} post={post} />
+          ))}
+        </div>
+      )}
+    </>
+  )
+}
+
+// Replies come with what they reply to, so a post with several replies among the
+// results would be shown several times; only the first of them is kept.
+function distinct(posts: Post[]) {
+  const shown = new Set<string>()
+  return posts.filter((post) => {
+    const urls = [post.url, ...(post.reply_to ? [post.reply_to.url] : [])]
+    if (urls.some((url) => shown.has(url))) return false
+    urls.forEach((url) => shown.add(url))
+    return true
+  })
 }
 
 const matches = {

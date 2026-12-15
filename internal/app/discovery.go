@@ -319,20 +319,28 @@ func (a *App) SetDiscovery(ctx context.Context, enabled bool) (*DiscoveryState, 
 }
 
 type DiscoverQuery struct {
-	Query string `json:"query" jsonschema:"what to find posts about, in any language: a topic, a question or a description. Posts are matched by meaning, not by words."`
-	Since string `json:"since,omitempty" jsonschema:"only posts that entered the index after this RFC 3339 time, for following a topic"`
-	Limit int    `json:"limit,omitempty" jsonschema:"how many posts, 20 by default, at most 50"`
+	Query  string `json:"query,omitempty" jsonschema:"what to find posts about, in any language: a topic, a question or a description. Posts are matched by meaning, not by words."`
+	Random bool   `json:"random,omitempty" jsonschema:"instead of a query, posts on a few topics picked at random, recent ones first, to look around. Different each time."`
+	Since  string `json:"since,omitempty" jsonschema:"only posts that entered the index after this RFC 3339 time, for following a topic"`
+	Limit  int    `json:"limit,omitempty" jsonschema:"how many posts, 20 by default, at most 50"`
 }
 
 type Discovered struct {
-	Posts []DiscoveredPost `json:"posts" jsonschema:"the closest first. There is always a closest post, so when little is about the query the last ones are not: see match."`
+	Posts []DiscoveredPost `json:"posts" jsonschema:"the closest first. There is always a closest post, so when little is about the query the last ones are not: see match. At random, a topic's posts alternate with the others'."`
 }
 
 type DiscoveredPost struct {
 	*ListedPost
-	Score float64 `json:"score" jsonschema:"the cosine of the query's and the post's vectors. With this model unrelated texts score about 0.75 and close matches over 0.87."`
-	Match string  `json:"match" jsonschema:"close, related or loose: how well the post fits the query, from its score"`
+	Score float64 `json:"score,omitempty" jsonschema:"the cosine of the query's and the post's vectors, not at random. With this model unrelated texts score about 0.75 and close matches over 0.87."`
+	Match string  `json:"match,omitempty" jsonschema:"close, related or loose: how well the post fits the query, from its score; not at random"`
 }
+
+const (
+	// Topics a random look around takes posts from, and how recent posts have
+	// to be to come first.
+	wanderTopics = 3
+	wanderRecent = 14 * 24 * time.Hour
+)
 
 // matchOf puts a score into words. The bounds are from retrieval benchmarks
 // with social posts mixed in: posts that answer a query mostly score 0.80 to
@@ -349,8 +357,11 @@ func matchOf(score float64) string {
 
 func (a *App) Discover(ctx context.Context, q DiscoverQuery) (*Discovered, error) {
 	query := strings.TrimSpace(q.Query)
-	if query == "" {
-		return nil, invalid("say what to look for in 'query'")
+	switch {
+	case q.Random && (query != "" || q.Since != ""):
+		return nil, invalid("random takes neither a query nor since")
+	case !q.Random && query == "":
+		return nil, invalid("say what to look for in 'query', or ask for random posts")
 	}
 	var since time.Time
 	if q.Since != "" {
@@ -370,7 +381,13 @@ func (a *App) Discover(ctx context.Context, q DiscoverQuery) (*Discovered, error
 	if !d.ready() {
 		return nil, &Error{Status: http.StatusServiceUnavailable, Message: "discovery is still being set up; try again in a few minutes"}
 	}
-	found, err := d.service.Search(ctx, discovery.TextOf("", nil, query), since, q.Limit)
+	var found []discovery.Found
+	var err error
+	if q.Random {
+		found, err = d.service.Wander(ctx, wanderTopics, a.now().Add(-wanderRecent), q.Limit)
+	} else {
+		found, err = d.service.Search(ctx, discovery.TextOf("", nil, query), since, q.Limit)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -406,7 +423,11 @@ func (a *App) Discover(ctx context.Context, q DiscoverQuery) (*Discovered, error
 		if p := byID[id]; p != nil && !p.Deleted {
 			l := &ListedPost{Post: *p}
 			listed = append(listed, l)
-			out.Posts = append(out.Posts, DiscoveredPost{ListedPost: l, Score: math.Round(scores[id]*1000) / 1000, Match: matchOf(scores[id])})
+			post := DiscoveredPost{ListedPost: l}
+			if !q.Random {
+				post.Score, post.Match = math.Round(scores[id]*1000)/1000, matchOf(scores[id])
+			}
+			out.Posts = append(out.Posts, post)
 		}
 	}
 	return out, a.attachParents(ctx, listed)
