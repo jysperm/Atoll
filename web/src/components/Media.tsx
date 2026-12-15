@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { cx } from '../lib/format'
@@ -55,26 +55,54 @@ export function MediaGrid({ post }: { post: Post }) {
   )
 }
 
+// The images sit side by side in a scroll-snapping strip, so on a phone they
+// follow the finger and a swipe moves one image; the keys and the dots scroll
+// the same strip.
 function Lightbox({ images, start, onClose }: { images: { src: string; alt: string }[]; start: number; onClose: () => void }) {
   const [index, setIndex] = useState(start)
+  const strip = useRef<HTMLDivElement>(null)
   useScrollLock(true)
+  useLayoutEffect(() => {
+    const el = strip.current
+    if (el) el.scrollLeft = start * el.clientWidth
+  }, [start])
+  const go = useCallback(
+    (i: number) => {
+      const el = strip.current
+      if (!el) return
+      const target = Math.max(0, Math.min(images.length - 1, i))
+      el.scrollTo({ left: target * el.clientWidth, behavior: 'smooth' })
+    },
+    [images.length],
+  )
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose()
-      if (event.key === 'ArrowRight') setIndex((i) => Math.min(images.length - 1, i + 1))
-      if (event.key === 'ArrowLeft') setIndex((i) => Math.max(0, i - 1))
+      if (event.key === 'ArrowRight') go(index + 1)
+      if (event.key === 'ArrowLeft') go(index - 1)
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [images.length, onClose])
+  }, [go, index, onClose])
   const image = images[index]
   return createPortal(
     <div className="animate-fade fixed inset-0 z-50 flex flex-col bg-black/92" onClick={onClose} role="dialog" aria-label="Image">
       <button type="button" aria-label="Close" className="absolute top-4 right-4 z-10 flex size-10 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20">
         <X className="size-5" />
       </button>
-      <div className="flex min-h-0 flex-1 items-center justify-center p-4">
-        <img src={image.src} alt={image.alt} className="max-h-full max-w-full object-contain" onClick={(event) => event.stopPropagation()} />
+      <div
+        ref={strip}
+        onScroll={(event) => {
+          const el = event.currentTarget
+          setIndex(Math.max(0, Math.min(images.length - 1, Math.round(el.scrollLeft / el.clientWidth))))
+        }}
+        className="flex min-h-0 flex-1 snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none]"
+      >
+        {images.map((m, i) => (
+          <div key={i} className="flex h-full w-full shrink-0 snap-center snap-always items-center justify-center p-4">
+            <img src={m.src} alt={m.alt} className="max-h-full max-w-full object-contain" onClick={(event) => event.stopPropagation()} />
+          </div>
+        ))}
       </div>
       {(image.alt || images.length > 1) && (
         <div className="px-6 pb-6 text-center text-sm text-white/80" onClick={(event) => event.stopPropagation()}>
@@ -86,7 +114,7 @@ function Lightbox({ images, start, onClose }: { images: { src: string; alt: stri
                   key={i}
                   type="button"
                   aria-label={`Image ${i + 1}`}
-                  onClick={() => setIndex(i)}
+                  onClick={() => go(i)}
                   className={cx('size-2 rounded-full', i === index ? 'bg-white' : 'bg-white/35')}
                 />
               ))}
