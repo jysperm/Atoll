@@ -9,7 +9,7 @@ import { useViewer } from '../lib/viewer'
 import { PersonAnchor } from './PersonAnchor'
 import { Avatar, Dialog, Loading, PersonLine, Popover, useToast } from './ui'
 
-const emojis = ['👍', '👎', '❤️', '😂', '😍', '😅', '🎉', '👏', '🔥', '💯', '💡', '🙏', '🤗', '🤔', '👀', '😮', '😱', '😢', '😡']
+const emojis = ['👍', '❤️', '😍', '😂', '😅', '🎉', '👏', '🔥', '💯', '💡', '🙏', '🤗', '🙋', '🤔', '👀', '😮', '😱', '😢', '😡', '👎']
 
 // What the post looks like once the owner's reaction is next.
 function withReaction(post: Post, next: Reaction | undefined): Post {

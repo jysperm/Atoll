@@ -42,7 +42,7 @@ type Reactor struct {
 
 type ReactInput struct {
 	URL    string `json:"url" jsonschema:"URL of the post"`
-	Emoji  string `json:"emoji" jsonschema:"a single emoji, such as 👍 👎 ❤️ 😂 😍 😅 🎉 👏 🔥 💯 💡 🙏 🤗 🤔 👀 😮 😱 😢 😡. It replaces an earlier reaction to the same post. Empty takes the reaction back."`
+	Emoji  string `json:"emoji" jsonschema:"a single emoji, such as 👍 ❤️ 😍 😂 😅 🎉 👏 🔥 💯 💡 🙏 🤗 🙋 🤔 👀 😮 😱 😢 😡 👎. It replaces an earlier reaction to the same post. Empty takes the reaction back."`
 	Public bool   `json:"public,omitempty" jsonschema:"let everyone who can see the post know that the owner reacted, which also brings the post to the owner's followers. Otherwise only the post's author knows. A public reaction stays public until it is taken back."`
 }
 
