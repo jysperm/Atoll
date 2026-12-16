@@ -16,6 +16,7 @@ import {
   siSinaweibo,
   siSoundcloud,
   siSpotify,
+  siSteam,
   siStackoverflow,
   siSubstack,
   siTelegram,
@@ -57,45 +58,46 @@ const sites: Record<string, Site> = {
   'github.com': { name: 'GitHub', icon: siGithub },
   'gitlab.com': { name: 'GitLab', icon: siGitlab },
   'codeberg.org': { name: 'Codeberg', icon: siCodeberg },
-  'stackoverflow.com': { name: 'Stack Overflow', icon: siStackoverflow },
+  'stackoverflow.com': { name: 'Stack Overflow', icon: siStackoverflow, before: ['users'] },
   'x.com': { name: 'X', icon: siX },
   'twitter.com': { name: 'X', icon: siX },
-  'bsky.app': { name: 'Bluesky', icon: siBluesky },
+  'bsky.app': { name: 'Bluesky', icon: siBluesky, before: ['profile'] },
   'threads.net': { name: 'Threads', icon: siThreads },
   'threads.com': { name: 'Threads', icon: siThreads },
   'instagram.com': { name: 'Instagram', icon: siInstagram },
   'facebook.com': { name: 'Facebook', icon: siFacebook },
-  'linkedin.com': { name: 'LinkedIn' },
-  'youtube.com': { name: 'YouTube', icon: siYoutube },
+  'linkedin.com': { name: 'LinkedIn', before: ['in'] },
+  'youtube.com': { name: 'YouTube', icon: siYoutube, before: ['channel', 'c', 'user'] },
   'tiktok.com': { name: 'TikTok', icon: siTiktok },
   'twitch.tv': { name: 'Twitch', icon: siTwitch },
-  'reddit.com': { name: 'Reddit', icon: siReddit },
+  'reddit.com': { name: 'Reddit', icon: siReddit, before: ['user', 'u'] },
   'medium.com': { name: 'Medium', icon: siMedium },
   'mastodon.social': { name: 'Mastodon', icon: siMastodon },
   'dribbble.com': { name: 'Dribbble', icon: siDribbble },
   'behance.net': { name: 'Behance', icon: siBehance },
-  'flickr.com': { name: 'Flickr', icon: siFlickr },
+  'flickr.com': { name: 'Flickr', icon: siFlickr, before: ['photos', 'people'] },
   'unsplash.com': { name: 'Unsplash', icon: siUnsplash },
   'soundcloud.com': { name: 'SoundCloud', icon: siSoundcloud },
-  'open.spotify.com': { name: 'Spotify', icon: siSpotify },
+  'open.spotify.com': { name: 'Spotify', icon: siSpotify, before: ['user', 'artist'] },
   't.me': { name: 'Telegram', icon: siTelegram },
-  'weibo.com': { name: 'Weibo', icon: siSinaweibo },
-  'zhihu.com': { name: 'Zhihu', icon: siZhihu },
+  'telegram.me': { name: 'Telegram', icon: siTelegram },
+  'steamcommunity.com': { name: 'Steam', icon: siSteam, before: ['id', 'profiles'] },
+  'weibo.com': { name: 'Weibo', icon: siSinaweibo, before: ['u'] },
+  'zhihu.com': { name: 'Zhihu', icon: siZhihu, before: ['people'] },
   'bilibili.com': { name: 'Bilibili', icon: siBilibili },
   'space.bilibili.com': { name: 'Bilibili', icon: siBilibili },
-  'douban.com': { name: 'Douban', icon: siDouban },
-  'xiaohongshu.com': { name: 'Xiaohongshu', icon: siXiaohongshu },
+  'douban.com': { name: 'Douban', icon: siDouban, before: ['people'] },
+  'xiaohongshu.com': { name: 'Xiaohongshu', icon: siXiaohongshu, before: ['user', 'profile'] },
 }
 const substack: Site = { name: 'Substack', icon: siSubstack }
 
 export interface Site {
   name: string
   icon?: SimpleIcon
+  // Path segments that come before the handle there, as in
+  // bsky.app/profile/alice.bsky.social.
+  before?: string[]
 }
-
-// Path segments that come before the handle on some sites, as in
-// bsky.app/profile/alice.bsky.social or linkedin.com/in/alice.
-const prefixes = ['profile', 'in', 'u', 'user', 'users', 'people', 'channel', 'c', 'artist']
 
 // linkParts says how to show a link: the site it is on, if known, and the
 // text, which is the handle there when there is one.
@@ -111,7 +113,7 @@ export function linkParts(value: string): { site?: Site; text: string } {
     const handle = u.pathname
       .split('/')
       .filter(Boolean)
-      .find((part) => !prefixes.includes(part))
+      .find((part) => !site.before?.includes(part))
     return { site, text: handle ? decodeURIComponent(handle) : site.name }
   } catch {
     return { text: value }
