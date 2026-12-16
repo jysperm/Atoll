@@ -320,7 +320,7 @@ func TestWebmentionOutsideAtoll(t *testing.T) {
 	}
 	_, page := alice.call(t, "GET", strings.TrimPrefix(reply.URL, "https://alice.test"), nil, "")
 	for _, want := range []string{`class="u-in-reply-to" href="https://blog.test/article"`, "thanks for the link", `class="h-entry"`,
-		`<meta property="og:title"`, wire.FeedContentType} {
+		`<meta property="og:title"`, `type="` + wire.FeedContentType + `"`, `type="application/json"`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the reply's page lacks %q", want)
 		}

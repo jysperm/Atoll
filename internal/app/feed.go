@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"html"
 	"net/url"
 	"strconv"
 	"strings"
@@ -188,6 +190,7 @@ func (a *App) wireItem(p *Post) wire.Item {
 	item.ContentText = &content
 	// For feed readers that do not know Atoll. Atoll reads the Markdown.
 	item.ContentHTML, _ = a.renderMarkdown(p.Content)
+	item.ContentHTML += mediaHTML(p)
 	item.DatePublished = p.PublishedAt
 	for _, m := range p.Media {
 		item.Attachments = append(item.Attachments, wire.Attachment{URL: m.URL, MimeType: m.Mime, Title: m.Alt})
@@ -207,6 +210,28 @@ func (a *App) wireItem(p *Post) wire.Item {
 	item.Atoll.Refs = p.Refs
 	item.Atoll.Disclosed = p.disclosed
 	return item
+}
+
+// mediaHTML renders the attachments the text does not already show, for
+// content_html: feed readers such as NetNewsWire show only that, not
+// attachments or image.
+func mediaHTML(p *Post) string {
+	var b strings.Builder
+	for _, m := range p.Media {
+		if strings.Contains(p.Content, m.URL) {
+			continue
+		}
+		src, alt := html.EscapeString(m.URL), html.EscapeString(m.Alt)
+		switch {
+		case strings.HasPrefix(m.Mime, "image/"):
+			fmt.Fprintf(&b, `<p><img src="%s" alt="%s"></p>`, src, alt)
+		case strings.HasPrefix(m.Mime, "video/"):
+			fmt.Fprintf(&b, `<p><video src="%s" title="%s" controls></video></p>`, src, alt)
+		case strings.HasPrefix(m.Mime, "audio/"):
+			fmt.Fprintf(&b, `<p><audio src="%s" title="%s" controls></audio></p>`, src, alt)
+		}
+	}
+	return b.String()
 }
 
 // replyLists collects what a requester may know of the replies and reactions

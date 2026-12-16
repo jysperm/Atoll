@@ -116,7 +116,11 @@ func (m pageMeta) html(feedURL string) string {
 	if m.url != "" {
 		b.WriteString(`<link rel="canonical" href="` + e(m.url) + `">` + "\n")
 	}
-	b.WriteString(`<link rel="alternate" type="` + wire.FeedContentType + `" title="Feed" href="` + e(feedURL) + `">` + "\n")
+	// application/json too, as JSON Feed 1.0 had it: NetNewsWire and other
+	// older readers do not take application/feed+json for a feed.
+	for _, kind := range []string{wire.FeedContentType, "application/json"} {
+		b.WriteString(`<link rel="alternate" type="` + kind + `" title="Feed" href="` + e(feedURL) + `">` + "\n")
+	}
 	return b.String()
 }
 

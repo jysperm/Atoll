@@ -416,6 +416,26 @@ func TestMediaNeedsOnlyItsAddress(t *testing.T) {
 	}
 }
 
+// Feed readers that do not know Atoll show only content_html, so media the
+// text does not show already is added to it.
+func TestFeedReadersSeeMedia(t *testing.T) {
+	w := newWorld(t, "alice")
+	alice := w.get("alice")
+	png := "\x89PNG\r\n\x1a\n rest of the file"
+	shown := must[*app.Media](t)(alice.app.SaveMedia(ctx, strings.NewReader(png), "in the text"))
+	added := must[*app.Media](t)(alice.app.SaveMedia(ctx, strings.NewReader(png), `a "quoted" view`))
+	must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{
+		Content: "look ![in the text](" + shown.URL + ")", Audience: "public", Media: []string{shown.ID, added.ID}}))
+
+	got := readFeed(t, w.fetch("GET", "https://alice.test/feed.json", "", "")).Items[0].ContentHTML
+	if n := strings.Count(got, shown.URL); n != 1 {
+		t.Errorf("media in the text appears %d times in %s, want once", n, got)
+	}
+	if want := `<img src="` + added.URL + `" alt="a &#34;quoted&#34; view">`; !strings.Contains(got, want) {
+		t.Errorf("content_html %s lacks %s", got, want)
+	}
+}
+
 // Deleting hides a post from everyone, its author's interface included, but
 // the instance keeps what was written and what came in reply.
 func TestDeletedPostIsKeptButShownToNobody(t *testing.T) {
