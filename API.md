@@ -100,9 +100,8 @@ interface Post {
   url: string
   author: Person
   mine: boolean           // written by the owner
-  type: string            // note, article (has a title) or status (a change in the
-                          // author's life); one that starts with x- is somebody's
-                          // own and is shown like a note
+  type: string            // note or article (has a title); one that starts with x-
+                          // is somebody's own and is shown like a note
   unsupported?: boolean   // the type is from a later version of Atoll: show the post
                           // like a note, with a hint that updating helps
   title?: string
@@ -236,6 +235,25 @@ interface Profile {
   moved_to?: string
   moved_from?: string[]
   show_following?: boolean // everyone can see whom they follow
+}
+
+// One of the owner's profile details. See "Profile" in PROTOCOL.md for the fields.
+interface Detail {
+  field: string            // such as location, or x-favourite-crag for one of the owner's own
+  label?: string           // the name shown for a field of the owner's own
+  value: string
+  audience?: 'public' | 'following' | 'direct' | 'group'
+  to?: string[]            // when audience is direct
+  audience_group?: string  // when audience is group
+}
+
+// A detail as the viewer is shown it.
+interface PersonDetail {
+  field: string
+  label?: string
+  value: string
+  restricted?: boolean     // not everyone may see it
+  verified?: boolean       // a link whose page links back to the person's domain with rel="me"
 }
 
 // What everyone can know of who follows whom. Silent follows are not in it.
@@ -443,7 +461,10 @@ It stores a file from the web address in `url`, or a small one given in `data` a
 |---|---|---|
 | `profile_get` | | `Profile` |
 | `profile_update` | `name?`, `summary?`, `avatar?`, `moved_to?`, `moved_from?`, `show_following?` | `Profile` |
+| `profile_details_get` | | `details`: `Detail[]` |
+| `profile_details_set` | `details`: `Detail[]` | `details`: `Detail[]` |
 | `person_lookup` | `domain` | `Connection` |
+| `person_details` | `domain` | `details`: `PersonDetail[]` |
 | `follow` | `domain`, `silent?` | `Connection` |
 | `unfollow` | `domain` | |
 | `following_list` | | `people`: `Connection[]` |
@@ -456,6 +477,7 @@ It stores a file from the web address in `url`, or a small one given in `data` a
 - `following_list` and `followers_list` are about the owner and include silent follows of their own; the `person_` operations tell what is public about anyone.
 - `moved_to` is the domain the owner has moved to, `moved_from` the list of their earlier domains. See "Pointing to Another Domain" in `PROTOCOL.md`.
 - An empty `avatar` or `moved_to` removes it.
+- `profile_details_set` replaces all details, in the order given; nothing is published. Without an `audience`, a detail is public, except `birthday`, which is for the people the owner follows.
 
 A domain can redirect to another one, so `person_lookup` and `follow` may answer with a different `domain`. Use that one from there on.
 
@@ -541,7 +563,7 @@ These operations serve visitors of the owner's website. They return only public 
 
 | Operation | Input | Result |
 |---|---|---|
-| `public_profile` | | `profile`: `Profile`, `feed_url`, and the members of `FollowCounts` |
+| `public_profile` | | `profile`: `Profile`, `details?`: `PersonDetail[]` (the public ones), `feed_url`, and the members of `FollowCounts` |
 | `public_followers`, `public_following` | `before?` | `FollowList` |
 | `public_timeline` | `only?`, `before?`, `limit?` | `PostList` |
 | `public_thread` | `url` | `Thread` of one of the owner's posts |

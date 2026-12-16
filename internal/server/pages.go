@@ -148,7 +148,7 @@ func (s *Server) pageContent(ctx context.Context, urlPath string, query url.Valu
 			page.Set("tab", tab)
 		}
 		var b strings.Builder
-		b.WriteString(`<main class="h-feed">` + authorCard(profile) + `<h2>` + tabHeadings[tab] + `</h2>`)
+		b.WriteString(`<main class="h-feed">` + authorCard(profile, s.app.ProfileDocument(ctx, "").Details) + `<h2>` + tabHeadings[tab] + `</h2>`)
 		if list, err := s.app.PublicTimeline(ctx, tab, query.Get("before"), 20); err == nil {
 			for _, p := range list.Posts {
 				b.WriteString(staticPost(&p.Post, entry{}))
@@ -264,7 +264,11 @@ func excerpt(text string, n int) string {
 	return text
 }
 
-func authorCard(profile app.Profile) string {
+var detailNames = map[string]string{"alt-name": "Also known as", "gender": "Gender", "birthday": "Birthday",
+	"location": "Lives in", "hometown": "From", "timezone": "Time zone", "job-title": "Job title", "company": "Company",
+	"school": "School", "major": "Studied", "language": "Speaks", "link": "Link"}
+
+func authorCard(profile app.Profile, details []wire.Detail) string {
 	e := html.EscapeString
 	var b strings.Builder
 	b.WriteString(`<header class="p-author h-card">`)
@@ -274,6 +278,24 @@ func authorCard(profile app.Profile) string {
 	b.WriteString(`<h1><a class="p-name u-url" rel="author" href="/">` + e(profile.Name) + `</a></h1>`)
 	if profile.Summary != "" {
 		b.WriteString(`<p class="p-note">` + e(profile.Summary) + `</p>`)
+	}
+	if len(details) > 0 {
+		b.WriteString(`<ul class="meta">`)
+		for _, d := range details {
+			name := detailNames[d.Field]
+			if name == "" {
+				name = d.Label
+			}
+			b.WriteString(`<li>` + e(name) + `: `)
+			if d.Field == "link" {
+				// Other sites check with rel="me" that a link to here is the owner's.
+				b.WriteString(`<a class="u-url" rel="me" href="` + e(d.Value) + `">` + e(shortURL(d.Value)) + `</a>`)
+			} else {
+				b.WriteString(e(d.Value))
+			}
+			b.WriteString(`</li>`)
+		}
+		b.WriteString(`</ul>`)
 	}
 	b.WriteString(`</header>`)
 	return b.String()

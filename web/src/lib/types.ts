@@ -17,6 +17,25 @@ export interface Profile {
   show_following?: boolean
 }
 
+// One of the owner's profile details, with who may see it.
+export interface Detail {
+  field: string
+  label?: string
+  value: string
+  audience?: AudienceKind
+  to?: string[]
+  audience_group?: string
+}
+
+// A detail as the viewer is shown it.
+export interface PersonDetail {
+  field: string
+  label?: string
+  value: string
+  restricted?: boolean
+  verified?: boolean
+}
+
 export interface Media {
   id?: string
   url: string
@@ -273,6 +292,7 @@ export interface FollowList {
 
 export interface PublicProfile extends FollowCounts {
   profile: Profile
+  details?: PersonDetail[]
   feed_url: string
 }
 

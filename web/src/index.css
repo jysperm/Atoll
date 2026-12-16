@@ -74,12 +74,15 @@ body {
   text-rendering: optimizeLegibility;
 }
 
-button,
-[role='button'] {
-  cursor: pointer;
-}
-button:disabled {
-  cursor: default;
+/* In the base layer, so that a cursor-* class on a button wins. */
+@layer base {
+  button,
+  [role='button'] {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: default;
+  }
 }
 
 /* In the base layer, so that a field with its own focus style can opt out. */
@@ -243,4 +246,10 @@ button:disabled {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* While something is dragged, the pointer keeps its shape over what it passes. */
+body.dragging,
+body.dragging * {
+  cursor: grabbing !important;
 }

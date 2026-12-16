@@ -4,9 +4,10 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { Copy, Rss } from 'lucide-react'
 import { call, errorMessage } from '../lib/api'
 import { banner, displayName } from '../lib/format'
-import type { PostList, PublicProfile } from '../lib/types'
+import type { PersonDetail, PostList, PublicProfile } from '../lib/types'
 import { useTab } from '../lib/tab'
 import { useViewer } from '../lib/viewer'
+import { DetailList } from '../components/Details'
 import { FollowNumbers } from '../components/Follows'
 import { LoadMore } from '../components/Layout'
 import { PostCard } from '../components/PostCard'
@@ -19,6 +20,13 @@ export function ProfilePage() {
   const [tab, setTab] = useTab(['posts', 'groups', 'replies'] as const)
 
   const profile = useQuery({ queryKey: ['public', 'profile'], queryFn: () => call<PublicProfile>('public_profile') })
+  // The owner sees all their details, with those not for everyone marked.
+  const ownDetails = useQuery({
+    queryKey: ['details', 'own'],
+    queryFn: () => call<{ details: PersonDetail[] }>('person_details', { domain: viewer.profile.domain }),
+    enabled: viewer.owner,
+  })
+  const details = viewer.owner ? ownDetails.data?.details : profile.data?.details
   // The owner sees everything they posted, restricted items included;
   // visitors see what is public.
   const op = viewer.owner ? 'post_list' : 'public_timeline'
@@ -66,6 +74,7 @@ export function ProfilePage() {
         <h1 className="mt-3 text-[22px] leading-tight font-bold tracking-tight">{displayName(person)}</h1>
         <div className="text-muted">@{person.domain}</div>
         {person.summary && <p className="mt-3 whitespace-pre-wrap text-[15px]">{person.summary}</p>}
+        {details && <DetailList details={details} domain={person.domain} own />}
         {person.moved_to && (
           <MovedNote name={displayName(person)}>
             <a href={`${location.protocol}//${person.moved_to}/`} className="font-medium text-accent hover:underline">

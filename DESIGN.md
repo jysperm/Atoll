@@ -46,7 +46,7 @@ The project owner set out to build a social network with no central service, use
 
 ## Content and Interactions
 
-- Content is free-form. Short text, long blog posts, images, comments on something (other Atoll content or an external link) and personal status changes such as a new place of residence all count as content.
+- Content is free-form. Short text, long blog posts, images and comments on something (other Atoll content or an external link) all count as content.
 - A post of a kind that the reader's version of Atoll does not know is still shown as far as possible, with a note that it is not supported yet. A friend's post one cannot see in full is a strong reason to update.
 - Text is Markdown. It is stored and exchanged as Markdown, and agents read and write it as such; it becomes HTML only when it is finally shown. A post with a title is an article, and `@domain` in the text mentions that person.
 - Attachments are images, video and audio, kept as uploaded.
@@ -83,6 +83,16 @@ The project owner set out to build a social network with no central service, use
 - The owner of a public group sets the member list to public or members-only. The list of a private group is for its members only.
 - A non-member asking a member's feed for group content gets the same result as if there were none, so membership is not revealed. Members necessarily see each other, since they pull content from each other's domains.
 - Joining: the owner invites a domain, and the invited user accepts. Public groups can also allow requests to join, approved by the owner; private groups are by invitation only. Members can leave at any time, and the owner can remove members.
+
+## Profile
+
+- A profile has a name, a short summary and an avatar, which are public and part of the domain's identity, and details: facts such as where the owner lives or works. Some kinds of details are defined by Atoll, so that every instance knows what they mean; others the owner makes up.
+- The defined details are other names, gender, birthday, location, hometown, time zone, job title, company, school, major, languages and links to the owner elsewhere. A birthday can be a year alone, a month and day, or both.
+- Details hold how things are now, without a history. Job title and company are separate details, since they need not belong together. Any detail can be given more than once.
+- Each detail has its own audience, as content does. They are public by default, except the birthday, which is for the people the owner follows.
+- Changing a detail publishes nothing. Announcing it would be used rarely, and people often update such things long after the fact, when they do not want to tell anyone. Whoever wants to tell people writes a post.
+- Details are served apart from the instance document, which is the same for everyone, because they are under access control.
+- A link is shown with the icon of its site when Atoll knows it. A reader's instance can check that a link belongs to the owner, through a link back to the owner's domain marked `rel="me"`; only a link that passes is marked. The owner's page marks its links the same way, so that other sites can check the other way.
 
 ## Insights
 

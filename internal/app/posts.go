@@ -17,8 +17,10 @@ const (
 	audienceDirect    = "direct"
 	audienceGroup     = "group"
 
-	typeNote     = "note"
-	typeArticle  = "article"
+	typeNote    = "note"
+	typeArticle = "article"
+	// Defined in version 1 of the protocol and replaced by profile details.
+	// Such items from earlier instances are shown as notes.
 	typeStatus   = "status"
 	typeReaction = "reaction"
 	typeFollow   = "follow"
@@ -41,7 +43,7 @@ func supportedType(typ string) bool {
 var typePattern = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
 
 type PostInput struct {
-	Type          string     `json:"type,omitempty" jsonschema:"what kind of content this is: note (default), article (long form with a title) or status (a change in the author's life, such as moving city). A type of your own starts with x-, such as x-recipe, and is shown as a note."`
+	Type          string     `json:"type,omitempty" jsonschema:"what kind of content this is: note (default) or article (long form with a title). A type of your own starts with x-, such as x-recipe, and is shown as a note."`
 	Title         string     `json:"title,omitempty" jsonschema:"a title, for articles"`
 	Content       string     `json:"content,omitempty" jsonschema:"the body, in Markdown. Write @domain to mention someone."`
 	Tags          []string   `json:"tags,omitempty" jsonschema:"what the content is about, in a few short words or names, such as bouldering or Lisbon, without #. They are shown to nobody who cannot see the post, and help others find it by topic."`
@@ -103,14 +105,14 @@ func (a *App) resolveInput(ctx context.Context, in PostInput, existing *Post) (*
 		spec.typ = typeNote
 	}
 	switch spec.typ {
-	case typeNote, typeArticle, typeStatus:
+	case typeNote, typeArticle:
 	case typeReaction:
 		return nil, invalid("use react to react to something")
 	case typeFollow:
 		return nil, invalid("use follow to follow someone")
 	default:
 		if !strings.HasPrefix(spec.typ, customType) || !typePattern.MatchString(spec.typ) {
-			return nil, invalid("type must be note, article, status or a short lowercase word of your own that starts with x-")
+			return nil, invalid("type must be note, article or a short lowercase word of your own that starts with x-")
 		}
 	}
 	if len(spec.title) > 300 {

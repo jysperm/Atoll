@@ -10,7 +10,7 @@ import (
 const (
 	// Version is that of the protocol, not of the program. It goes up whenever
 	// older versions could not fully show or handle what this one sends.
-	Version         = 1
+	Version         = 2
 	JSONFeedVersion = "https://jsonfeed.org/version/1.1"
 
 	FeedContentType = "application/feed+json"
@@ -53,6 +53,23 @@ type Instance struct {
 	RedirectTo string   `json:"redirect_to,omitempty"`
 	MovedTo    string   `json:"moved_to,omitempty"`
 	MovedFrom  []string `json:"moved_from,omitempty"`
+}
+
+// Profile is the owner's profile details, as far as the requester may see them.
+type Profile struct {
+	Details []Detail `json:"details"`
+}
+
+type Detail struct {
+	Field      string `json:"field"`
+	Label      string `json:"label,omitempty"`
+	Value      string `json:"value"`
+	Visibility string `json:"visibility,omitempty"`
+}
+
+// Restricted is as for an item.
+func (d Detail) Restricted() bool {
+	return d.Visibility != "" && d.Visibility != VisibilityPublic
 }
 
 // Error is the body of an error.

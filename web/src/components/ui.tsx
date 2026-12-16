@@ -9,10 +9,11 @@ import {
   type ButtonHTMLAttributes,
   type InputHTMLAttributes,
   type ReactNode,
+  type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
 } from 'react'
 import { createPortal } from 'react-dom'
-import { LoaderCircle, PanelRight, X } from 'lucide-react'
+import { Check, ChevronDown, LoaderCircle, PanelRight, X } from 'lucide-react'
 import { cx, defaultAvatar, displayName } from '../lib/format'
 import { useSide } from '../lib/side'
 import type { Person } from '../lib/types'
@@ -85,6 +86,18 @@ export function Input({ className, ...rest }: InputHTMLAttributes<HTMLInputEleme
 
 export function Textarea({ className, ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
   return <textarea {...rest} className={cx(fieldClass, 'resize-y leading-relaxed', className)} />
+}
+
+// Select draws its own arrow: the browser's sits against the rounded edge.
+export function Select({ className, children, ...rest }: SelectHTMLAttributes<HTMLSelectElement>) {
+  return (
+    <span className={cx('relative inline-flex min-w-0', className)}>
+      <select {...rest} className={cx(fieldClass, 'cursor-pointer appearance-none truncate pr-8.5')}>
+        {children}
+      </select>
+      <ChevronDown className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted" aria-hidden />
+    </span>
+  )
 }
 
 export function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
@@ -402,9 +415,19 @@ interface MenuItem {
   icon?: ReactNode
   onSelect: () => void
   danger?: boolean
+  checked?: boolean
 }
 
-export function Menu({ items, label, children }: { items: (MenuItem | false | null | undefined)[]; label: string; children: ReactNode }) {
+// Menu opens from an icon, or from a button with a text when text is given.
+export function Menu(props: {
+  items: (MenuItem | false | null | undefined)[]
+  label: string
+  children: ReactNode
+  className?: string
+  text?: boolean
+  align?: 'start' | 'end'
+}) {
+  const { items, label, children, className, text, align = 'end' } = props
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   useDismiss(open, () => setOpen(false), (target) => !!ref.current?.contains(target))
@@ -412,11 +435,24 @@ export function Menu({ items, label, children }: { items: (MenuItem | false | nu
   if (shown.length === 0) return null
   return (
     <div ref={ref} className="relative">
-      <IconButton label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-        {children}
-      </IconButton>
+      {text ? (
+        <Button size="sm" variant="ghost" aria-haspopup="menu" aria-expanded={open} className={className} onClick={() => setOpen((v) => !v)}>
+          {children}
+        </Button>
+      ) : (
+        <IconButton label={label} aria-haspopup="menu" aria-expanded={open} className={className} onClick={() => setOpen((v) => !v)}>
+          {children}
+        </IconButton>
+      )}
       {open && (
-        <div role="menu" className="animate-rise absolute right-0 z-30 mt-1 min-w-52 overflow-hidden rounded-2xl border border-line bg-surface py-1.5 shadow-xl">
+        <div
+          role="menu"
+          aria-label={label}
+          className={cx(
+            'animate-rise absolute z-30 mt-1 max-h-80 min-w-52 overflow-y-auto rounded-2xl border border-line bg-surface py-1.5 shadow-xl',
+            align === 'end' ? 'right-0' : 'left-0',
+          )}
+        >
           {shown.map((item) => (
             <button
               key={item.label}
@@ -432,7 +468,8 @@ export function Menu({ items, label, children }: { items: (MenuItem | false | nu
               )}
             >
               {item.icon && <span className="text-muted [&>svg]:size-4">{item.icon}</span>}
-              {item.label}
+              <span className="flex-1">{item.label}</span>
+              {item.checked && <Check className="size-4 text-accent" aria-label="Chosen" />}
             </button>
           ))}
         </div>

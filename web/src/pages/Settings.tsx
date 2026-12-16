@@ -1,14 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bot, Camera, Check, Copy, KeyRound, Trash2 } from 'lucide-react'
+import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
+import { restrictToParentElement, restrictToVerticalAxis } from '@dnd-kit/modifiers'
+import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
+import { AtSign, Bot, Camera, Check, ChevronDown, Copy, GripVertical, KeyRound, Plus, Trash2, Users, X } from 'lucide-react'
 import { call, errorMessage, request, upload } from '../lib/api'
-import { fullTime, plural, timeAgo } from '../lib/format'
+import { commonLanguages, definedFields, fieldName, languageName, timeZones } from '../lib/details'
+import { cx, fullTime, plural, timeAgo } from '../lib/format'
 import { useDiscovery } from '../lib/discovery'
-import type { Credential, Credentials, CurationState, DiscoveryState, Profile } from '../lib/types'
+import type { AudienceKind, Credential, Credentials, CurationState, Detail, DiscoveryState, Group, Profile } from '../lib/types'
 import { releasesURL, useViewer } from '../lib/viewer'
 import { passkeysSupported, registerPasskey } from '../lib/webauthn'
 import { DownloadProgress } from '../components/DownloadProgress'
-import { Avatar, Button, Confirm, Dialog, ErrorNote, ExpBadge, Field, Input, Loading, PageHeader, Section, Textarea, useToast } from '../components/ui'
+import { AudienceIcon } from '../components/Composer'
+import { Avatar, Button, Confirm, Dialog, ErrorNote, ExpBadge, Field, IconButton, Input, Loading, Menu, PageHeader, Section, Select, Textarea, useToast } from '../components/ui'
 
 export function SettingsPage() {
   useEffect(() => {
@@ -18,6 +24,7 @@ export function SettingsPage() {
     <>
       <PageHeader title="Settings" />
       <ProfileSection />
+      <DetailsSection />
       <DiscoverySection />
       <AgentsSection />
       <PasskeysSection />
@@ -109,6 +116,363 @@ function ProfileSection() {
         </div>
       </div>
     </Section>
+  )
+}
+
+const audienceNames: Record<AudienceKind, string> = {
+  public: 'Everyone',
+  following: 'People I follow',
+  direct: 'Specific people',
+  group: 'A group’s members',
+}
+
+// A field of the owner's own is named after its label where that can be
+// written in the letters a field allows, and is otherwise made up.
+function customField(label: string): string {
+  const slug = label
+    .normalize('NFKD')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 38)
+  return 'x-' + (slug || Math.random().toString(36).slice(2, 8))
+}
+
+interface Row extends Detail {
+  key: number
+  custom: boolean
+}
+
+function DetailsSection() {
+  const saved = useQuery({ queryKey: ['details', 'edit'], queryFn: () => call<{ details: Detail[] }>('profile_details_get') })
+  return (
+    <Section title="Details" description="Facts such as where you live or work, shown on your profile in this order. You choose who can see each one.">
+      {saved.isLoading ? <Loading /> : saved.isError ? <ErrorNote>{errorMessage(saved.error)}</ErrorNote> : <DetailsEditor initial={saved.data!.details} />}
+    </Section>
+  )
+}
+
+function DetailsEditor({ initial }: { initial: Detail[] }) {
+  const client = useQueryClient()
+  const toast = useToast()
+  const nextKey = useRef(1)
+  const toRows = (details: Detail[]) => details.map((d) => ({ ...d, key: nextKey.current++, custom: !definedFields.some((f) => f.field === d.field) }))
+  const [rows, setRows] = useState<Row[]>(() => toRows(initial))
+  const [focus, setFocus] = useState(0)
+  const [changed, setChanged] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const needGroups = rows.some((r) => r.audience === 'group')
+  const groups = useQuery({ queryKey: ['group', 'list'], queryFn: () => call<{ groups: Group[] }>('group_list'), enabled: needGroups })
+  const joined = (groups.data?.groups ?? []).filter((g) => g.mine || g.status === 'active')
+
+  const edit = (change: (current: Row[]) => Row[]) => {
+    setRows(change)
+    setChanged(true)
+  }
+  const update = (key: number, patch: Partial<Row>) => edit((current) => current.map((r) => (r.key === key ? { ...r, ...patch } : r)))
+  const sensors = useSensors(
+    // A few pixels of movement first, so that a click on the handle is not a drag.
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  )
+  const drop = ({ active, over }: DragEndEvent) => {
+    document.body.classList.remove('dragging')
+    if (!over || active.id === over.id) return
+    edit((current) => arrayMove(current, current.findIndex((r) => r.key === active.id), current.findIndex((r) => r.key === over.id)))
+  }
+  const add = (field: string) => {
+    const key = nextKey.current++
+    edit((current) => [...current, { key, field, label: '', value: '', custom: field === '' }])
+    setFocus(key)
+  }
+  const save = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      const details = rows
+        .filter((r) => r.value.trim())
+        .map(({ field, label, value, audience, to, audience_group, custom }) => ({
+          field: custom && !field.startsWith('x-') ? customField(label ?? '') : field,
+          label: custom ? label : undefined,
+          value: value.trim(),
+          audience,
+          to: audience === 'direct' ? to : undefined,
+          audience_group: audience === 'group' ? audience_group : undefined,
+        }))
+      const result = await call<{ details: Detail[] }>('profile_details_set', { details })
+      setRows(toRows(result.details))
+      setChanged(false)
+      await Promise.all([client.invalidateQueries({ queryKey: ['details'] }), client.invalidateQueries({ queryKey: ['public'] })])
+      toast('Details saved')
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const suggestions = definedFields.filter((f) => !rows.some((r) => r.field === f.field))
+  return (
+    <div className="space-y-4">
+      {rows.length > 0 && (
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          modifiers={[restrictToVerticalAxis, restrictToParentElement]}
+          onDragStart={() => document.body.classList.add('dragging')}
+          onDragCancel={() => document.body.classList.remove('dragging')}
+          onDragEnd={drop}
+        >
+          <SortableContext items={rows.map((r) => r.key)} strategy={verticalListSortingStrategy}>
+            <div className="space-y-2">
+              {rows.map((row) => (
+                <DetailRow
+                  key={row.key}
+                  row={row}
+                  focus={row.key === focus}
+                  groups={joined}
+                  onChange={(patch) => update(row.key, patch)}
+                  onRemove={() => edit((current) => current.filter((r) => r.key !== row.key))}
+                />
+              ))}
+            </div>
+          </SortableContext>
+        </DndContext>
+      )}
+      <div className="flex flex-wrap items-center gap-1.5">
+        {suggestions.map((f) => (
+          <button
+            key={f.field}
+            type="button"
+            onClick={() => add(f.field)}
+            className="inline-flex h-8 items-center gap-1 rounded-full border border-dashed border-line px-3 text-[13px] text-soft transition-colors hover:border-solid hover:bg-sunken hover:text-ink"
+          >
+            <Plus className="size-3.5" aria-hidden />
+            {f.name}
+          </button>
+        ))}
+        <Button size="sm" variant="ghost" onClick={() => add('')}>
+          <Plus className="size-3.5" aria-hidden /> Custom
+        </Button>
+        {/* Any of Atoll's fields, also one already given. */}
+        <Menu label="Add a detail" text align="start" items={definedFields.map((f) => ({ label: f.name, onSelect: () => add(f.field) }))}>
+          More <ChevronDown className="size-3.5" aria-hidden />
+        </Menu>
+      </div>
+      <ErrorNote>{error}</ErrorNote>
+      <Button variant="primary" busy={busy} disabled={!changed} onClick={save}>
+        Save details
+      </Button>
+    </div>
+  )
+}
+
+function DetailRow(props: {
+  row: Row
+  focus: boolean
+  groups: Group[]
+  onChange: (patch: Partial<Row>) => void
+  onRemove: () => void
+}) {
+  const { row, focus, groups, onChange, onRemove } = props
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: row.key })
+  const audience = row.audience ?? (row.field === 'birthday' ? 'following' : 'public')
+  return (
+    <div
+      ref={setNodeRef}
+      style={{ transform: CSS.Translate.toString(transform), transition }}
+      className={cx(
+        // On narrow screens the name takes a line of its own.
+        'grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-x-2 gap-y-1 rounded-xl bg-surface sm:grid-cols-[auto_10rem_minmax(0,1fr)_auto_auto]',
+        isDragging && 'relative z-10 shadow-lg ring-1 ring-line',
+      )}
+    >
+      <button
+        ref={setActivatorNodeRef}
+        type="button"
+        {...attributes}
+        {...listeners}
+        aria-label={`Move ${row.custom ? row.label || 'this detail' : fieldName(row.field)}`}
+        title="Drag to move"
+        className={cx(
+          'row-span-2 -ml-1.5 flex h-8.5 w-6 touch-none items-center justify-center rounded-md text-muted hover:text-ink sm:row-span-1',
+          isDragging ? 'cursor-grabbing' : 'cursor-grab',
+        )}
+      >
+        <GripVertical className="size-4" />
+      </button>
+      {row.custom ? (
+        <Input
+          aria-label="Name"
+          placeholder="Name"
+          className="col-span-3 sm:col-span-1"
+          value={row.label ?? ''}
+          maxLength={50}
+          autoFocus={focus}
+          onChange={(event) => onChange({ label: event.target.value })}
+        />
+      ) : (
+        <span className="col-span-3 text-sm text-soft sm:col-span-1">{fieldName(row.field)}</span>
+      )}
+      <div className="min-w-0">
+        <DetailValue row={row} autoFocus={focus && !row.custom} onChange={(value) => onChange({ value })} />
+      </div>
+      <Menu
+        label={`Who can see it: ${audienceNames[audience]}`}
+        items={(Object.keys(audienceNames) as AudienceKind[]).map((kind) => ({
+          label: audienceNames[kind],
+          icon: <AudienceIcon kind={kind} />,
+          checked: kind === audience,
+          onSelect: () => onChange({ audience: kind }),
+        }))}
+      >
+        <AudienceIcon kind={audience} className="size-4" />
+      </Menu>
+      <IconButton label="Remove" className="-ml-1.5" onClick={onRemove}>
+        <X className="size-4" />
+      </IconButton>
+      {audience === 'direct' && (
+        <div className="col-start-2 flex items-center gap-2 sm:col-start-3">
+          <AtSign className="size-4 shrink-0 text-muted" aria-hidden />
+          <Input
+            aria-label="Domains that can see it"
+            placeholder="Who can see it: alice.example, bob.example"
+            value={(row.to ?? []).join(', ')}
+            onChange={(event) => onChange({ to: event.target.value.split(/[\s,]+/).filter(Boolean) })}
+          />
+        </div>
+      )}
+      {audience === 'group' && (
+        <div className="col-start-2 flex items-center gap-2 sm:col-start-3">
+          <Users className="size-4 shrink-0 text-muted" aria-hidden />
+          <Select
+            aria-label="Group whose members can see it"
+            className="flex-1"
+            value={row.audience_group ?? ''}
+            onChange={(event) => onChange({ audience_group: event.target.value })}
+          >
+            <option value="">Choose a group…</option>
+            {groups.map((g) => (
+              <option key={g.url} value={g.url}>
+                {g.name}
+              </option>
+            ))}
+          </Select>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function DetailValue({ row, autoFocus, onChange }: { row: Row; autoFocus?: boolean; onChange: (value: string) => void }) {
+  const placeholder = definedFields.find((f) => f.field === row.field)?.placeholder
+  switch (row.field) {
+    case 'birthday':
+      return <BirthdayInput value={row.value} autoFocus={autoFocus} onChange={onChange} />
+    case 'gender': {
+      const other = row.value !== 'male' && row.value !== 'female' && row.value !== ''
+      // A space stands for words not written yet, and is not saved.
+      const choice = other ? 'other' : row.value
+      const choose = (v: string) => onChange(v === 'other' ? ' ' : v)
+      return (
+        <div className="flex gap-2">
+          <Select aria-label="Gender" autoFocus={autoFocus} value={choice} onChange={(event) => choose(event.target.value)}>
+            <option value="">Choose…</option>
+            <option value="female">Female</option>
+            <option value="male">Male</option>
+            <option value="other">In my own words</option>
+          </Select>
+          {other && (
+            <Input aria-label="Gender, in your own words" className="min-w-0 flex-1" value={row.value.trim()} onChange={(event) => onChange(event.target.value || ' ')} />
+          )}
+        </div>
+      )
+    }
+    case 'timezone':
+      return (
+        <>
+          <Input
+            aria-label="Time zone"
+            list="time-zones"
+            autoFocus={autoFocus}
+            placeholder={Intl.DateTimeFormat().resolvedOptions().timeZone}
+            value={row.value}
+            onChange={(event) => onChange(event.target.value)}
+          />
+          <datalist id="time-zones">
+            {timeZones().map((zone) => (
+              <option key={zone} value={zone} />
+            ))}
+          </datalist>
+        </>
+      )
+    case 'language':
+      return (
+        <>
+          <Input aria-label="Language" list="languages" autoFocus={autoFocus} placeholder="en, pt-BR…" value={row.value} onChange={(event) => onChange(event.target.value)} />
+          <datalist id="languages">
+            {commonLanguages.map((tag) => (
+              <option key={tag} value={tag}>
+                {languageName(tag)}
+              </option>
+            ))}
+          </datalist>
+        </>
+      )
+    default:
+      return (
+        <Input
+          aria-label={row.custom ? 'Value' : fieldName(row.field)}
+          type={row.field === 'link' ? 'url' : 'text'}
+          autoFocus={autoFocus}
+          placeholder={placeholder}
+          value={row.value}
+          maxLength={300}
+          onChange={(event) => onChange(event.target.value)}
+        />
+      )
+  }
+}
+
+const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+
+// A birthday is a year, a month and day, or both: 1990, --05-14 or 1990-05-14.
+function BirthdayInput({ value, autoFocus, onChange }: { value: string; autoFocus?: boolean; onChange: (value: string) => void }) {
+  const m = /^(\d{4}|-)?-?(\d{2})?-?(\d{2})?$/.exec(value)
+  const [year, month, day] = [m?.[1] && m[1] !== '-' ? m[1] : '', m?.[2] ?? '', m?.[3] ?? '']
+  const set = (y: string, mo: string, d: string) => {
+    const date = mo && d ? `${mo}-${d}` : ''
+    onChange(y && date ? `${y}-${date}` : date ? `--${date}` : y)
+  }
+  return (
+    <div className="flex gap-2">
+      <Select aria-label="Month" autoFocus={autoFocus} className="min-w-0 flex-[3]" value={month} onChange={(event) => set(year, event.target.value, day || (event.target.value ? '01' : ''))}>
+        <option value="">Month</option>
+        {monthNames.map((name, i) => (
+          <option key={name} value={String(i + 1).padStart(2, '0')}>
+            {name}
+          </option>
+        ))}
+      </Select>
+      <Select aria-label="Day" className="min-w-0 flex-[2]" value={day} onChange={(event) => set(year, month || (event.target.value ? '01' : ''), event.target.value)}>
+        <option value="">Day</option>
+        {Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, '0')).map((d) => (
+          <option key={d} value={d}>
+            {Number(d)}
+          </option>
+        ))}
+      </Select>
+      <Input
+        aria-label="Year"
+        className="min-w-0 flex-[2]"
+        inputMode="numeric"
+        placeholder="Year"
+        maxLength={4}
+        value={year}
+        onChange={(event) => set(event.target.value.replace(/\D/g, ''), month, day)}
+      />
+    </div>
   )
 }
 

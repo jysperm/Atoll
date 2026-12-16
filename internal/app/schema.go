@@ -374,6 +374,15 @@ ALTER TABLE remote_items DROP COLUMN refs;
 -- Never read.
 ALTER TABLE sessions DROP COLUMN label;
 ALTER TABLE groups DROP COLUMN slug;
+`, `
+-- Whether a page links back to a domain with rel="me", as last seen.
+CREATE TABLE link_checks (
+  url        TEXT NOT NULL,
+  domain     TEXT NOT NULL,
+  verified   INTEGER NOT NULL,
+  checked_at INTEGER NOT NULL,
+  PRIMARY KEY (url, domain)
+);
 `}
 
 // migrate brings the database at path up to date, after copying it: an older

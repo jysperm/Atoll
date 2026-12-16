@@ -2,7 +2,7 @@
 
 This document specifies how Atoll instances talk to each other. It is what a third-party implementation needs to interoperate. The API between an instance and its owner's clients (web, MCP) is not part of it; see `API.md`.
 
-This is version 1 of the protocol. The design it builds on is in `DESIGN.md`.
+This is version 2 of the protocol. The design it builds on is in `DESIGN.md`.
 
 ## Overview
 
@@ -30,7 +30,7 @@ An identity is a host name, such as `alice.example`. Subdomains are identities o
 
 ```json
 {
-  "atoll": 1,
+  "atoll": 2,
   "domain": "alice.example",
   "name": "Alice",
   "summary": "Climber, cook, compiler engineer.",
@@ -49,7 +49,7 @@ A domain can point to another one in two independent ways.
 
 **`redirect_to`**: use the other domain instead of this one. It applies at the moment a person looks up or adds a domain, for example to follow it or to invite it to a group. The client then continues with the other domain as if that had been entered, and the redirecting domain is not recorded anywhere.
 
-- A domain that does nothing else needs no instance. A static file is enough, and it may leave out `domain`: `{ "atoll": 1, "redirect_to": "alice.example" }`
+- A domain that does nothing else needs no instance. A static file is enough, and it may leave out `domain`: `{ "atoll": 2, "redirect_to": "alice.example" }`
 - Redirects can be chained. A client gives up after a few (Atoll follows five).
 - It does not affect those who already follow the redirecting domain, nor signatures, item ids or group membership.
 
@@ -58,8 +58,8 @@ A domain can point to another one in two independent ways.
 The new domain confirms the move by listing the old one in `moved_from` of its own instance document:
 
 ```json
-{ "atoll": 1, "domain": "old.example", "name": "Alice", "moved_to": "alice.example" }
-{ "atoll": 1, "domain": "alice.example", "name": "Alice", "moved_from": ["old.example"] }
+{ "atoll": 2, "domain": "old.example", "name": "Alice", "moved_to": "alice.example" }
+{ "atoll": 2, "domain": "alice.example", "name": "Alice", "moved_from": ["old.example"] }
 ```
 
 - A move that is not confirmed is ignored. Otherwise a domain could send its followers to someone who has nothing to do with it.
@@ -78,6 +78,7 @@ Every instance serves the protocol at the same fixed paths. They cannot be confi
 | `/feed.json` | The feed, including what is posted in groups |
 | `/followers.json` | Who follows the owner |
 | `/following.json` | How many people the owner follows, and optionally who |
+| `/profile.json` | The owner's profile details |
 | `/posts/{id}` | The page of an item; also the item's URL |
 | `/posts/{id}.json` | The item itself |
 | `/groups/{slug}` | The page of a group; also the group's URL |
@@ -163,7 +164,7 @@ Times are RFC 3339 and may carry fractional seconds. The standard JSON Feed fiel
 
 Members of `_atoll`, all optional:
 
-- `type`: a hint for rendering. Defined values are `note` (the default), `article` (long form, has a `title`), `reaction`, `follow` and `status` (a change to the author's personal status). An item of an unknown type is shown as far as possible, like a `note`, and the reader is told that the type is not supported. Types that start with `x-`, such as `x-recipe`, are free for anyone to use and will never be defined here. They are shown like a `note`, without such a hint.
+- `type`: a hint for rendering. Defined values are `note` (the default), `article` (long form, has a `title`), `reaction` and `follow`. An item of an unknown type is shown as far as possible, like a `note`, and the reader is told that the type is not supported. Types that start with `x-`, such as `x-recipe`, are free for anyone to use and will never be defined here. They are shown like a `note`, without such a hint.
 - `visibility`: `public` (the default) or `restricted`. It tells the reader whether the item was served to them because of who they are. It does not say who else can see the item. Any other value is treated as `restricted`.
 - `group`: the URL of the group the item is posted in.
 - `refs`: what the item refers to. Each entry has a `rel` and a `url`.
@@ -394,7 +395,7 @@ A group is identified by its URL on its owner's domain, `https://{owner}/groups/
 
 ```json
 {
-  "atoll": 1,
+  "atoll": 2,
   "id": "https://carol.example/groups/climbing",
   "name": "Climbing",
   "summary": "Weekend trips around the bay.",
@@ -430,6 +431,37 @@ A person learns they have been added or removed from the member list itself.
 ### Group Content
 
 A member posts in a group by publishing an item with `group` set. Each member's instance pulls every other member's feed with the `group` parameter. Replies to a group item are posted in the same group.
+
+## Profile
+
+`GET /profile.json` returns details about the owner beyond the instance document:
+
+```json
+{
+  "details": [
+    { "field": "alt-name", "value": "Ally" },
+    { "field": "gender", "value": "female" },
+    { "field": "birthday", "value": "1990-05-14", "visibility": "restricted" },
+    { "field": "location", "value": "Lisbon, Portugal" },
+    { "field": "hometown", "value": "Bristol, United Kingdom" },
+    { "field": "timezone", "value": "Europe/Lisbon" },
+    { "field": "job-title", "value": "Compiler engineer" },
+    { "field": "company", "value": "Acme" },
+    { "field": "school", "value": "University of Bristol" },
+    { "field": "major", "value": "Computer Science" },
+    { "field": "language", "value": "en" },
+    { "field": "language", "value": "pt" },
+    { "field": "link", "value": "https://github.com/alice" },
+    { "field": "link", "value": "mailto:alice@example.com" },
+    { "field": "x-favourite-crag", "label": "Favourite crag", "value": "Sintra, Portugal" }
+  ]
+}
+```
+
+- Details are in the order the owner gave them, and a field may appear any number of times.
+- Each detail has an audience of its own, as an item has (see Access Rules). The response holds the details the requester may see, and `visibility` is as for an item.
+- Values are free text, except: `gender` is `male`, `female` or any other text, shown as it is; `birthday` is a year, a month and day (`--05-14`) or a date; `timezone` is a name from the IANA time zone database; `language` is a BCP 47 tag; `link` is a URL.
+- Fields that start with `x-`, followed by lowercase letters, digits and `-`, are free for anyone to use and will never be defined here. Such a detail carries a `label`, shown as its name. Other unknown fields are ignored.
 
 ## Discovery
 

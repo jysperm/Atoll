@@ -5,7 +5,8 @@ import { ArrowLeft, CircleAlert, Ellipsis, ExternalLink, EyeOff, Globe, Users } 
 import { ApiError, call, errorMessage, useRefresh } from '../lib/api'
 import { displayName, personPath } from '../lib/format'
 import { useTab } from '../lib/tab'
-import type { Connection, FollowCounts, PostList } from '../lib/types'
+import type { Connection, FollowCounts, PersonDetail, PostList } from '../lib/types'
+import { DetailList } from '../components/Details'
 import { FollowNumbers } from '../components/Follows'
 import { LoadMore } from '../components/Layout'
 import { PostCard } from '../components/PostCard'
@@ -120,6 +121,12 @@ export function PersonPage() {
     enabled: !!person.data?.atoll,
     retry: false,
   })
+  const details = useQuery({
+    queryKey: ['person', 'details', address],
+    queryFn: () => call<{ details: PersonDetail[] }>('person_details', { domain: address }),
+    enabled: !!person.data?.atoll,
+    retry: false,
+  })
   const { fetchNextPage, hasNextPage, isFetchingNextPage } = posts
   const loadMore = useCallback(() => void fetchNextPage(), [fetchNextPage])
 
@@ -229,6 +236,7 @@ export function PersonPage() {
           {who.follows_you && <Badge>Follows you</Badge>}
         </div>
         {who.summary && <p className="mt-3 whitespace-pre-wrap text-[15px]">{who.summary}</p>}
+        {details.data && <DetailList details={details.data.details} domain={who.domain} own={who.self} />}
         {counts.data && <FollowNumbers domain={address} counts={counts.data} />}
         {who.moved_to && (
           <MovedNote name={displayName(who)}>

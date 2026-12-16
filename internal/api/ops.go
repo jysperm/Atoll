@@ -29,9 +29,23 @@ func New(a *app.App) *Registry {
 			return a.UpdateProfile(ctx, in)
 		})
 
+	type details struct {
+		Details []app.Detail `json:"details"`
+	}
+	add(r, "profile_details_get", "Get the owner's profile details, such as where they live or work, with who may see each.",
+		func(ctx context.Context, _ none) (details, error) {
+			return details{Details: a.OwnDetails(ctx)}, nil
+		}, readOnly())
+
+	add(r, "profile_details_set", "Replace the owner's profile details with this list, in the order to show them. A field can be given more than once. Nothing is published and nobody is told; to tell people of a change, write a post.",
+		func(ctx context.Context, in details) (details, error) {
+			list, err := a.SetDetails(ctx, in.Details)
+			return details{Details: list}, err
+		})
+
 	// --- The owner's content ---
 
-	add(r, "post_create", `Publish new content as the owner. Everything the owner publishes is a post: a short note, a long article, a photo, a reply to or comment on something, a change in their life.
+	add(r, "post_create", `Publish new content as the owner. Everything the owner publishes is a post: a short note, a long article, a photo, a reply to or comment on something.
 
 To reply to or comment on something, add a ref with rel "reply" and its URL (an Atoll post or any web page). A reply with no audience of its own goes to the same circle as what it replies to: the same group, or only the author when the original was restricted.
 
@@ -153,6 +167,15 @@ To follow a topic, ask again from time to time with since. To look around withou
 	add(r, "person_lookup", "Find out who is behind a domain: whether it runs Atoll, their name and summary, and how they relate to the owner. A domain can redirect, so the answer may be about another one: use the domain in it from there on.",
 		func(ctx context.Context, in domainInput) (*app.Connection, error) {
 			return a.LookupPerson(ctx, in.Domain)
+		}, readOnly())
+
+	type personDetails struct {
+		Details []app.PersonDetail `json:"details"`
+	}
+	add(r, "person_details", "Get a person's profile details, such as where they live or work, as far as the owner may see them. A link is verified when its page links back to the person's domain.",
+		func(ctx context.Context, in domainInput) (personDetails, error) {
+			list, err := a.PersonDetails(ctx, in.Domain)
+			return personDetails{Details: list}, err
 		}, readOnly())
 
 	type personPostsInput struct {
@@ -424,7 +447,8 @@ People are counted by the domains that signed the requests. Posts are often read
 	// --- For the site's visitors ---
 
 	type publicProfile struct {
-		Profile app.Profile `json:"profile"`
+		Profile app.Profile        `json:"profile"`
+		Details []app.PersonDetail `json:"details,omitempty"`
 		app.FollowCounts
 		FeedURL string `json:"feed_url"`
 	}
@@ -435,7 +459,7 @@ People are counted by the domains that signed the requests. Posts are often read
 			if err != nil {
 				return publicProfile{}, err
 			}
-			return publicProfile{Profile: profile, FollowCounts: *counts, FeedURL: a.BaseURL() + "/feed.json"}, nil
+			return publicProfile{Profile: profile, Details: a.PublicDetails(ctx), FollowCounts: *counts, FeedURL: a.BaseURL() + "/feed.json"}, nil
 		}, public())
 
 	type pageInput struct {
