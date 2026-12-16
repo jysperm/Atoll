@@ -439,8 +439,9 @@ const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'Jul
 
 // A birthday is a year, a month and day, or both: 1990, --05-14 or 1990-05-14.
 function BirthdayInput({ value, autoFocus, onChange }: { value: string; autoFocus?: boolean; onChange: (value: string) => void }) {
-  const m = /^(\d{4}|-)?-?(\d{2})?-?(\d{2})?$/.exec(value)
-  const [year, month, day] = [m?.[1] && m[1] !== '-' ? m[1] : '', m?.[2] ?? '', m?.[3] ?? '']
+  // A year being typed has fewer than four digits; saving tells if it is still short.
+  const m = /^(\d{1,4})?(?:-?-(\d{2})-(\d{2}))?$/.exec(value)
+  const [year, month, day] = [m?.[1] ?? '', m?.[2] ?? '', m?.[3] ?? '']
   const set = (y: string, mo: string, d: string) => {
     const date = mo && d ? `${mo}-${d}` : ''
     onChange(y && date ? `${y}-${date}` : date ? `--${date}` : y)
