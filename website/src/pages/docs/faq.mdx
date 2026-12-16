@@ -12,6 +12,12 @@ import { repo } from '../../lib/links'
 
 Yes. Each person runs their own instance of Atoll, and that is the point of it. There is no shared one to sign up on. The smallest rented Linux server is enough, and [setting it up](/docs/getting-started) takes a few minutes.
 
+### What does it cost?
+
+Atoll is free. You pay for the domain and the server.
+
+## Other networks
+
 ### How is it different from Mastodon?
 
 Mastodon consists of many servers that usually hold many people each. The administrators of your server can see your private posts, decide which other servers you can reach, and close your account. On Atoll there is one person per instance, so you are the administrator.
@@ -20,15 +26,13 @@ You can run a Mastodon server just for yourself, but it is built for communities
 
 ### How is it different from Bluesky?
 
-Bluesky lets you keep your data on a server of your choice, and you can use your domain as your name. What you see still comes through large services that collect everyone's posts. On Atoll your instance reads directly from the people you follow.
+Bluesky lets you keep your data on a server of your choice and use your domain as your name, but what you see still comes through large services that collect everyone's posts. Because the network is built around that public stream, posts are public by design and cryptographically signed so third parties can verify copies.
+
+On Atoll, your instance reads directly from the people you follow, with no middle layer. That makes private posts and private groups a built-in part of the network. Posts aren't signed either: your domain is the only authority for what you said, so once you delete something, a copy kept elsewhere can't be proved to be yours.
 
 ### Can I follow people on Mastodon, Bluesky or X?
 
 No. Atoll instances talk only to each other. The exception is the open web: anyone can follow your public posts in a feed reader, and blogs that support Webmention can reply to them.
-
-### What does it cost?
-
-Atoll is free. You pay for the domain and the server.
 
 ## Privacy and control
 
@@ -40,7 +44,9 @@ Pictures and other files don't have this protection yet: anyone who has the exac
 
 ### Can I really delete something?
 
-Nobody can load it from your instance any more, though the instance keeps a hidden copy for you. The instances that fetched it learn of this the next time they check, and Atoll erases their copy too. As everywhere, nothing can make someone forget what they already received.
+Nobody can load it from your instance any more, though the instance keeps a hidden copy for you. The instances that fetched it learn of this the next time they check, and Atoll erases their copy too.
+
+As everywhere, nothing can stop someone from keeping a copy of what they already received. Because Atoll does not sign individual posts, however, deleting a post removes its only authoritative source: nobody can prove that a copy they kept really came from you.
 
 ### Can someone else shut me out?
 
@@ -85,6 +91,24 @@ Then you lose your identity on Atoll, as you would lose a phone number. Your pos
 ### Can I change my domain later?
 
 You can tell your followers about the new one, and their instances offer to follow it. Followers, groups and posts don't move by themselves, so choose a domain you want to keep.
+
+### Can I use a domain that already has a website?
+
+Atoll expects a domain to itself, so using a subdomain is the simplest option.
+
+Common choices when your main domain already hosts a website or blog:
+
+- **Personal accounts**: `atoll.`, `social.`, `notes.`, `me.`, or `feed.` (for example, `atoll.alice.example`).
+- **Products and teams**: `team.`, `hq.`, or `news.` (for example, `team.acme.example`).
+
+If you want people who look up your main domain to find the subdomain automatically, serve a static JSON file at `https://alice.example/.well-known/atoll`:
+
+```json
+{
+  "atoll": 1,
+  "redirect_to": "atoll.alice.example"
+}
+```
 
 ### What if I lose my passkey?
 
