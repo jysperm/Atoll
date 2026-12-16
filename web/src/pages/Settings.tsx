@@ -276,7 +276,7 @@ function DiscoverySection() {
             </p>
           ))}
           <Button className="mt-3" onClick={() => setLeaving(true)}>
-            Switch off
+            Turn off
           </Button>
         </>
       ) : (
@@ -296,13 +296,13 @@ function DiscoverySection() {
               }
             }}
           >
-            Switch on
+            Turn on
           </Button>
           <p className="mt-3 text-[13px] text-muted">Needs about 240 MB of disk, and about 300 MB of memory while it is working.</p>
           <ErrorNote className="mt-3">{error}</ErrorNote>
         </>
       )}
-      <Confirm open={leaving} onClose={() => setLeaving(false)} title="Switch off discovery?" action="Switch off" onConfirm={() => set(false)}>
+      <Confirm open={leaving} onClose={() => setLeaving(false)} title="Turn off discovery?" action="Turn off" onConfirm={() => set(false)}>
         You can no longer search for posts beyond the people you follow. Yours drop out of the index within a week.
       </Confirm>
     </Section>

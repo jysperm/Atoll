@@ -100,7 +100,7 @@ func (a *App) stopDiscovery() error {
 }
 
 // useDiscovery returns discovery for use until done is called, or nil while it
-// is off. The context ends when it is switched off.
+// is off. The context ends when it is turned off.
 func (a *App) useDiscovery(ctx context.Context) (d *runningDiscovery, inner context.Context, done func()) {
 	a.discoveryMu.Lock()
 	defer a.discoveryMu.Unlock()
@@ -257,7 +257,7 @@ type DiscoveryNetwork struct {
 type DiscoveryState struct {
 	Enabled bool `json:"enabled"`
 	// Ready is false while the model is being downloaded.
-	Ready bool `json:"ready" jsonschema:"whether searching works yet; after switching on, a model has to be downloaded first"`
+	Ready bool `json:"ready" jsonschema:"whether searching works yet; after turning on, a model has to be downloaded first"`
 	// Progress and Problem are about the download.
 	Progress  float64            `json:"progress" jsonschema:"how much of the model has been downloaded, from 0 to 1"`
 	Problem   string             `json:"problem,omitempty" jsonschema:"why the last attempt to download the model failed; it is tried again every minute"`
@@ -296,8 +296,8 @@ func (d *runningDiscovery) ready() bool {
 	return !ok || m.Ready()
 }
 
-// SetDiscovery switches discovery on or off. The model and the index stay on
-// disk, so switching it on again costs nothing; what is out of date by then
+// SetDiscovery turns discovery on or off. The model and the index stay on
+// disk, so turning it on again costs nothing; what is out of date by then
 // expires as usual.
 func (a *App) SetDiscovery(ctx context.Context, enabled bool) (*DiscoveryState, error) {
 	value := ""
@@ -377,7 +377,7 @@ func (a *App) Discover(ctx context.Context, q DiscoverQuery) (*Discovered, error
 	d, ctx, done := a.useDiscovery(ctx)
 	defer done()
 	if d == nil {
-		return nil, &Error{Status: http.StatusConflict, Message: "discovery is off; the owner can switch it on in the settings"}
+		return nil, &Error{Status: http.StatusConflict, Message: "discovery is off; the owner can turn it on in the settings"}
 	}
 	if !d.ready() {
 		return nil, &Error{Status: http.StatusServiceUnavailable, Message: "discovery is still being set up; try again in a few minutes"}

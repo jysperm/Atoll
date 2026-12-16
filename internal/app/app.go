@@ -51,7 +51,7 @@ type App struct {
 	// found not to exist, or could not be checked; see checkReactions.
 	denied map[string]time.Time
 
-	// discovery is nil while the owner has it switched off.
+	// discovery is nil while the owner has it turned off.
 	discoveryMu       sync.Mutex
 	discovery         *runningDiscovery
 	wakeDiscovery     chan struct{}

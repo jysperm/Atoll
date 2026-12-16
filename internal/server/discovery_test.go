@@ -53,7 +53,7 @@ func (m *slowTopics) Download(context.Context) error {
 	return nil
 }
 
-// enableDiscovery reopens the instances with the stand-in and switches
+// enableDiscovery reopens the instances with the stand-in and turns
 // discovery on, with the first as the seed of the others.
 func (w *world) enableDiscovery(names ...string) {
 	w.t.Helper()
@@ -205,14 +205,14 @@ func TestDiscoverySwitch(t *testing.T) {
 	}
 
 	if st := must[*app.DiscoveryState](t)(alice.app.SetDiscovery(ctx, false)); !reflect.DeepEqual(*st, app.DiscoveryState{}) {
-		t.Errorf("state after switching off = %+v", st)
+		t.Errorf("state after turning off = %+v", st)
 	}
 	alice.app.StepDiscovery(ctx)
 	if res := w.fetch("GET", nodes, "", ""); res.StatusCode != http.StatusNotFound {
-		t.Errorf("after switching off, the index answered %d", res.StatusCode)
+		t.Errorf("after turning off, the index answered %d", res.StatusCode)
 	}
 	if st := must[*app.DiscoveryState](t)(alice.app.SetDiscovery(ctx, true)); st.Instances != 1 || st.Own != 1 {
-		t.Errorf("state after switching on again = %+v", st)
+		t.Errorf("state after turning on again = %+v", st)
 	}
 }
 

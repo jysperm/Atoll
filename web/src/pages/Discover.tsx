@@ -28,7 +28,7 @@ export function DiscoverPage() {
       {!state.data ? (
         state.isError ? <ErrorNote className="m-4">{errorMessage(state.error)}</ErrorNote> : <Loading />
       ) : !state.data.enabled ? (
-        <SwitchOn />
+        <TurnOn />
       ) : !state.data.ready ? (
         <Empty title="Getting ready" icon={<Compass className="size-5" />}>
           Your instance is downloading the model it needs to understand what posts are about. This happens once.
@@ -157,7 +157,7 @@ function SearchBox({ initial, onSearch }: { initial: string; onSearch: (query: s
   )
 }
 
-function SwitchOn() {
+function TurnOn() {
   const client = useQueryClient()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -179,7 +179,7 @@ function SwitchOn() {
       </p>
       <ErrorNote className="mt-3">{error}</ErrorNote>
       <Button className="mt-4" variant="primary" busy={busy} onClick={enable}>
-        Switch on discovery
+        Turn on discovery
       </Button>
     </Empty>
   )
