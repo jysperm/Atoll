@@ -406,7 +406,7 @@ type credentialInfo struct {
 
 func (s *Server) handleCredentials(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	passkeys, tokens := []credentialInfo{}, []credentialInfo{}
+	passkeys := []credentialInfo{}
 	rows, err := s.app.DB().QueryContext(ctx, `SELECT id, name, created_at, last_used_at FROM passkeys ORDER BY created_at`)
 	if err != nil {
 		s.fail(w, r, err)
@@ -421,20 +421,32 @@ func (s *Server) handleCredentials(w http.ResponseWriter, r *http.Request) {
 	}
 	rows.Close()
 
-	rows, err = s.app.DB().QueryContext(ctx, `SELECT id, name, created_at, last_used_at FROM tokens ORDER BY created_at DESC`)
+	agents := []agentInfo{}
+	rows, err = s.app.DB().QueryContext(ctx, `SELECT id, name, client_id, created_at, last_used_at FROM agents ORDER BY created_at DESC`)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	for rows.Next() {
-		var c credentialInfo
+		var a agentInfo
+		var client string
 		var created, used int64
-		rows.Scan(&c.ID, &c.Name, &created, &used)
-		c.CreatedAt, c.LastUsed = wire.FormatTime(created), wire.FormatTime(used)
-		tokens = append(tokens, c)
+		rows.Scan(&a.ID, &a.Name, &client, &created, &used)
+		a.CreatedAt, a.LastUsed = wire.FormatTime(created), wire.FormatTime(used)
+		a.Via = "token"
+		if client != "" {
+			a.Via = "oauth"
+		}
+		agents = append(agents, a)
 	}
 	rows.Close()
-	writeJSON(w, http.StatusOK, map[string]any{"passkeys": passkeys, "tokens": tokens})
+	writeJSON(w, http.StatusOK, map[string]any{"passkeys": passkeys, "agents": agents})
+}
+
+type agentInfo struct {
+	credentialInfo
+	// How it connected: "token", copied by the owner, or "oauth".
+	Via string `json:"via"`
 }
 
 func (s *Server) handlePasskeyDelete(w http.ResponseWriter, r *http.Request) {
@@ -455,22 +467,43 @@ func (s *Server) handleTokenCreate(w http.ResponseWriter, r *http.Request) {
 	if name == "" {
 		name = "Agent"
 	}
-	token := "atoll_" + randomToken(30)
-	_, err := s.app.DB().ExecContext(r.Context(),
-		`INSERT INTO tokens (id, hash, name, created_at) VALUES (?, ?, ?, ?)`,
-		app.NewID(12), hashToken(token), clipString(name, 100), s.app.Now().UnixMilli())
+	_, token, err := s.addAgent(r.Context(), clipString(name, 100), "")
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	// The token is shown once and never stored. It goes to the agent inside a
 	// short text the owner copies, which says where and how to use it.
-	writeJSON(w, http.StatusOK, map[string]string{"token": token, "name": name, "mcp_url": s.cfg.BaseURL() + "/mcp",
+	writeJSON(w, http.StatusOK, map[string]string{"token": token, "name": name, "mcp_url": s.mcpURL(),
 		"api_url": s.cfg.BaseURL() + "/api/"})
 }
 
-func (s *Server) handleTokenDelete(w http.ResponseWriter, r *http.Request) {
-	res, err := s.app.DB().ExecContext(r.Context(), `DELETE FROM tokens WHERE id = ?`, r.PathValue("id"))
+// addAgent records a newly connected agent. One the owner connects by hand,
+// with no OAuth client, gets an access token that does not expire; the others
+// get theirs from answerTokens.
+func (s *Server) addAgent(ctx context.Context, name, clientID string) (id, token string, err error) {
+	id = app.NewID(12)
+	tx, err := s.app.DB().BeginTx(ctx, nil)
+	if err != nil {
+		return "", "", err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `INSERT INTO agents (id, name, client_id, created_at) VALUES (?, ?, ?, ?)`,
+		id, name, clientID, s.app.Now().UnixMilli()); err != nil {
+		return "", "", err
+	}
+	if clientID == "" {
+		token = "atoll_" + randomToken(30)
+		if _, err := tx.ExecContext(ctx, `INSERT INTO agent_tokens (hash, agent_id, kind) VALUES (?, ?, 'access')`, hashToken(token), id); err != nil {
+			return "", "", err
+		}
+	}
+	return id, token, tx.Commit()
+}
+
+func (s *Server) handleAgentDelete(w http.ResponseWriter, r *http.Request) {
+	// Its tokens go with it.
+	res, err := s.app.DB().ExecContext(r.Context(), `DELETE FROM agents WHERE id = ?`, r.PathValue("id"))
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -482,17 +515,21 @@ func (s *Server) handleTokenDelete(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
+// validToken reports whether a token is a current access token.
 func (s *Server) validToken(ctx context.Context, token string) bool {
 	if token == "" {
 		return false
 	}
-	var id string
-	if s.app.DB().QueryRowContext(ctx, `SELECT id FROM tokens WHERE hash = ?`, hashToken(token)).Scan(&id) != nil {
+	var agent string
+	var expires int64
+	err := s.app.DB().QueryRowContext(ctx, `SELECT agent_id, expires_at FROM agent_tokens WHERE hash = ? AND kind = 'access'`,
+		hashToken(token)).Scan(&agent, &expires)
+	now := s.app.Now()
+	if err != nil || expires != 0 && expires <= now.UnixMilli() {
 		return false
 	}
-	now := s.app.Now()
-	s.app.DB().ExecContext(ctx, `UPDATE tokens SET last_used_at = ? WHERE id = ? AND last_used_at < ?`,
-		now.UnixMilli(), id, now.Add(-time.Minute).UnixMilli())
+	s.app.DB().ExecContext(ctx, `UPDATE agents SET last_used_at = ? WHERE id = ? AND last_used_at < ?`,
+		now.UnixMilli(), agent, now.Add(-time.Minute).UnixMilli())
 	return true
 }
 

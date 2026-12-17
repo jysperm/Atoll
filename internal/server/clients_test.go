@@ -34,9 +34,7 @@ func (in *instance) call(t *testing.T, method, path string, header http.Header, 
 // token gives a test an access token, as the settings page would.
 func (in *instance) token(t *testing.T) string {
 	t.Helper()
-	token := "atoll_" + randomToken(30)
-	_, err := in.app.DB().Exec(`INSERT INTO tokens (id, hash, name, created_at) VALUES (?, ?, 'test', 0)`,
-		app.NewID(12), hashToken(token))
+	_, token, err := in.srv.addAgent(ctx, "test", "")
 	check(t, err)
 	return token
 }

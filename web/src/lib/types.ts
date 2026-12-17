@@ -275,9 +275,14 @@ export interface Credential {
   last_used?: string
 }
 
+export interface Agent extends Credential {
+  // How it connected: with a key copied from Settings, or approved through OAuth.
+  via: 'token' | 'oauth'
+}
+
 export interface Credentials {
   passkeys: Credential[]
-  tokens: Credential[]
+  agents: Agent[]
 }
 
 export interface FollowCounts {

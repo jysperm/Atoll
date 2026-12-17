@@ -58,8 +58,8 @@ func (s *Server) newMCPHandler() http.Handler {
 			DisableLocalhostProtection: true,
 		})
 
-	// Agents are given a token by the owner, copied from the settings page;
-	// there is no OAuth flow to point them to.
+	// A token is either copied by the owner from the settings page, or
+	// obtained through OAuth (oauth.go), which the 401 points clients to.
 	verify := func(ctx context.Context, token string, _ *http.Request) (*auth.TokenInfo, error) {
 		if !s.validToken(ctx, token) {
 			return nil, auth.ErrInvalidToken
@@ -67,7 +67,8 @@ func (s *Server) newMCPHandler() http.Handler {
 		return &auth.TokenInfo{UserID: s.cfg.Domain}, nil
 	}
 	protected := auth.RequireBearerToken(verify, &auth.RequireBearerTokenOptions{
-		// Tokens last until the owner removes them.
+		ResourceMetadataURL: s.resourceMetadataURL(),
+		// validToken checks expiry itself, and copied tokens never expire.
 		AllowMissingExpiration: true,
 	})(handler)
 

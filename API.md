@@ -53,7 +53,7 @@ An error has a matching status and a message that can be shown to the user:
 An instance has one user, its owner. A request acts as the owner when it carries either of these:
 
 - **A session cookie**, for browsers. It is set by signing in with a passkey and lasts 90 days. Cross-site requests are refused.
-- **An access token**, for every other client, as `Authorization: Bearer {token}`. It can do everything the owner can and is valid until it is removed. The owner creates one in Settings.
+- **An access token**, for every other client, as `Authorization: Bearer {token}`. It can do everything the owner can. The owner creates one in Settings, valid until its agent is disconnected; or a client obtains one through OAuth, see below.
 
 `GET /api/session` needs no sign-in. Clients call it first, to learn whose instance this is and whether they are signed in:
 
@@ -83,11 +83,29 @@ An instance has one user, its owner. A request acts as the owner when it carries
 | `POST /api/auth/login/begin`, `…/finish` | Sign in with a passkey |
 | `POST /api/auth/register/begin`, `…/finish` | Add a passkey, as the owner or with the `token` of a setup link |
 | `POST /api/auth/logout` | End the session |
-| `GET /api/auth/credentials` | `passkeys` and `tokens`, each with `id`, `name`, `created_at` and `last_used?` |
-| `POST /api/auth/tokens` | Create an access token, given a `name?`. Returns `token`, shown only this once, `name`, `mcp_url` and `api_url` |
-| `DELETE /api/auth/tokens/{id}`, `DELETE /api/auth/passkeys/{id}` | Remove one |
+| `GET /api/auth/credentials` | `passkeys` and `agents`, each with `id`, `name`, `created_at` and `last_used?`; agents also with `via`, `token` or `oauth` |
+| `POST /api/auth/tokens` | Connect an agent with an access token that does not expire, given a `name?`. Returns `token`, shown only this once, `name`, `mcp_url` and `api_url` |
+| `DELETE /api/auth/agents/{id}`, `DELETE /api/auth/passkeys/{id}` | Remove one; a removed agent's tokens stop working |
 
 The passkey endpoints follow WebAuthn. `begin` returns `options` for the authenticator and a `ceremony` id; `finish` takes the authenticator's response as its body and the id as `?ceremony=`. Both steps of adding a passkey also take the setup link's `token` in the query, and the last one a `label` for the passkey and, during setup, the owner's `name`. See `web/src/lib/webauthn.ts`.
+
+### OAuth
+
+MCP clients that take only an address get a token through OAuth 2.1, as the MCP authorization spec describes. The instance is its own authorization server. There are no scopes: an approved client can do everything the owner can.
+
+| Endpoint | |
+|---|---|
+| `GET /.well-known/oauth-protected-resource/mcp` | Resource metadata (RFC 9728), also at `/.well-known/oauth-protected-resource`. A request to `/mcp` without a valid token is answered `401` with its address in `WWW-Authenticate` |
+| `GET /.well-known/oauth-authorization-server` | Authorization server metadata (RFC 8414) |
+| `POST /oauth/register` | Dynamic client registration (RFC 7591). Clients are public unless they ask for `client_secret_post` or `client_secret_basic` |
+| `GET /oauth/authorize` | The consent page, where the owner signs in and approves or denies |
+| `POST /oauth/token` | `authorization_code` and `refresh_token` grants |
+
+- A client can also identify itself with a client ID metadata document: an https URL as its `client_id`, which the instance reads.
+- PKCE with `S256` is required. `resource`, if given, must be the instance's `/mcp`. The answer to the client carries `iss` (RFC 9207).
+- Access tokens last 30 days, refresh tokens 180 days. A refresh token works once, and using it replaces the access token too.
+- Each approval is a separate agent in Settings.
+- The consent page uses `GET /api/oauth/request?{query}`, which checks the request and returns `name`, `redirect` (the host the browser goes back to), `local?` and `described_at?`, and `POST /api/oauth/authorize` with `query` and `approve`, which returns the `redirect` to send the browser to.
 
 ## Objects
 

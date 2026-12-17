@@ -8,7 +8,7 @@ import { SideProvider } from './lib/side'
 import { ViewerContext, type Viewer } from './lib/viewer'
 import { OwnerOnly, Panel, SiteLayout } from './components/Layout'
 import { Button, ErrorNote, Spinner, ToastProvider } from './components/ui'
-import { LoginPage, SetupPage } from './pages/Auth'
+import { ConsentPage, LoginPage, SetupPage } from './pages/Auth'
 import { DiscoverPage } from './pages/Discover'
 import { GroupPage } from './pages/Group'
 import { GroupsPage, ManageGroupsPage } from './pages/Groups'
@@ -77,6 +77,7 @@ function App() {
         <Routes>
           <Route path="/setup" element={<SetupPage needed={needsSetup} />} />
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/oauth/authorize" element={<ConsentPage />} />
 
           <Route element={<SiteLayout />}>
             <Route path={viewer.profilePath} element={<ProfilePage />} />

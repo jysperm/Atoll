@@ -119,7 +119,7 @@ Discovery finds public posts on a topic, from anyone in the network, without a c
 ## Agents
 
 - Every feature is exposed through MCP, and every operation must be doable through MCP. The typical setup is the user adding the instance's MCP to the Claude or Codex subscription they run on their own computer. Each operation is defined once and serves both MCP and the web interface.
-- There is one way to connect an agent: the user copies a short text from the web interface, holding the instance's address and an access token, and pastes it to the agent. An agent can do everything the owner can; there are no narrower permissions.
+- There are two ways to connect an agent. In apps that take only an address, such as Claude, ChatGPT, Gemini and Grok, the user adds the instance's MCP address and approves the agent on the instance (OAuth). For tools such as Claude Code and Codex, the user copies a short text from the web interface, holding the instance's address and an access token, and pastes it to the agent. Either way an agent can do everything the owner can; there are no narrower permissions. Each connected agent is listed in the settings, where it can be disconnected.
 - Agents can import a user's history from other platforms, or their own notes, to solve cold start. Importing is left to agents; there is no import screen.
 
 ### Timeline Curation

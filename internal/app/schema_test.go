@@ -104,3 +104,30 @@ func TestDataFromALaterVersion(t *testing.T) {
 		t.Errorf("the error does not name the copy to go back to: %v", err)
 	}
 }
+
+// Tokens copied to agents before OAuth keep working, as agents of their own.
+func TestMigrateTokensToAgents(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "atoll.db")
+	db := openTestDB(t, path)
+	all := migrations
+	defer func() { migrations = all }()
+	migrations = all[:len(all)-1]
+	if err := migrate(ctx, db, path); err != nil {
+		t.Fatal(err)
+	}
+	exec(t, db, `INSERT INTO tokens (id, hash, name, created_at, last_used_at) VALUES ('t1', 'h1', 'Claude Code', 5, 7)`)
+	migrations = all
+	if err := migrate(ctx, db, path); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, db, `SELECT COUNT(*) FROM agents a JOIN agent_tokens k ON k.agent_id = a.id
+		WHERE a.id = 't1' AND a.name = 'Claude Code' AND a.client_id = '' AND a.created_at = 5 AND a.last_used_at = 7
+		AND k.hash = 'h1' AND k.kind = 'access' AND k.expires_at = 0`); n != 1 {
+		t.Error("the token did not become an agent")
+	}
+	exec(t, db, `DELETE FROM agents`)
+	if n := count(t, db, `SELECT COUNT(*) FROM agent_tokens`); n != 0 {
+		t.Error("tokens outlive their agent")
+	}
+}

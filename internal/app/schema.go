@@ -385,6 +385,47 @@ CREATE TABLE link_checks (
 );
 `, `
 ALTER TABLE peers ADD COLUMN profile TEXT NOT NULL DEFAULT '';
+`, `
+-- An agent the owner connected, by copying a token to it or through OAuth.
+-- A copied token becomes an agent with one access token that never expires.
+CREATE TABLE agents (
+  id           TEXT PRIMARY KEY,
+  name         TEXT NOT NULL DEFAULT '',
+  -- The OAuth client it connected through; empty for a copied token.
+  client_id    TEXT NOT NULL DEFAULT '',
+  created_at   INTEGER NOT NULL,
+  last_used_at INTEGER NOT NULL DEFAULT 0
+);
+INSERT INTO agents (id, name, created_at, last_used_at) SELECT id, name, created_at, last_used_at FROM tokens;
+
+-- Only hashes are stored.
+CREATE TABLE agent_tokens (
+  hash       TEXT PRIMARY KEY,
+  agent_id   TEXT NOT NULL REFERENCES agents (id) ON DELETE CASCADE,
+  kind       TEXT NOT NULL,              -- access, refresh
+  expires_at INTEGER NOT NULL DEFAULT 0  -- 0: never
+);
+CREATE INDEX agent_tokens_agent ON agent_tokens (agent_id);
+INSERT INTO agent_tokens (hash, agent_id, kind) SELECT hash, id, 'access' FROM tokens;
+DROP TABLE tokens;
+
+-- Clients that registered dynamically, and the last copy of each client
+-- metadata document read.
+CREATE TABLE oauth_clients (
+  id            TEXT PRIMARY KEY,
+  name          TEXT NOT NULL DEFAULT '',
+  redirect_uris TEXT NOT NULL,             -- JSON array
+  secret_hash   TEXT NOT NULL DEFAULT '',  -- empty for a public client
+  created_at    INTEGER NOT NULL           -- for a metadata document: when it was read
+);
+
+CREATE TABLE oauth_codes (
+  hash         TEXT PRIMARY KEY,
+  client_id    TEXT NOT NULL,
+  redirect_uri TEXT NOT NULL,
+  challenge    TEXT NOT NULL,
+  expires_at   INTEGER NOT NULL
+);
 `}
 
 // migrate brings the database at path up to date, after copying it: an older

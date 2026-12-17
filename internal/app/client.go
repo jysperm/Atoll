@@ -194,6 +194,20 @@ func (a *App) getJSON(ctx context.Context, rawURL string, signed bool, out any) 
 	return res.StatusCode, nil
 }
 
+// FetchJSON reads a JSON document from anywhere on the public internet,
+// unsigned and without following redirects, as an OAuth client's metadata
+// document is read.
+func (a *App) FetchJSON(ctx context.Context, rawURL string, out any) error {
+	status, err := a.getJSON(ctx, rawURL, false, out)
+	if err != nil {
+		return err
+	}
+	if status != http.StatusOK {
+		return fmt.Errorf("%s answered %d", rawURL, status)
+	}
+	return nil
+}
+
 type Peer struct {
 	Domain string
 	// The version of the protocol it speaks, or 0 if it is not an Atoll instance.

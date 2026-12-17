@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
-import { useQueryClient } from '@tanstack/react-query'
-import { Fingerprint } from 'lucide-react'
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Fingerprint, ShieldCheck } from 'lucide-react'
 import { errorMessage, request } from '../lib/api'
 import { useViewer } from '../lib/viewer'
 import { passkeysSupported, registerPasskey, signInWithPasskey } from '../lib/webauthn'
 import { Panel } from '../components/Layout'
-import { Button, ErrorNote, Field, Input } from '../components/ui'
+import { Button, ErrorNote, Field, Input, Loading, useTitle } from '../components/ui'
 
 // Only paths on this site are followed after signing in.
 function safeNext(value: string | null, fallback: string): string {
@@ -127,6 +127,94 @@ export function LoginPage() {
       <Link to={viewer.profilePath} className="mt-4 block text-center text-sm text-muted hover:text-ink">
         Back to the site
       </Link>
+    </Panel>
+  )
+}
+
+// The consent step of OAuth, where an app the owner added a connector to (in
+// Claude, ChatGPT and the like) asks to act for them. The server checks the
+// request; this page passes its query on unchanged.
+export function ConsentPage() {
+  const viewer = useViewer()
+  const query = useLocation().search.replace(/^\?/, '')
+  const [busy, setBusy] = useState('')
+  const [error, setError] = useState('')
+  useTitle('Approve access')
+
+  const asking = useQuery({
+    queryKey: ['oauth-request', query],
+    queryFn: () => request<{ name: string; redirect: string; local?: boolean; described_at?: string }>('GET', '/api/oauth/request?' + query),
+    enabled: viewer.owner,
+    retry: false,
+    staleTime: Infinity,
+  })
+
+  if (!viewer.owner) {
+    return (
+      <Panel title="Sign in to continue" subtitle={<>An app is asking for access to <b className="font-semibold text-ink">{viewer.domain}</b>.</>}>
+        <SignIn onDone={() => {}} />
+      </Panel>
+    )
+  }
+  if (asking.isLoading) {
+    return (
+      <Panel title="Approve access">
+        <Loading />
+      </Panel>
+    )
+  }
+  if (!asking.data) {
+    return (
+      <Panel title="This request cannot be approved">
+        <ErrorNote>{errorMessage(asking.error)}</ErrorNote>
+        <p className="mt-3 text-sm text-muted">Nothing was shared. Close this page and start again from the app.</p>
+      </Panel>
+    )
+  }
+
+  const decide = async (approve: boolean) => {
+    setBusy(approve ? 'approve' : 'deny')
+    setError('')
+    try {
+      const out = await request<{ redirect: string }>('POST', '/api/oauth/authorize', { query, approve })
+      window.location.href = out.redirect
+    } catch (err) {
+      setError(errorMessage(err))
+      setBusy('')
+    }
+  }
+
+  const app = asking.data
+  return (
+    <Panel title="Approve access" subtitle={<><b className="font-semibold text-ink">{app.name}</b> wants to act for you on {viewer.domain}.</>}>
+      <div className="flex gap-3 rounded-2xl bg-sunken p-3.5 text-sm text-soft">
+        <ShieldCheck className="mt-0.5 size-5 shrink-0 text-accent" />
+        <p>
+          It will be able to do everything you can do here: read your timeline and restricted posts, publish and delete as you, follow people and manage your groups. You
+          can disconnect it in Settings at any time.
+        </p>
+      </div>
+      <p className="mt-3 text-[13px] text-muted">
+        {app.local ? (
+          <>
+            After you decide, you go back to an app on this device, at <b className="font-medium text-soft">{app.redirect}</b>.
+          </>
+        ) : (
+          <>
+            After you decide, you go back to <b className="font-medium text-soft">{app.redirect}</b>.
+          </>
+        )}
+        {app.described_at && app.described_at !== app.redirect && <> The app is described at {app.described_at}.</>} Approve only if you started this yourself.
+      </p>
+      <ErrorNote className="mt-3">{error}</ErrorNote>
+      <div className="mt-5 flex gap-2">
+        <Button className="flex-1" busy={busy === 'deny'} disabled={!!busy} onClick={() => decide(false)}>
+          Deny
+        </Button>
+        <Button variant="primary" className="flex-1" busy={busy === 'approve'} disabled={!!busy} onClick={() => decide(true)}>
+          Approve
+        </Button>
+      </div>
     </Panel>
   )
 }

@@ -92,7 +92,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/auth/debug-login", s.handleDebugLogin)
 	mux.HandleFunc("GET /api/auth/credentials", s.owner(s.handleCredentials))
 	mux.HandleFunc("POST /api/auth/tokens", s.owner(s.handleTokenCreate))
-	mux.HandleFunc("DELETE /api/auth/tokens/{id}", s.owner(s.handleTokenDelete))
+	mux.HandleFunc("DELETE /api/auth/agents/{id}", s.owner(s.handleAgentDelete))
+	mux.HandleFunc("GET /api/oauth/request", s.owner(s.handleOAuthRequest))
+	mux.HandleFunc("POST /api/oauth/authorize", s.owner(s.handleOAuthAuthorize))
 	mux.HandleFunc("DELETE /api/auth/passkeys/{id}", s.owner(s.handlePasskeyDelete))
 	mux.HandleFunc("POST /api/upload", s.owner(s.handleUpload))
 	mux.HandleFunc("POST /api/{op}", s.handleOp)
@@ -100,7 +102,15 @@ func (s *Server) Handler() http.Handler {
 		writeError(w, http.StatusNotFound, "no such endpoint")
 	})
 
+	// MCP, and the OAuth endpoints MCP clients use to get a token.
 	mux.Handle("/mcp", s.mcp)
+	mux.HandleFunc("GET /.well-known/oauth-protected-resource", s.handleResourceMetadata)
+	mux.HandleFunc("GET /.well-known/oauth-protected-resource/mcp", s.handleResourceMetadata)
+	mux.HandleFunc("GET /.well-known/oauth-authorization-server", s.handleAuthServerMetadata)
+	mux.HandleFunc("POST /oauth/register", s.handleOAuthRegister)
+	mux.HandleFunc("POST /oauth/token", s.handleOAuthToken)
+	mux.HandleFunc("OPTIONS /oauth/", s.handleCORSPreflight)
+	mux.HandleFunc("OPTIONS /.well-known/", s.handleCORSPreflight)
 
 	// The website.
 	mux.HandleFunc("/", s.handlePage)

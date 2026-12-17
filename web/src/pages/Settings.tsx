@@ -9,7 +9,7 @@ import { call, errorMessage, request, upload } from '../lib/api'
 import { commonLanguages, definedFields, fieldName, languageName, timeZones } from '../lib/details'
 import { cx, fullTime, plural, timeAgo } from '../lib/format'
 import { useDiscovery } from '../lib/discovery'
-import type { AudienceKind, Credential, Credentials, CurationState, Detail, DiscoveryState, Group, Profile } from '../lib/types'
+import type { Agent, AudienceKind, Credential, Credentials, CurationState, Detail, DiscoveryState, Group, Profile } from '../lib/types'
 import { releasesURL, useViewer } from '../lib/viewer'
 import { passkeysSupported, registerPasskey } from '../lib/webauthn'
 import { DownloadProgress } from '../components/DownloadProgress'
@@ -733,12 +733,13 @@ function AgentsSection() {
   const viewer = useViewer()
   const client = useQueryClient()
   const credentials = useCredentials()
-  const [naming, setNaming] = useState(false)
+  const [connecting, setConnecting] = useState(false)
+  const [withKey, setWithKey] = useState(false)
   const [name, setName] = useState('')
   const [created, setCreated] = useState<{ token: string; mcp_url: string; api_url: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [removing, setRemoving] = useState<Credential | null>(null)
+  const [removing, setRemoving] = useState<Agent | null>(null)
 
   const create = async () => {
     setBusy(true)
@@ -755,11 +756,15 @@ function AgentsSection() {
     }
   }
   const close = () => {
-    setNaming(false)
+    setConnecting(false)
+    setWithKey(false)
     setCreated(null)
+    setError('')
   }
 
   const data = credentials.data
+  const mcpURL = viewer.baseURL + '/mcp'
+  const claudeCodeCommand = `claude mcp add --transport http atoll ${mcpURL}`
   const text = created ? agentText(viewer.domain, created) : ''
   return (
     <section id="agents" className="scroll-mt-14 border-b border-line px-4 py-6 sm:px-6">
@@ -767,28 +772,28 @@ function AgentsSection() {
         <h2 className="flex items-center gap-2 text-[15px] font-semibold">
           <Bot className="size-4.5 text-accent" /> Agents <ExpBadge />
         </h2>
-        <Button size="sm" onClick={() => setNaming(true)}>
+        <Button size="sm" onClick={() => setConnecting(true)}>
           Connect an agent
         </Button>
       </div>
       <p className="mt-1 text-sm text-muted">
-        Everything you can do here, an agent can do for you over MCP: publish, read and arrange your timeline, manage groups, import your history. Connecting one gives you a short text to paste to it.
+        Everything you can do here, an agent can do for you over MCP: publish, read and arrange your timeline, manage groups, import your history.
       </p>
       {!data ? (
         <Loading />
-      ) : data.tokens.length === 0 ? (
+      ) : data.agents.length === 0 ? (
         <p className="mt-4 text-[13px] text-muted">No agent is connected yet.</p>
       ) : (
         <div className="mt-3 divide-y divide-line">
-          {data.tokens.map((token) => (
-            <CredentialRow key={token.id} item={token} icon={<Bot className="size-4" />} onDelete={() => setRemoving(token)} />
+          {data.agents.map((agent) => (
+            <CredentialRow key={agent.id} item={agent} icon={<Bot className="size-4" />} onDelete={() => setRemoving(agent)} />
           ))}
         </div>
       )}
 
       <TimelineInstructions />
 
-      <Dialog open={naming} onClose={close} title={created ? 'Paste this to your agent' : 'Connect an agent'} wide={!!created}>
+      <Dialog open={connecting} onClose={close} title={created ? 'Paste this to your agent' : 'Connect an agent'} wide={!!created}>
         {created ? (
           <>
             <p className="mb-3 text-sm text-soft">It holds a key that lets the agent do everything you can do here. It is shown only this once.</p>
@@ -802,15 +807,46 @@ function AgentsSection() {
           </>
         ) : (
           <>
-            <Field label="Which agent is it for?" hint="So you can tell it apart here, and remove its access later.">
-              <Input value={name} onChange={(event) => setName(event.target.value)} placeholder="Claude Code on my laptop" autoFocus maxLength={100} onKeyDown={(event) => event.key === 'Enter' && name.trim() && create()} />
-            </Field>
+            <p className="text-sm text-soft">
+              In Claude, ChatGPT, Gemini, Grok, Claude Code, Codex and most other apps with MCP, add this address as a custom connector or MCP server. It will send you here to
+              approve it.
+            </p>
+            <div className="mt-3 flex items-center gap-2">
+              <code className="min-w-0 flex-1 truncate rounded-xl border border-line bg-sunken px-3 py-2 font-mono text-[13px]">{mcpURL}</code>
+              <CopyButton value={mcpURL} />
+            </div>
+            <p className="mt-4 mb-2 text-[13px] text-muted">In Claude Code:</p>
+            <div className="flex items-center gap-2">
+              <code className="min-w-0 flex-1 truncate rounded-xl border border-line bg-sunken px-3 py-2 font-mono text-[13px]">{claudeCodeCommand}</code>
+              <CopyButton value={claudeCodeCommand} />
+            </div>
+
+            {withKey ? (
+              <div className="mt-6 border-t border-line pt-5">
+                <p className="mb-3 text-sm text-soft">For an agent that cannot send you to a browser, such as one running on a server, get a short text with a key of its own to paste to it.</p>
+                <Field label="Which agent is it for?" hint="So you can tell it apart here, and remove its access later.">
+                  <Input value={name} onChange={(event) => setName(event.target.value)} placeholder="Agent on my server" maxLength={100} autoFocus onKeyDown={(event) => event.key === 'Enter' && name.trim() && create()} />
+                </Field>
+              </div>
+            ) : (
+              <button type="button" className="mt-5 text-[13px] text-accent hover:underline" onClick={() => setWithKey(true)}>
+                Connect with a key instead
+              </button>
+            )}
             <ErrorNote className="mt-3">{error}</ErrorNote>
             <div className="mt-5 flex justify-end gap-2">
-              <Button onClick={close}>Cancel</Button>
-              <Button variant="primary" busy={busy} disabled={!name.trim()} onClick={create}>
-                Continue
-              </Button>
+              {withKey ? (
+                <>
+                  <Button onClick={close}>Cancel</Button>
+                  <Button variant="primary" busy={busy} disabled={!name.trim()} onClick={create}>
+                    Continue
+                  </Button>
+                </>
+              ) : (
+                <Button variant="primary" onClick={close}>
+                  Done
+                </Button>
+              )}
             </div>
           </>
         )}
@@ -821,11 +857,11 @@ function AgentsSection() {
         title={`Disconnect ${removing?.name ?? ''}?`}
         action="Disconnect"
         onConfirm={async () => {
-          await request('DELETE', '/api/auth/tokens/' + encodeURIComponent(removing!.id))
+          await request('DELETE', '/api/auth/agents/' + encodeURIComponent(removing!.id))
           await client.invalidateQueries({ queryKey: ['credentials'] })
         }}
       >
-        Its key stops working at once.
+        {removing?.via === 'oauth' ? 'It loses access at once. To use it again, connect it again from the app.' : 'Its key stops working at once.'}
       </Confirm>
     </section>
   )
