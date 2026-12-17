@@ -36,12 +36,14 @@ Usage:
   atoll version
 
 Flags (each can also be set through the environment):
-  --domain  ATOLL_DOMAIN   the domain this instance is, such as alice.example (required)
-  --data    ATOLL_DATA     directory for the database, media and certificates (default "data")
-  --seeds   ATOLL_SEEDS    instances to find others through when discovery is on, in addition to the
-                           people you know, separated by commas (default "atoll.land")
-  --listen  ATOLL_LISTEN   serve plain HTTP on this address, behind a reverse proxy that handles HTTPS.
-                           Without it the instance serves HTTPS on :443 and gets its own certificate.
+  --domain        ATOLL_DOMAIN        the domain this instance is, such as alice.example (required)
+  --data          ATOLL_DATA          directory for the database, media and certificates (default "data")
+  --seeds         ATOLL_SEEDS         instances to find others through when discovery is on, in addition to the
+                                      people you know, separated by commas (default "atoll.land")
+  --listen        ATOLL_LISTEN        serve plain HTTP on this address, behind a reverse proxy that handles HTTPS.
+                                      Without it the instance serves HTTPS on :443 and gets its own certificate.
+  --profile-path  ATOLL_PROFILE_PATH  path for the owner's profile page, such as /profile (default "/").
+                                      When set to another path, "/" answers 404 so another website can use it.
 
 For development and testing, never on the internet:
   --debug-localhost  ATOLL_DEBUG_LOCALHOST  plain HTTP, a domain such as localhost:8081, and
@@ -78,6 +80,7 @@ func main() {
 	flags.StringVar(&cfg.Domain, "domain", os.Getenv("ATOLL_DOMAIN"), "")
 	flags.StringVar(&cfg.DataDir, "data", os.Getenv("ATOLL_DATA"), "")
 	flags.StringVar(&cfg.Listen, "listen", os.Getenv("ATOLL_LISTEN"), "")
+	flags.StringVar(&cfg.ProfilePath, "profile-path", os.Getenv("ATOLL_PROFILE_PATH"), "")
 	flags.BoolVar(&cfg.DebugLocalhost, "debug-localhost", os.Getenv("ATOLL_DEBUG_LOCALHOST") != "", "")
 	flags.BoolVar(&cfg.DebugNoAuth, "debug-no-auth", os.Getenv("ATOLL_DEBUG_NO_AUTH") != "", "")
 	seeds, seedsSet := os.LookupEnv("ATOLL_SEEDS")

@@ -10,7 +10,7 @@ export function ThreadPage() {
   const navigate = useNavigate()
   const params = useParams()
   const url = urlAt(viewer.baseURL, 'posts', params.id ?? '', params.domain)
-  const home = viewer.owner ? '/timeline' : '/'
+  const home = viewer.owner ? '/timeline' : viewer.profilePath
   const title = useThread(url, false).data?.post.title
   return (
     <>

@@ -4,6 +4,8 @@ package config
 import (
 	"errors"
 	"net"
+	"path"
+	"slices"
 	"strings"
 	"time"
 )
@@ -16,6 +18,10 @@ type Config struct {
 	// Listen is a plain HTTP address for running behind a reverse proxy.
 	// When empty the instance serves HTTPS on :443 and obtains its own certificate.
 	Listen string
+	// ProfilePath is where the owner's public profile page is served, "/" by default.
+	// Setting it to another path such as "/profile" leaves "/" free when the domain
+	// also hosts another website.
+	ProfilePath string
 	// DebugLocalhost switches federation to plain HTTP and allows loopback
 	// addresses, so several instances can talk to each other on one machine.
 	DebugLocalhost bool
@@ -26,6 +32,12 @@ type Config struct {
 	// Seeds are instances to find others through when discovery is on, in
 	// addition to the people the owner knows.
 	Seeds []string
+}
+
+var reservedProfileRoots = []string{
+	"api", "assets", "discover", "discovery", "groups", "insights",
+	"login", "manage-groups", "mcp", "media", "notifications",
+	"people", "posts", "settings", "setup", "timeline", "webmention",
 }
 
 func (c *Config) Validate() error {
@@ -51,12 +63,36 @@ func (c *Config) Validate() error {
 	if c.DebugNoAuth && !c.DebugLocalhost {
 		return errors.New("--debug-no-auth is allowed only with --debug-localhost")
 	}
+	if err := c.validateProfilePath(); err != nil {
+		return err
+	}
 	if c.DataDir == "" {
 		c.DataDir = "data"
 	}
 	if c.PollInterval <= 0 {
 		c.PollInterval = 5 * time.Minute
 	}
+	return nil
+}
+
+func (c *Config) validateProfilePath() error {
+	p := strings.TrimSpace(c.ProfilePath)
+	if p == "" || p == "/" {
+		c.ProfilePath = "/"
+		return nil
+	}
+	if strings.ContainsAny(p, " ?#\t\r\n") || !strings.HasPrefix(p, "/") {
+		return errors.New("--profile-path must be a clean path starting with /, such as /profile")
+	}
+	p = strings.TrimRight(p, "/")
+	if p == "" || path.Clean(p) != p {
+		return errors.New("--profile-path must be a clean path starting with /, such as /profile")
+	}
+	first, _, _ := strings.Cut(strings.TrimPrefix(p, "/"), "/")
+	if strings.HasPrefix(first, ".") || path.Ext(first) != "" || slices.Contains(reservedProfileRoots, first) {
+		return errors.New("--profile-path cannot use a path reserved by Atoll")
+	}
+	c.ProfilePath = p
 	return nil
 }
 
@@ -70,6 +106,14 @@ func (c *Config) Scheme() string {
 // BaseURL is the origin of this instance, with no trailing slash.
 func (c *Config) BaseURL() string {
 	return c.Scheme() + "://" + c.Domain
+}
+
+// ProfileURL is the public address of the owner's profile page.
+func (c *Config) ProfileURL() string {
+	if c.ProfilePath == "" || c.ProfilePath == "/" {
+		return c.BaseURL() + "/"
+	}
+	return c.BaseURL() + c.ProfilePath
 }
 
 // Hostname is the domain without any port.

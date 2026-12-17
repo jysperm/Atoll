@@ -5,6 +5,7 @@ export interface Person {
   name?: string
   avatar?: string
   summary?: string
+  profile?: string
 }
 
 export interface Profile {
@@ -259,6 +260,7 @@ export interface Session {
   no_auth: boolean
   domain: string
   base_url: string
+  profile_path: string
   profile: Profile
   unread?: number
   version?: string

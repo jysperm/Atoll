@@ -28,10 +28,18 @@ const nav = [
 const bar = ['/timeline', '/groups', '/', '/notifications'].map((to) => nav.find((item) => item.to === to)!)
 const more = nav.filter((item) => !bar.includes(item))
 
+function navTarget(item: (typeof nav)[number], profilePath: string): string {
+  return item.icon ? item.to : profilePath
+}
+
 function useActive() {
+  const viewer = useViewer()
   const { pathname } = useLocation()
   const section = inGroups(pathname) ? '/groups' : /^\/people\/[^/]+\/posts\//.test(pathname) ? '' : pathname
-  return (item: (typeof nav)[number]) => section === item.to || (item.to !== '/' && section.startsWith(item.to + '/'))
+  return (item: (typeof nav)[number]) => {
+    const to = navTarget(item, viewer.profilePath)
+    return section === to || (item.icon !== undefined && section.startsWith(to + '/'))
+  }
 }
 
 function NavIcon({ item, size }: { item: (typeof nav)[number]; size: number }) {
@@ -60,12 +68,13 @@ export function OwnerLayout() {
         </Link>
         <nav className="flex flex-col gap-0.5">
           {nav.map((item) => {
+            const to = navTarget(item, viewer.profilePath)
             const label = item.label ?? displayName(viewer.profile)
             return (
               <NavLink
                 key={item.to}
-                to={item.to}
-                end={item.to === '/'}
+                to={to}
+                end={!item.icon}
                 title={label}
                 className={cx(
                   'flex h-11 items-center justify-center gap-3.5 rounded-full text-[15.5px] transition-colors full:justify-start full:px-3.5',
@@ -111,8 +120,8 @@ export function OwnerLayout() {
         {bar.map((item) => (
           <NavLink
             key={item.to}
-            to={item.to}
-            end={item.to === '/'}
+            to={navTarget(item, viewer.profilePath)}
+            end={!item.icon}
             aria-label={item.label ?? displayName(viewer.profile)}
             className={cx('flex h-13 flex-1 items-center justify-center', active(item) ? 'text-accent' : 'text-muted')}
           >

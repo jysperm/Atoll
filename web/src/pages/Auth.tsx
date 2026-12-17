@@ -124,7 +124,7 @@ export function LoginPage() {
   return (
     <Panel title="Sign in" subtitle={<>Only the owner of <b className="font-semibold text-ink">{viewer.domain}</b> signs in here.</>}>
       <SignIn onDone={() => navigate(next, { replace: true })} />
-      <Link to="/" className="mt-4 block text-center text-sm text-muted hover:text-ink">
+      <Link to={viewer.profilePath} className="mt-4 block text-center text-sm text-muted hover:text-ink">
         Back to the site
       </Link>
     </Panel>

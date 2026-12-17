@@ -57,7 +57,7 @@ func (a *App) LookupPerson(ctx context.Context, domain string) (*Connection, err
 		}
 		return nil, &Error{Status: 502, Message: "could not reach " + domain}
 	}
-	c := a.connection(ctx, Person{Domain: peer.Domain, Name: peer.Name, Avatar: peer.Avatar, Summary: peer.Summary}, peer.Atoll != 0)
+	c := a.connection(ctx, Person{Domain: peer.Domain, Name: peer.Name, Avatar: peer.Avatar, Summary: peer.Summary, Profile: peer.Profile}, peer.Atoll != 0)
 	return &c, nil
 }
 

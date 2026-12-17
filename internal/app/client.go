@@ -201,6 +201,7 @@ type Peer struct {
 	Name    string
 	Summary string
 	Avatar  string
+	Profile string
 	// Domains this one points to, as its instance document says. See
 	// resolvePeer for the first; the second is only shown to the owner, and
 	// only known here once the new domain has confirmed it.
@@ -213,13 +214,17 @@ type Peer struct {
 func (a *App) peer(ctx context.Context, domain string, maxAge time.Duration) (*Peer, error) {
 	if a.isSelf(domain) {
 		profile := a.Profile(ctx)
-		return &Peer{Domain: domain, Atoll: wire.Version, Name: profile.Name, Summary: profile.Summary, Avatar: profile.Avatar}, nil
+		p := &Peer{Domain: domain, Atoll: wire.Version, Name: profile.Name, Summary: profile.Summary, Avatar: profile.Avatar}
+		if a.cfg.ProfilePath != "/" {
+			p.Profile = a.cfg.ProfileURL()
+		}
+		return p, nil
 	}
 	p := &Peer{Domain: domain}
 	var fetchedAt int64
 	err := a.db.QueryRowContext(ctx,
-		`SELECT atoll, name, summary, avatar, redirect_to, moved_to, doc_fetched_at FROM peers WHERE domain = ?`, domain).
-		Scan(&p.Atoll, &p.Name, &p.Summary, &p.Avatar, &p.RedirectTo, &p.MovedTo, &fetchedAt)
+		`SELECT atoll, name, summary, avatar, profile, redirect_to, moved_to, doc_fetched_at FROM peers WHERE domain = ?`, domain).
+		Scan(&p.Atoll, &p.Name, &p.Summary, &p.Avatar, &p.Profile, &p.RedirectTo, &p.MovedTo, &fetchedAt)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
 	}
@@ -245,9 +250,12 @@ func (a *App) peer(ctx context.Context, domain string, maxAge time.Duration) (*P
 	}
 	if p.Atoll != 0 {
 		p.Name, p.Summary = clip(doc.Name, 200), clip(doc.Summary, 2000)
-		p.Avatar = ""
+		p.Avatar, p.Profile = "", ""
 		if a.hostOf(doc.Avatar) == domain {
 			p.Avatar = doc.Avatar
+		}
+		if a.hostOf(doc.Profile) == domain {
+			p.Profile = doc.Profile
 		}
 	}
 	movedBefore := p.MovedTo
@@ -265,11 +273,11 @@ func (a *App) peer(ctx context.Context, domain string, maxAge time.Duration) (*P
 		p.RedirectTo = a.otherDomain(doc.RedirectTo, domain)
 	}
 	_, err = a.db.ExecContext(ctx, `
-		INSERT INTO peers (domain, atoll, name, summary, avatar, redirect_to, moved_to, doc_fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO peers (domain, atoll, name, summary, avatar, profile, redirect_to, moved_to, doc_fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (domain) DO UPDATE SET atoll = excluded.atoll, name = excluded.name,
-			summary = excluded.summary, avatar = excluded.avatar, redirect_to = excluded.redirect_to,
-			moved_to = excluded.moved_to, doc_fetched_at = excluded.doc_fetched_at`,
-		domain, p.Atoll, p.Name, p.Summary, p.Avatar, p.RedirectTo, p.MovedTo, a.nowMs())
+			summary = excluded.summary, avatar = excluded.avatar, profile = excluded.profile,
+			redirect_to = excluded.redirect_to, moved_to = excluded.moved_to, doc_fetched_at = excluded.doc_fetched_at`,
+		domain, p.Atoll, p.Name, p.Summary, p.Avatar, p.Profile, p.RedirectTo, p.MovedTo, a.nowMs())
 	if err == nil && p.MovedTo != "" && p.MovedTo != movedBefore && a.follows(ctx, domain) {
 		a.notifyAgain(ctx, "moved", domain, "", "", "")
 	}

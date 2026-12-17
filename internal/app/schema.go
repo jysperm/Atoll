@@ -383,6 +383,8 @@ CREATE TABLE link_checks (
   checked_at INTEGER NOT NULL,
   PRIMARY KEY (url, domain)
 );
+`, `
+ALTER TABLE peers ADD COLUMN profile TEXT NOT NULL DEFAULT '';
 `}
 
 // migrate brings the database at path up to date, after copying it: an older

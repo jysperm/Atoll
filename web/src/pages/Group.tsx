@@ -25,7 +25,7 @@ export function GroupPage({ about = false }: { about?: boolean }) {
   const url = urlAt(viewer.baseURL, 'groups', params.slug ?? '', params.domain)
 
   const back = (
-    <IconButton label="Back" className="-ml-2" onClick={() => (window.history.length > 1 ? navigate(-1) : navigate(viewer.owner ? '/groups' : '/'))}>
+    <IconButton label="Back" className="-ml-2" onClick={() => (window.history.length > 1 ? navigate(-1) : navigate(viewer.owner ? '/groups' : viewer.profilePath))}>
       <ArrowLeft className="size-5" />
     </IconButton>
   )

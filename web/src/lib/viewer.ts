@@ -8,6 +8,7 @@ export interface Viewer {
   noAuth: boolean
   domain: string
   baseURL: string
+  profilePath: string
   profile: Profile
   unread: number
   version?: string
@@ -23,6 +24,7 @@ export const ViewerContext = createContext<Viewer>({
   noAuth: false,
   domain: '',
   baseURL: '',
+  profilePath: '/',
   profile: { domain: '', name: '', summary: '' },
   unread: 0,
 })

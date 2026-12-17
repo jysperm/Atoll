@@ -64,6 +64,7 @@ An instance has one user, its owner. A request acts as the owner when it carries
   "no_auth": false,
   "domain": "alice.example",
   "base_url": "https://alice.example",
+  "profile_path": "/",
   "profile": { "domain": "alice.example", "name": "Alice", "summary": "Climber, cook." },
   "unread": 3,
   "version": "0.1.0",
@@ -72,6 +73,7 @@ An instance has one user, its owner. A request acts as the owner when it carries
 ```
 
 - `owner`: the request is signed in. Only then are the following present: `unread`, the number of unread notifications, `version`, that of the Atoll the instance runs, and `update`, the version of a newer release if there is one.
+- `profile_path`: where the owner's public profile page is served, `/` by default or another path such as `/profile` when configured on the command line.
 - `profile`: a `Profile`, see below.
 - `no_auth`: a test instance that lets anyone sign in with `POST /api/auth/debug-login`.
 - `setup`: no passkey has been registered yet, so the instance is waiting for its owner to open the setup link.
@@ -213,6 +215,7 @@ interface Person {
   name?: string
   avatar?: string
   summary?: string
+  profile?: string        // the person's profile page URL, when it is not at /
 }
 
 // A person and how they relate to the owner.

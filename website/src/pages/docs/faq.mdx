@@ -116,6 +116,8 @@ If you want people who look up your main domain to find the subdomain automatica
 }
 ```
 
+If you still want to share the main domain with an existing site, start Atoll with `--profile-path /profile` to move your profile page off `/` and split the paths in your reverse proxy. A subdomain is still recommended, since Atoll uses several top-level paths.
+
 ### What if I lose my passkey?
 
 Run `atoll setup-link` on your server to get a link for a new one. [Getting started](/docs/getting-started#set-it-up) has the full command.

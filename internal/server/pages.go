@@ -36,6 +36,18 @@ func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
+	if r.URL.Path == "/" && s.cfg.ProfilePath != "/" {
+		http.NotFound(w, r)
+		return
+	}
+	if s.cfg.ProfilePath != "/" && r.URL.Path == s.cfg.ProfilePath+"/" {
+		target := s.cfg.ProfilePath
+		if r.URL.RawQuery != "" {
+			target += "?" + r.URL.RawQuery
+		}
+		http.Redirect(w, r, target, http.StatusMovedPermanently)
+		return
+	}
 	if s.static == nil || s.index == "" {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.Write([]byte("This Atoll instance was built without its web interface. The protocol, the API and MCP are available.\n"))
@@ -135,7 +147,7 @@ func (s *Server) pageContent(ctx context.Context, urlPath string, query url.Valu
 	meta := pageMeta{title: "Atoll", kind: "website"}
 
 	switch {
-	case urlPath == "/":
+	case urlPath == s.cfg.ProfilePath:
 		found = true
 		meta.title = profile.Name + " (@" + profile.Domain + ")"
 		meta.description = profile.Summary
@@ -148,19 +160,19 @@ func (s *Server) pageContent(ctx context.Context, urlPath string, query url.Valu
 			page.Set("tab", tab)
 		}
 		var b strings.Builder
-		b.WriteString(`<main class="h-feed">` + authorCard(profile, s.app.ProfileDocument(ctx, "").Details) + `<h2>` + tabHeadings[tab] + `</h2>`)
+		b.WriteString(`<main class="h-feed">` + authorCard(profile, s.app.ProfileDocument(ctx, "").Details, s.cfg.ProfilePath) + `<h2>` + tabHeadings[tab] + `</h2>`)
 		if list, err := s.app.PublicTimeline(ctx, tab, query.Get("before"), 20); err == nil {
 			for _, p := range list.Posts {
 				b.WriteString(staticPost(&p.Post, entry{}))
 			}
-			b.WriteString(olderLink(s.app.HomeURL(), page, list.Next))
+			b.WriteString(olderLink(s.cfg.ProfileURL(), page, list.Next))
 		}
 		b.WriteString(`</main>`)
 		root = b.String()
 		if before := query.Get("before"); before != "" {
 			page.Set("before", before)
 		}
-		meta.url = withQuery(s.app.HomeURL(), page)
+		meta.url = withQuery(s.cfg.ProfileURL(), page)
 
 	case strings.HasPrefix(urlPath, "/posts/"):
 		thread, err := s.app.PublicThread(ctx, strings.TrimPrefix(urlPath, "/posts/"))
@@ -236,7 +248,7 @@ func (s *Server) pageContent(ctx context.Context, urlPath string, query url.Valu
 		if g.Group.Summary != "" {
 			b.WriteString(`<p class="p-summary">` + html.EscapeString(g.Group.Summary) + `</p>`)
 		}
-		b.WriteString(`<p class="meta">A group by <a rel="author" href="` + html.EscapeString(s.app.HomeURL()) + `">` + html.EscapeString(profile.Name) + `</a></p></header>`)
+		b.WriteString(`<p class="meta">A group by <a rel="author" href="` + html.EscapeString(s.cfg.ProfileURL()) + `">` + html.EscapeString(profile.Name) + `</a></p></header>`)
 		for _, p := range g.Posts {
 			b.WriteString(staticPost(&p.Post, entry{inGroup: true}))
 		}
@@ -268,14 +280,14 @@ var detailNames = map[string]string{"alt-name": "Also known as", "gender": "Gend
 	"location": "Lives in", "hometown": "From", "timezone": "Time zone", "job-title": "Job title", "company": "Company",
 	"school": "School", "major": "Studied", "language": "Speaks", "link": "Link"}
 
-func authorCard(profile app.Profile, details []wire.Detail) string {
+func authorCard(profile app.Profile, details []wire.Detail, profilePath string) string {
 	e := html.EscapeString
 	var b strings.Builder
 	b.WriteString(`<header class="p-author h-card">`)
 	if profile.Avatar != "" {
 		b.WriteString(`<img class="u-photo" src="` + e(profile.Avatar) + `" alt="" width="96" height="96">`)
 	}
-	b.WriteString(`<h1><a class="p-name u-url" rel="author" href="/">` + e(profile.Name) + `</a></h1>`)
+	b.WriteString(`<h1><a class="p-name u-url" rel="author" href="` + e(profilePath) + `">` + e(profile.Name) + `</a></h1>`)
 	if profile.Summary != "" {
 		b.WriteString(`<p class="p-note">` + e(profile.Summary) + `</p>`)
 	}
@@ -368,7 +380,11 @@ func staticPost(p *app.Post, at entry) string {
 	if name == "" {
 		name = p.Author.Domain
 	}
-	b.WriteString(`<p class="meta"><a class="p-author h-card" rel="author" href="` + e(homeOf(p.URL)) + `">` + e(name) + `</a> · ` +
+	authorURL := p.Author.Profile
+	if authorURL == "" {
+		authorURL = homeOf(p.URL)
+	}
+	b.WriteString(`<p class="meta"><a class="p-author h-card" rel="author" href="` + e(authorURL) + `">` + e(name) + `</a> · ` +
 		`<a class="u-url" href="` + e(p.URL) + `"><time class="dt-published" datetime="` + e(p.PublishedAt) + `">` + e(dateOf(p.PublishedAt)) + `</time></a>`)
 	if p.Group != nil && !at.inGroup {
 		group := p.Group.Name

@@ -49,6 +49,7 @@ type Instance struct {
 	Name    string `json:"name,omitempty"`
 	Summary string `json:"summary,omitempty"`
 	Avatar  string `json:"avatar,omitempty"`
+	Profile string `json:"profile,omitempty"`
 
 	RedirectTo string   `json:"redirect_to,omitempty"`
 	MovedTo    string   `json:"moved_to,omitempty"`

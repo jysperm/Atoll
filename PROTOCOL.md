@@ -40,6 +40,7 @@ An identity is a host name, such as `alice.example`. Subdomains are identities o
 
 - `atoll` is the protocol version, a whole number. See Versions and Extensions.
 - `domain` must equal the host the document was fetched from.
+- `profile`, optional, is the URL of the owner's profile page on this domain when it is not at `/` (such as `https://alice.example/profile`). It must be on the same domain, and is left out when the profile page is at `/`. Protocol references such as `follow` and `mention` still use `https://{domain}/`.
 - `redirect_to`, `moved_to` and `moved_from`, all optional, name other domains. See Pointing to Another Domain.
 - Unknown members must be ignored. This rule applies to every JSON document in the protocol.
 

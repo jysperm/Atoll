@@ -13,6 +13,7 @@ type Person struct {
 	Name    string `json:"name,omitempty"`
 	Avatar  string `json:"avatar,omitempty"`
 	Summary string `json:"summary,omitempty"`
+	Profile string `json:"profile,omitempty"`
 }
 
 type GroupRef struct {
@@ -99,6 +100,9 @@ func (a *App) loadOwn(ctx context.Context, tail string, args ...any) ([]*Post, e
 	defer rows.Close()
 	profile := a.Profile(ctx)
 	author := Person{Domain: profile.Domain, Name: profile.Name, Avatar: profile.Avatar}
+	if a.cfg.ProfilePath != "/" {
+		author.Profile = a.cfg.ProfileURL()
+	}
 	var posts []*Post
 	byLocal := map[string]*Post{}
 	var localIDs []string
@@ -185,7 +189,7 @@ func (a *App) loadOwn(ctx context.Context, tail string, args ...any) ([]*Post, e
 
 const remoteColumns = `r.url, r.domain, r.type, r.title, r.content, r.tags, r.attachments,
 	r.visibility, r.group_url, r.published_at, r.modified_at, r.deleted, r.replies,
-	COALESCE(p.name, ''), COALESCE(p.avatar, '')`
+	COALESCE(p.name, ''), COALESCE(p.avatar, ''), COALESCE(p.profile, '')`
 
 // loadRemote loads cached items from other instances matching a condition on "remote_items r".
 func (a *App) loadRemote(ctx context.Context, tail string, args ...any) ([]*Post, error) {
@@ -203,7 +207,7 @@ func (a *App) loadRemote(ctx context.Context, tail string, args ...any) ([]*Post
 		var modified int64
 		p := &Post{}
 		if err := rows.Scan(&p.URL, &p.Author.Domain, &p.Type, &p.Title, &p.Content, &tags, &attachments,
-			&p.Visibility, &groupURL, &p.publishedMs, &modified, &p.Deleted, &repliesJSON, &p.Author.Name, &p.Author.Avatar); err != nil {
+			&p.Visibility, &groupURL, &p.publishedMs, &modified, &p.Deleted, &repliesJSON, &p.Author.Name, &p.Author.Avatar, &p.Author.Profile); err != nil {
 			return nil, err
 		}
 		p.PublishedAt = wire.FormatTime(p.publishedMs)
@@ -435,10 +439,10 @@ func (a *App) people(ctx context.Context, domains []string) (map[string]Person, 
 	for _, d := range domains {
 		out[d] = Person{Domain: d}
 	}
-	err := a.each(ctx, `SELECT domain, name, avatar, summary FROM peers WHERE domain IN (`+placeholders(len(domains))+`)`,
+	err := a.each(ctx, `SELECT domain, name, avatar, summary, profile FROM peers WHERE domain IN (`+placeholders(len(domains))+`)`,
 		anys(domains), func(s scanner) error {
 			var p Person
-			if err := s.Scan(&p.Domain, &p.Name, &p.Avatar, &p.Summary); err != nil {
+			if err := s.Scan(&p.Domain, &p.Name, &p.Avatar, &p.Summary, &p.Profile); err != nil {
 				return err
 			}
 			out[p.Domain] = p
@@ -447,6 +451,9 @@ func (a *App) people(ctx context.Context, domains []string) (map[string]Person, 
 	if self, ok := out[a.cfg.Domain]; ok {
 		profile := a.Profile(ctx)
 		self.Name, self.Avatar, self.Summary = profile.Name, profile.Avatar, profile.Summary
+		if a.cfg.ProfilePath != "/" {
+			self.Profile = a.cfg.ProfileURL()
+		}
 		out[a.cfg.Domain] = self
 	}
 	return out, err

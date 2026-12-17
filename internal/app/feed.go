@@ -50,11 +50,11 @@ func (a *App) Feed(ctx context.Context, q FeedQuery) (*wire.Feed, error) {
 	feed := &wire.Feed{
 		Version:     wire.JSONFeedVersion,
 		Title:       profile.Name,
-		HomePageURL: a.HomeURL(),
+		HomePageURL: a.cfg.ProfileURL(),
 		FeedURL:     a.cfg.BaseURL() + "/feed.json",
 		Description: profile.Summary,
 		Icon:        profile.Avatar,
-		Authors:     []wire.Author{{Name: profile.Name, URL: a.HomeURL(), Avatar: profile.Avatar}},
+		Authors:     []wire.Author{{Name: profile.Name, URL: a.cfg.ProfileURL(), Avatar: profile.Avatar}},
 		Items:       []wire.Item{},
 	}
 

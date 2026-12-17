@@ -1,10 +1,16 @@
 package server
 
 import (
+	"encoding/json"
+	"io"
+	"log/slog"
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/jysperm/Atoll/internal/app"
+	"github.com/jysperm/Atoll/internal/config"
 	"github.com/jysperm/Atoll/internal/wire"
 )
 
@@ -217,5 +223,104 @@ func TestProxyInFrontOfAStoppedInstance(t *testing.T) {
 	}
 	if !found {
 		t.Error("a message sent while bob was down never arrived")
+	}
+}
+
+func TestProfilePath(t *testing.T) {
+	// Config validation.
+	for _, bad := range []string{"profile", "/posts", "/groups", "/api", "/login", "/.well-known", "/feed.json", "/profile?a=1", "/a/../b"} {
+		cfg := &config.Config{Domain: "alice.test", DataDir: t.TempDir(), ProfilePath: bad}
+		if err := cfg.Validate(); err == nil {
+			t.Errorf("ProfilePath %q was accepted, want error", bad)
+		}
+	}
+	cfg := &config.Config{Domain: "alice.test", DataDir: t.TempDir(), ProfilePath: "/profile/"}
+	check(t, cfg.Validate())
+	if cfg.ProfilePath != "/profile" || cfg.ProfileURL() != "https://alice.test/profile" {
+		t.Fatalf("normalized config = %q / %q", cfg.ProfilePath, cfg.ProfileURL())
+	}
+
+	w := newWorld(t, "bob")
+	bob := w.get("bob")
+
+	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
+	aliceApp, err := app.Open(cfg, app.Options{Transport: w, Logger: quiet, Now: w.clock})
+	check(t, err)
+	t.Cleanup(func() { aliceApp.Close() })
+	aliceSrv, err := New(aliceApp, testIndex, quiet)
+	check(t, err)
+	alice := &instance{domain: cfg.Domain, app: aliceApp, srv: aliceSrv, handler: aliceSrv.Handler()}
+	w.inst["alice"] = alice
+	w.hosts[cfg.Domain] = alice.handler
+
+	must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "hello from /profile"}))
+
+	// "/" returns 404, "/profile/" redirects, and "/profile" serves the page.
+	get := func(in *instance, path string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		in.handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		return rec
+	}
+	if rec := get(alice, "/"); rec.Code != http.StatusNotFound {
+		t.Errorf("GET / = %d, want 404", rec.Code)
+	}
+	if rec := get(alice, "/profile/?tab=groups"); rec.Code != http.StatusMovedPermanently || rec.Header().Get("Location") != "/profile?tab=groups" {
+		t.Errorf("GET /profile/?tab=groups = %d -> %q", rec.Code, rec.Header().Get("Location"))
+	}
+	rec := get(alice, "/profile")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /profile = %d, want 200", rec.Code)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{
+		`<link rel="canonical" href="https://alice.test/profile">`,
+		`href="/profile"`,
+		`hello from /profile`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("/profile body missing %q", want)
+		}
+	}
+
+	// Instance document advertises profile only when not at "/".
+	var aliceDoc, bobDoc wire.Instance
+	check(t, json.Unmarshal(get(alice, "/.well-known/atoll").Body.Bytes(), &aliceDoc))
+	check(t, json.Unmarshal(get(bob, "/.well-known/atoll").Body.Bytes(), &bobDoc))
+	if aliceDoc.Profile != "https://alice.test/profile" {
+		t.Errorf("alice instance doc profile = %q", aliceDoc.Profile)
+	}
+	if bobDoc.Profile != "" {
+		t.Errorf("bob instance doc profile = %q, want empty", bobDoc.Profile)
+	}
+
+	// Session exposes profile_path and feed uses ProfileURL.
+	var sess struct {
+		ProfilePath string `json:"profile_path"`
+	}
+	check(t, json.Unmarshal(get(alice, "/api/session").Body.Bytes(), &sess))
+	if sess.ProfilePath != "/profile" {
+		t.Errorf("alice session profile_path = %q", sess.ProfilePath)
+	}
+	var feed wire.Feed
+	check(t, json.Unmarshal(get(alice, "/feed.json").Body.Bytes(), &feed))
+	if feed.HomePageURL != "https://alice.test/profile" || len(feed.Authors) != 1 || feed.Authors[0].URL != "https://alice.test/profile" {
+		t.Errorf("alice feed = home %q, authors %+v", feed.HomePageURL, feed.Authors)
+	}
+
+	// Peers learn and expose the profile URL on LookupPerson and posts.
+	c := must[*app.Connection](t)(bob.app.Follow(ctx, "alice.test", new(false)))
+	if c.Profile != "https://alice.test/profile" {
+		t.Errorf("bob lookup of alice profile = %q", c.Profile)
+	}
+	w.settle()
+	tl := must[*app.Timeline](t)(bob.app.Timeline(ctx, app.TimelineQuery{}))
+	if len(tl.Entries) != 1 || tl.Entries[0].Post.Author.Profile != "https://alice.test/profile" {
+		t.Errorf("bob timeline author = %+v", tl.Entries)
+	}
+
+	// A profile URL pointing to another domain is ignored.
+	w.hosts["evil.test"] = staticDoc(`{"atoll": 2, "domain": "evil.test", "name": "Evil", "profile": "https://other.test/phish"}`)
+	if c := must[*app.Connection](t)(bob.app.LookupPerson(ctx, "evil.test")); c.Profile != "" {
+		t.Errorf("cross-domain profile URL was accepted: %q", c.Profile)
 	}
 }

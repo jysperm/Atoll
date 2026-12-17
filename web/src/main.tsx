@@ -58,6 +58,7 @@ function App() {
     noAuth: data.no_auth,
     domain: data.domain,
     baseURL: data.base_url,
+    profilePath: data.profile_path || '/',
     profile: data.profile,
     unread: data.unread ?? 0,
     version: data.version,
@@ -78,7 +79,7 @@ function App() {
           <Route path="/login" element={<LoginPage />} />
 
           <Route element={<SiteLayout />}>
-            <Route path="/" element={<ProfilePage />} />
+            <Route path={viewer.profilePath} element={<ProfilePage />} />
             <Route path="/posts/:id" element={<ThreadPage />} />
             <Route path="/groups/:slug" element={<GroupPage />} />
             <Route path="/groups/:slug/about" element={<GroupPage about />} />
@@ -99,7 +100,7 @@ function App() {
             <Route path="/settings" element={<SettingsPage />} />
           </Route>
 
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route path="*" element={<Navigate to={viewer.profilePath} replace />} />
         </Routes>
       </SideProvider>
     </ViewerContext.Provider>

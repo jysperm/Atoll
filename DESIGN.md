@@ -137,7 +137,7 @@ The reader's agent can influence which items appear on the timeline and how they
 
 ## The Instance
 
-- Each instance is also a website showing the user's public timeline, or whatever the user chooses to make public. Visitors are shown only what the instance already holds; nothing is fetched from other instances on their behalf.
+- Each instance is also a website showing the user's public timeline, or whatever the user chooses to make public. Visitors are shown only what the instance already holds; nothing is fetched from other instances on their behalf. When the domain also hosts another website, the owner's profile page can be served at another path (such as `/profile`) set on the command line, leaving `/` free and publishing that address in `/.well-known/atoll`.
 - The owner signs in with a passkey, the only way to sign in, to use private features: reading the timeline, publishing and managing content.
 - An instance serves a single user. No complexity is added for multi-tenancy.
 - An instance ships as a single self-contained binary with the web interface embedded, plus one data directory. Docker is not required. The server is written in Go; the web interface uses a modern TypeScript stack, built ahead of time.

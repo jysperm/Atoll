@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { ArrowLeft, CircleAlert, Ellipsis, ExternalLink, EyeOff, Globe, Users } from 'lucide-react'
 import { ApiError, call, errorMessage, useRefresh } from '../lib/api'
-import { displayName, personPath } from '../lib/format'
+import { displayName, personPath, profileURL } from '../lib/format'
 import { useTab } from '../lib/tab'
 import type { Connection, FollowCounts, PersonDetail, PostList } from '../lib/types'
 import { DetailList } from '../components/Details'
@@ -191,7 +191,7 @@ export function PersonPage() {
           <Avatar person={who} size={72} />
           <div className="flex items-center gap-1.5">
             <a
-              href={`${location.protocol}//${who.domain}/`}
+              href={profileURL(who)}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex size-9.5 items-center justify-center rounded-full border border-line text-soft transition-colors hover:bg-sunken"

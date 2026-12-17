@@ -128,6 +128,10 @@ export function personPath(domain: string): string {
   return '/people/' + domain
 }
 
+export function profileURL(person: Pick<Person, 'domain' | 'profile'>): string {
+  return person.profile || `${location.protocol}//${person.domain}/`
+}
+
 // A post's text without markup, for previews and one-line summaries.
 export function plainText(post: Pick<Post, 'content' | 'html'>): string {
   if (!post.html) return post.content
