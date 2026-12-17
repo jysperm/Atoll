@@ -8,10 +8,10 @@ workers_dev = true
 # neither depends on the other, and a new page of the site must not be at an
 # address that Atoll uses.
 #
-# "atoll.land/" does not cover addresses with a query. The account's profile is
-# therefore at /?profile. For all other queries, such as those that other sites
-# add to links, the zone has a URL rewrite rule from "/" to "/site/home", which
-# the visitor does not see.
+# "atoll.land/" does not cover addresses with a query (such as UTM parameters
+# added by external links). The zone has a URL rewrite rule from "/" with any
+# query to "/site/home", which the visitor does not see. The account's profile
+# is served by the instance at /profile (--profile-path /profile).
 routes = [
   { pattern = "atoll.land/", zone_name = "atoll.land" },
   { pattern = "atoll.land/docs*", zone_name = "atoll.land" },
