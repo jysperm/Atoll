@@ -2,36 +2,55 @@
 layout: ../../layouts/Docs.astro
 title: Getting started
 description: Download, install and set up your own Atoll instance.
+tocDepth: 3
 ---
 
 import { releases, repo } from '../../lib/links'
 
-Your instance of Atoll is one program that runs on a server of yours. Setting it up takes a few minutes if you already have a domain name. To look around first, visit our two demo accounts: [Alice](https://alice.atoll.land/), in English, and [小明](https://xiaoming.atoll.land/), in Chinese.
-
-## What you need
-
-- **A domain name.** A subdomain works too. In this guide, `alice.example` stands for yours.
-- **A server** that is always on and reachable from the internet, with ports 80 and 443 free. The smallest Linux server you can rent is enough.
-
-The domain is your identity on the network. Other people's instances know you by it, so pick one you plan to keep. Atoll uses the whole domain, so if you already have a website there, [choose a subdomain](/docs/faq#can-i-use-a-domain-that-already-has-a-website).
+Your instance of Atoll is one program that runs on a server of yours. Setting it up takes a few minutes if you already have a domain name. To look around first, visit our two demo accounts: [Alice](https://alice.atoll.land/) and [小明](https://xiaoming.atoll.land/).
 
 ## Install
 
-Point the domain's DNS at your server. Then download Atoll from the <a href={releases}>releases page</a>. On a typical Linux server, that is:
+### What you need
+
+- **A domain name.** A subdomain works too. In this guide, `alice.example` stands for yours.
+- **A server** that is always on and reachable from the internet, with ports 80 and 443 available. The smallest Linux server you can rent is enough.
+
+The domain is your identity on the network. Other people's instances know you by it, so pick one you plan to keep. Atoll uses the whole domain, so if you already have a website there, [choose a subdomain](/docs/faq#can-i-use-a-domain-that-already-has-a-website).
+
+Point the domain's DNS at your server now, since it can take a while to take effect.
+
+### Download
+
+Download Atoll from the <a href={releases}>releases page</a>. On a typical Linux server, that is:
 
 ```sh
-curl -L -o atoll https://github.com/jysperm/Atoll/releases/latest/download/atoll-linux-amd64
+curl -L -o atoll https://github.com/jysperm/Atoll/releases/latest/download/atoll-linux-$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
 chmod +x atoll
 sudo mv atoll /usr/local/bin/
 ```
 
-There is nothing else to install. Use `atoll-linux-arm64` instead on an ARM server.
+There is nothing else to install.
 
-## Run it
+<details id="try-it-on-your-own-computer">
+<summary>No server yet? Try it on your own computer</summary>
 
-On most Linux servers, systemd can start Atoll and keep it running. Save this as `/etc/systemd/system/atoll.service`, with your own domain:
+Download the file for your computer from the same page. These commands run two people's instances on one machine, with sign-in turned off:
 
-```ini
+```sh
+atoll --debug-localhost --debug-no-auth --data alice --domain localhost:8081 --listen 127.0.0.1:8081
+atoll --debug-localhost --debug-no-auth --data bob --domain localhost:8082 --listen 127.0.0.1:8082
+```
+
+Run each in its own terminal, open `http://localhost:8081/login`, and follow `localhost:8082`. Never use these options on the internet, because anyone could sign in as you.
+
+</details>
+
+### Run it
+
+On most Linux servers, systemd can start Atoll and keep it running. Save this as `/etc/systemd/system/atoll.service`, and replace `alice.example` with your own domain:
+
+```ini strong="alice.example"
 [Unit]
 Description=Atoll
 After=network-online.target
@@ -48,15 +67,44 @@ Restart=on-failure
 WantedBy=multi-user.target
 ```
 
+<details id="behind-a-reverse-proxy">
+<summary>Already have a web server, such as Caddy or nginx?</summary>
+
+Let it handle HTTPS, and have Atoll serve plain HTTP on a local port. In the file above, add `--listen` to the `ExecStart` line:
+
+```ini strong="--listen 127.0.0.1:8080"
+ExecStart=/usr/local/bin/atoll --listen 127.0.0.1:8080 --domain alice.example --data /var/lib/atoll
+```
+
+Then pass the domain on to that port. With Caddy:
+
+```
+alice.example {
+    reverse_proxy 127.0.0.1:8080
+}
+```
+
+With nginx, in the `server` block that handles HTTPS for the domain:
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    client_max_body_size 0;
+}
+```
+
+</details>
+
 Then start it:
 
 ```sh
 sudo systemctl enable --now atoll
 ```
 
-Atoll gets its own HTTPS certificate, so no web server is needed in front of it. Everything it stores goes into `/var/lib/atoll`.
+Unless a web server in front handles it, Atoll gets its own HTTPS certificate. Everything it stores goes into `/var/lib/atoll`.
 
-## Set it up
+### Set it up
 
 On its first start, Atoll writes a one-time setup link to its log. To see it:
 
@@ -64,7 +112,7 @@ On its first start, Atoll writes a one-time setup link to its log. To see it:
 sudo journalctl -u atoll | grep setup
 ```
 
-Open the link in your browser, enter your name and create a passkey. The passkey stays on your device and signs you in from then on. There is no password.
+The link looks like `https://alice.example/setup?token=kJ2v…`. Open it in your browser, enter your name and create a passkey. The passkey stays on your device and signs you in from then on. There is no password.
 
 The link works for seven days. To get a new one, run this on the server:
 
@@ -74,59 +122,41 @@ sudo atoll setup-link --domain alice.example --data /var/lib/atoll
 
 That is also the way back in if you ever lose your passkey.
 
-## Follow someone
+## Update
+
+[Back up](#back-up) first. Then download the newer release the same way as before, and restart Atoll:
+
+```sh
+curl -L -o atoll https://github.com/jysperm/Atoll/releases/latest/download/atoll-linux-$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
+chmod +x atoll
+sudo mv atoll /usr/local/bin/
+sudo systemctl restart atoll
+```
+
+## Use Atoll
+
+### Follow someone
 
 Open **People** and enter a domain. You could start with `atoll.land`, the project's own account, or with someone from the [Community page](/community). Their posts appear on your timeline, and they get a notification that you follow them.
 
 Your own page is at your domain. That is the address to give to others.
 
-## Turn on discovery
+### Turn on discovery
 
 This is optional. [Discovery](/docs/how-it-works#discovery) lets you search for public posts by anyone who takes part, and lets them find yours. Open **Discover** and turn it on. Your instance then downloads the local model it uses, which can take a few minutes.
 
 It needs a few hundred megabytes of disk space, and about as much memory while it is working. On a very small server, check that this much is free.
 
-## Connect an AI assistant
+### Connect an AI assistant
 
 This is optional. Under **Settings**, choose **Connect an agent**. In Claude, ChatGPT, Gemini, Grok, Claude Code, Codex and most other assistants that support MCP, add the address shown there as a custom connector or MCP server. The assistant sends you to your instance to approve it.
 
-An assistant that cannot send you to a browser, such as one running on a server, can be given a key instead: you get a short text to paste to it. The key is like a password, so keep it to yourself.
+The assistant can do everything you can do, and you can remove its access at any time.
 
-Either way the assistant can do everything you can do, and you can remove its access at any time.
-
-## Behind a reverse proxy
-
-If another web server on the machine already handles HTTPS, let Atoll serve plain HTTP on a local port:
-
-```sh
-atoll --domain alice.example --data /var/lib/atoll --listen 127.0.0.1:8080
-```
-
-With Caddy, the matching configuration is:
-
-```
-alice.example {
-    reverse_proxy 127.0.0.1:8080
-}
-```
-
-## Back up and update
+### Back up
 
 Everything Atoll stores is in its data folder: posts, pictures, keys and certificates. To back it up, stop Atoll, copy the folder and start Atoll again. The folder holds the key that proves who you are, so keep the copy private.
 
-To update, replace the program with the newer release and restart it. Back up first.
-
-## Try it on your own computer
-
-You can also look around without a domain or a server. These commands run two people's instances on one machine, with sign-in turned off:
-
-```sh
-atoll --debug-localhost --debug-no-auth --data alice --domain localhost:8081 --listen 127.0.0.1:8081
-atoll --debug-localhost --debug-no-auth --data bob --domain localhost:8082 --listen 127.0.0.1:8082
-```
-
-Run each in its own terminal, open `http://localhost:8081/login`, and follow `localhost:8082`. Never use these options on the internet, because anyone could sign in as you.
-
 ## Found a problem?
 
-<a href={`${repo}/issues`}>Tell us on GitHub</a>.
+Post in the [Atoll users](https://atoll.land/groups/atoll-users) group. If the problem keeps you from using Atoll, <a href={`${repo}/issues`}>open an issue on GitHub</a> instead.

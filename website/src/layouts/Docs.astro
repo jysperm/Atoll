@@ -4,7 +4,7 @@ import { api, discovery, protocol } from '../lib/links'
 import Base from './Base.astro'
 
 interface Props {
-  frontmatter: { title: string; description: string }
+  frontmatter: { title: string; description: string; tocDepth?: number }
   headings: MarkdownHeading[]
 }
 const { frontmatter, headings } = Astro.props
@@ -14,7 +14,7 @@ const pages = [
   { href: '/docs/how-it-works', label: 'How Atoll works' },
   { href: '/docs/faq', label: 'FAQ' },
 ]
-const sections = headings.filter((h) => h.depth === 2)
+const sections = headings.filter((h) => h.depth >= 2 && h.depth <= (frontmatter.tocDepth ?? 2))
 ---
 
 <Base title={frontmatter.title} description={frontmatter.description}>
@@ -31,7 +31,7 @@ const sections = headings.filter((h) => h.depth === 2)
       <slot />
     </article>
     <nav class="toc" aria-label="On this page">
-      {sections.map((h) => <a href={`#${h.slug}`}>{h.text}</a>)}
+      {sections.map((h) => <a href={`#${h.slug}`} class:list={{ sub: h.depth > 2 }}>{h.text}</a>)}
     </nav>
   </div>
 </Base>
@@ -72,6 +72,9 @@ const sections = headings.filter((h) => h.depth === 2)
   }
   .toc a {
     color: var(--muted);
+  }
+  .toc .sub {
+    padding-left: 14px;
   }
   @media (max-width: 1080px) {
     .docs {
@@ -125,6 +128,26 @@ const sections = headings.filter((h) => h.depth === 2)
   }
   article > :global(:is(ul, ol) > li + li) {
     margin-top: 6px;
+  }
+  article > :global(details) {
+    margin-block: 20px;
+    padding: 0 18px;
+    border-radius: 12px;
+    box-shadow: 0 0 0 1px var(--line);
+  }
+  article :global(summary) {
+    padding-block: 13px;
+    font-weight: 560;
+    cursor: pointer;
+  }
+  article > :global(details[open]) {
+    padding-bottom: 18px;
+  }
+  article :global(details > :not(summary)) {
+    margin-block: 0 16px;
+  }
+  article :global(details > :last-child) {
+    margin-bottom: 0;
   }
   article :global(:is(p, li) a) {
     text-decoration: underline;
