@@ -463,19 +463,14 @@ func (s *Server) handleTokenCreate(w http.ResponseWriter, r *http.Request) {
 		Name string `json:"name"`
 	}
 	json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in)
-	name := strings.TrimSpace(in.Name)
-	if name == "" {
-		name = "Agent"
-	}
-	_, token, err := s.addAgent(r.Context(), clipString(name, 100), "")
+	out, err := s.NewAgentToken(r.Context(), in.Name)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	// The token is shown once and never stored. It goes to the agent inside a
 	// short text the owner copies, which says where and how to use it.
-	writeJSON(w, http.StatusOK, map[string]string{"token": token, "name": name, "mcp_url": s.mcpURL(),
-		"api_url": s.cfg.BaseURL() + "/api/"})
+	writeJSON(w, http.StatusOK, out)
 }
 
 // addAgent records a newly connected agent. One the owner connects by hand,

@@ -375,3 +375,85 @@ func TestOAuthRefusals(t *testing.T) {
 		t.Errorf("another client's refresh token answered %d", status)
 	}
 }
+
+// With nobody signed in, the consent page shows a code, and atoll mcp approve
+// on the server lets the app in.
+func TestOAuthApprovedFromCommandLine(t *testing.T) {
+	w := newWorld(t, "alice")
+	alice := w.get("alice")
+	page := http.Header{"Content-Type": {"application/json"}}
+	config := &auth.AuthorizationCodeHandlerConfig{
+		DynamicClientRegistrationConfig: &auth.DynamicClientRegistrationConfig{Metadata: &oauthex.ClientRegistrationMetadata{
+			ClientName:              "ChatGPT",
+			RedirectURIs:            []string{"https://client.test/callback"},
+			TokenEndpointAuthMethod: "none",
+			GrantTypes:              []string{"authorization_code", "refresh_token"},
+		}},
+		Client: &http.Client{Transport: w},
+	}
+	config.AuthorizationCodeFetcher = func(_ context.Context, args *auth.AuthorizationArgs) (*auth.AuthorizationResult, error) {
+		u, err := url.Parse(args.URL)
+		check(t, err)
+		body, _ := json.Marshal(map[string]string{"query": u.RawQuery})
+		res, out := alice.call(t, "POST", "/api/oauth/pending", page, string(body))
+		if res.StatusCode != http.StatusOK {
+			t.Fatalf("pending answered %d: %s", res.StatusCode, out)
+		}
+		var pending struct{ Name, Code, Poll string }
+		check(t, json.Unmarshal([]byte(out), &pending))
+		if pending.Name != "ChatGPT" || len(pending.Code) != 9 {
+			t.Fatalf("pending: %s", out)
+		}
+		poll := func(secret string) (int, string) {
+			body, _ := json.Marshal(map[string]string{"code": pending.Code, "poll": secret})
+			res, out := alice.call(t, "POST", "/api/oauth/pending/check", page, string(body))
+			return res.StatusCode, out
+		}
+		if status, out := poll(pending.Poll); status != http.StatusOK || !strings.Contains(out, `"waiting":true`) {
+			t.Fatalf("before approval: %d %s", status, out)
+		}
+		if status, _ := poll("guessed"); status != http.StatusNotFound {
+			t.Errorf("another page collected the answer: %d", status)
+		}
+
+		if _, _, err := alice.srv.ApproveRequest(ctx, "ABCD-EFGH"); err == nil {
+			t.Error("a code nobody was shown was approved")
+		}
+		// Typed in lower case, without the dash.
+		name, redirect, err := alice.srv.ApproveRequest(ctx, strings.ToLower(strings.ReplaceAll(pending.Code, "-", "")))
+		check(t, err)
+		if name != "ChatGPT" || redirect != "client.test" {
+			t.Errorf("approved %q returning to %q", name, redirect)
+		}
+		if _, _, err := alice.srv.ApproveRequest(ctx, pending.Code); err == nil {
+			t.Error("a request was approved twice")
+		}
+
+		status, out := poll(pending.Poll)
+		var answer struct{ Redirect string }
+		check(t, json.Unmarshal([]byte(out), &answer))
+		back, err := url.Parse(answer.Redirect)
+		if status != http.StatusOK || err != nil || back.Host != "client.test" {
+			t.Fatalf("after approval: %d %s", status, out)
+		}
+		if status, _ := poll(pending.Poll); status != http.StatusNotFound {
+			t.Errorf("the answer was given twice: %d", status)
+		}
+		q := back.Query()
+		return &auth.AuthorizationResult{Code: q.Get("code"), State: q.Get("state"), Iss: q.Get("iss")}, nil
+	}
+	handler, err := auth.NewAuthorizationCodeHandler(config)
+	check(t, err)
+	session, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil).Connect(ctx, &mcp.StreamableClientTransport{
+		Endpoint:     "https://" + alice.domain + "/mcp",
+		HTTPClient:   &http.Client{Transport: w},
+		OAuthHandler: handler,
+	}, nil)
+	check(t, err)
+	defer session.Close()
+	_, err = session.ListTools(ctx, nil)
+	check(t, err)
+	if agents := agentsOf(t, alice); len(agents) != 1 || agents[0].Name != "ChatGPT" || agents[0].Via != "oauth" {
+		t.Errorf("agents after connecting: %+v", agents)
+	}
+}

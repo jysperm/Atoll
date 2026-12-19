@@ -1,6 +1,6 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import './index.css'
 import { ApiError, errorMessage, useSession } from './lib/api'
@@ -32,7 +32,6 @@ const queryClient = new QueryClient({
 
 function App() {
   const session = useSession()
-  const location = useLocation()
 
   if (session.isLoading) {
     return (
@@ -56,6 +55,7 @@ function App() {
   const viewer: Viewer = {
     owner: data.owner,
     noAuth: data.no_auth,
+    setup: data.setup && !data.no_auth,
     domain: data.domain,
     baseURL: data.base_url,
     profilePath: data.profile_path || '/',
@@ -64,18 +64,11 @@ function App() {
     version: data.version,
     update: data.update,
   }
-  // Until the owner has registered a passkey there is no site to show,
-  // unless signing in without one is allowed.
-  const needsSetup = data.setup && !data.owner && !data.no_auth
-  if (needsSetup && location.pathname !== '/setup') {
-    return <Navigate to="/setup" replace />
-  }
-
   return (
     <ViewerContext.Provider value={viewer}>
       <SideProvider>
         <Routes>
-          <Route path="/setup" element={<SetupPage needed={needsSetup} />} />
+          <Route path="/setup" element={<SetupPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/oauth/authorize" element={<ConsentPage />} />
 

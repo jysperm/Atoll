@@ -32,6 +32,10 @@ Usage:
   atoll [serve] [flags]   run the instance
   atoll setup-link        print a one-time link for registering a passkey
   atoll rotate-key        start signing with a new key
+  atoll mcp create-token [--name <name>]
+                          connect an agent: print the MCP address with a token of its own
+  atoll mcp approve <code>
+                          approve an app waiting on the instance's consent page with this code
   atoll licenses [--list] print third-party license notices or a one-line summary per dependency
   atoll version
 
@@ -57,6 +61,18 @@ func main() {
 	args := os.Args[1:]
 	if len(args) > 0 && len(args[0]) > 0 && args[0][0] != '-' {
 		command, args = args[0], args[1:]
+	}
+	// atoll mcp approve <code> takes its code before or after the flags.
+	var code string
+	if command == "mcp" {
+		if len(args) == 0 || strings.HasPrefix(args[0], "-") {
+			fmt.Fprintf(os.Stderr, "atoll mcp needs create-token or approve\n\n%s", usage)
+			os.Exit(2)
+		}
+		command, args = "mcp "+args[0], args[1:]
+		if command == "mcp approve" && len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+			code, args = args[0], args[1:]
+		}
 	}
 
 	if command == "licenses" {
@@ -86,7 +102,14 @@ func main() {
 	seeds, seedsSet := os.LookupEnv("ATOLL_SEEDS")
 	flags.Func("seeds", "", func(v string) error { seeds, seedsSet = v, true; return nil })
 	flags.DurationVar(&cfg.PollInterval, "poll", 0, "")
+	var agentName string
+	if command == "mcp create-token" {
+		flags.StringVar(&agentName, "name", "", "")
+	}
 	flags.Parse(args)
+	if command == "mcp approve" && code == "" {
+		code = flags.Arg(0)
+	}
 	if !seedsSet && !cfg.DebugLocalhost {
 		seeds = "atoll.land"
 	}
@@ -104,7 +127,12 @@ func main() {
 	case "help":
 		fmt.Print(usage)
 		return
-	case "serve", "setup-link", "rotate-key":
+	case "serve", "setup-link", "rotate-key", "mcp create-token":
+	case "mcp approve":
+		if code == "" {
+			fmt.Fprint(os.Stderr, "atoll mcp approve needs the code shown on the consent page\n")
+			os.Exit(2)
+		}
 	default:
 		fmt.Fprintf(os.Stderr, "unknown command %q\n\n%s", command, usage)
 		os.Exit(2)
@@ -114,13 +142,17 @@ func main() {
 		fmt.Fprintf(os.Stderr, "atoll: %v\n", err)
 		os.Exit(2)
 	}
-	if err := run(command, cfg, log); err != nil {
-		log.Error("atoll stopped", "error", err)
+	if err := run(command, cfg, log, code, agentName); err != nil {
+		if command == "serve" {
+			log.Error("atoll stopped", "error", err)
+		} else {
+			fmt.Fprintf(os.Stderr, "atoll: %v\n", err)
+		}
 		os.Exit(1)
 	}
 }
 
-func run(command string, cfg *config.Config, log *slog.Logger) error {
+func run(command string, cfg *config.Config, log *slog.Logger, code, agentName string) error {
 	a, err := app.Open(cfg, app.Options{Logger: log})
 	if err != nil {
 		return err
@@ -146,6 +178,20 @@ func run(command string, cfg *config.Config, log *slog.Logger) error {
 			return err
 		}
 		fmt.Println("Signing with a new key. The previous key stays published for a day; a running instance switches within the hour.")
+		return nil
+	case "mcp create-token":
+		t, err := srv.NewAgentToken(ctx, agentName)
+		if err != nil {
+			return err
+		}
+		fmt.Print(agentText(cfg.Domain, t))
+		return nil
+	case "mcp approve":
+		name, redirect, err := srv.ApproveRequest(ctx, code)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("Approved %s, which returns to %s. The consent page continues by itself.\nTo disconnect it, open Agents in Settings.\n", name, redirect)
 		return nil
 	}
 
@@ -210,4 +256,19 @@ func serve(ctx context.Context, cfg *config.Config, handler http.Handler, log *s
 		return nil
 	}
 	return err
+}
+
+// agentText is what to give an agent to connect, the same text that
+// "Connect with a key" in Settings shows (agentText in web/src/pages/Settings.tsx).
+func agentText(domain string, t server.AgentToken) string {
+	header := "Authorization: Bearer " + t.Token
+	return fmt.Sprintf(`Connect to my Atoll instance, %s: my account on a decentralized social network, where you act as me.
+
+MCP server (Streamable HTTP): %s
+HTTP API: POST %s{operation} with a JSON body; the operations are the MCP tools.
+Authenticate every request with this header: %s
+
+In Claude Code, add it with:
+claude mcp add --transport http atoll %s --header "%s"
+`, domain, t.MCPURL, t.APIURL, header, t.MCPURL, header)
 }

@@ -120,6 +120,7 @@ Discovery finds public posts on a topic, from anyone in the network, without a c
 
 - Every feature is exposed through MCP, and every operation must be doable through MCP. The typical setup is the user adding the instance's MCP to the Claude or Codex subscription they run on their own computer. Each operation is defined once and serves both MCP and the web interface.
 - There are two ways to connect an agent. In apps that take only an address, such as Claude, ChatGPT, Gemini and Grok, the user adds the instance's MCP address and approves the agent on the instance (OAuth). For tools such as Claude Code and Codex, the user copies a short text from the web interface, holding the instance's address and an access token, and pastes it to the agent. Either way an agent can do everything the owner can; there are no narrower permissions. Each connected agent is listed in the settings, where it can be disconnected.
+- Both can also be done on the server's command line, without a passkey: whoever can run Atoll there is the owner already. `atoll mcp create-token` prints the text with a new token; on the consent page, an app's request waits under a short code that `atoll mcp approve <code>` approves. This lets an agent install and set up an instance entirely by itself, with the owner creating a passkey whenever they first want the web interface.
 - Agents can import a user's history from other platforms, or their own notes, to solve cold start. Importing is left to agents; there is no import screen.
 
 ### Timeline Curation
@@ -139,6 +140,7 @@ The reader's agent can influence which items appear on the timeline and how they
 
 - Each instance is also a website showing the user's public timeline, or whatever the user chooses to make public. Visitors are shown only what the instance already holds; nothing is fetched from other instances on their behalf. When the domain also hosts another website, the owner's profile page can be served at another path (such as `/profile`) set on the command line, leaving `/` free and publishing that address in `/.well-known/atoll`.
 - The owner signs in with a passkey, the only way to sign in, to use private features: reading the timeline, publishing and managing content.
+- An instance has no setup state of its own: the public site and the protocol work from the first start. Until the first passkey exists, only the owner's ways in (sign-in and the owner's pages) say how to set up, with a one-time link from the server.
 - An instance serves a single user. No complexity is added for multi-tenancy.
 - An instance ships as a single self-contained binary with the web interface embedded, plus one data directory. Docker is not required. The server is written in Go; the web interface uses a modern TypeScript stack, built ahead of time.
 - The owner is told in the interface when there is a newer release, which the instance learns from GitHub; what changed is described there.

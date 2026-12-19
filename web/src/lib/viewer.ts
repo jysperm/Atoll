@@ -6,6 +6,9 @@ export interface Viewer {
   owner: boolean
   // Signing in without a passkey is allowed (--debug-no-auth).
   noAuth: boolean
+  // No passkey has been registered yet, so the owner cannot sign in until
+  // they set one up with a link from the server.
+  setup: boolean
   domain: string
   baseURL: string
   profilePath: string
@@ -22,6 +25,7 @@ export const releasesURL = 'https://github.com/jysperm/Atoll/releases'
 export const ViewerContext = createContext<Viewer>({
   owner: false,
   noAuth: false,
+  setup: false,
   domain: '',
   baseURL: '',
   profilePath: '/',

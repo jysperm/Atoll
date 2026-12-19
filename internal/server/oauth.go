@@ -315,6 +315,11 @@ func (s *Server) handleOAuthRequest(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	writeJSON(w, http.StatusOK, describeRequest(req))
+}
+
+// describeRequest says who is asking and where the browser goes back to.
+func describeRequest(req *authRequest) map[string]any {
 	back, _ := url.Parse(req.redirectURI)
 	out := map[string]any{"name": clientName(req.client), "redirect": back.Host}
 	if back.Scheme != "https" {
@@ -326,7 +331,7 @@ func (s *Server) handleOAuthRequest(w http.ResponseWriter, r *http.Request) {
 		u, _ := url.Parse(req.client.ID)
 		out["described_at"] = u.Host
 	}
-	writeJSON(w, http.StatusOK, out)
+	return out
 }
 
 // handleOAuthAuthorize is called by the consent page once the owner decides.
@@ -346,11 +351,22 @@ func (s *Server) handleOAuthAuthorize(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	redirect, err := s.decide(ctx, req, in.Approve)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"redirect": redirect})
+}
+
+// decide answers an authorization request, with a code if it is approved,
+// and returns the address to send the browser back to.
+func (s *Server) decide(ctx context.Context, req *authRequest, approve bool) (string, error) {
 	params := url.Values{"iss": {s.cfg.BaseURL()}}
 	if req.state != "" {
 		params.Set("state", req.state)
 	}
-	if in.Approve {
+	if approve {
 		code := randomToken(32)
 		now := s.app.Now()
 		s.app.DB().ExecContext(ctx, `DELETE FROM oauth_codes WHERE expires_at < ?`, now.UnixMilli())
@@ -358,8 +374,7 @@ func (s *Server) handleOAuthAuthorize(w http.ResponseWriter, r *http.Request) {
 			`INSERT INTO oauth_codes (hash, client_id, redirect_uri, challenge, expires_at) VALUES (?, ?, ?, ?, ?)`,
 			hashToken(code), req.client.ID, req.redirectURI, req.challenge, now.Add(authCodeLifetime).UnixMilli())
 		if err != nil {
-			s.fail(w, r, err)
-			return
+			return "", err
 		}
 		params.Set("code", code)
 	} else {
@@ -371,7 +386,7 @@ func (s *Server) handleOAuthAuthorize(w http.ResponseWriter, r *http.Request) {
 		q[k] = v
 	}
 	back.RawQuery = q.Encode()
-	writeJSON(w, http.StatusOK, map[string]string{"redirect": back.String()})
+	return back.String(), nil
 }
 
 func (s *Server) handleOAuthToken(w http.ResponseWriter, r *http.Request) {

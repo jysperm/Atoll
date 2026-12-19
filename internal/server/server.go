@@ -95,6 +95,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/auth/agents/{id}", s.owner(s.handleAgentDelete))
 	mux.HandleFunc("GET /api/oauth/request", s.owner(s.handleOAuthRequest))
 	mux.HandleFunc("POST /api/oauth/authorize", s.owner(s.handleOAuthAuthorize))
+	mux.HandleFunc("POST /api/oauth/pending", s.handleOAuthPending)
+	mux.HandleFunc("POST /api/oauth/pending/check", s.handleOAuthPendingCheck)
 	mux.HandleFunc("DELETE /api/auth/passkeys/{id}", s.owner(s.handlePasskeyDelete))
 	mux.HandleFunc("POST /api/upload", s.owner(s.handleUpload))
 	mux.HandleFunc("POST /api/{op}", s.handleOp)
