@@ -3,9 +3,14 @@ package discovery
 import (
 	"context"
 	"database/sql"
+	"fmt"
 
 	_ "modernc.org/sqlite"
 )
+
+// storeVersion is bumped whenever cached local vectors need to be recomputed
+// (for example when TextOf changes), independently of the wire protocolVersion.
+const storeVersion = 2
 
 // The index has a database of its own: all of it can be computed or fetched
 // again, so it can be left out of backups and deleted at any time.
@@ -90,6 +95,25 @@ func openStore(path string) (*sql.DB, error) {
 	if _, err := db.Exec(schema); err != nil {
 		db.Close()
 		return nil, err
+	}
+	var version int
+	if err := db.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil {
+		db.Close()
+		return nil, err
+	}
+	if version != storeVersion {
+		// Embedded vectors depend on what TextOf includes. Force re-embedding
+		// while keeping own_cells so placeOwn announces any cells a post leaves.
+		for _, q := range []string{
+			`UPDATE own SET modified = -1`,
+			`UPDATE entries SET modified = -1`,
+			fmt.Sprintf(`PRAGMA user_version = %d`, storeVersion),
+		} {
+			if _, err := db.Exec(q); err != nil {
+				db.Close()
+				return nil, err
+			}
+		}
 	}
 	return db, nil
 }

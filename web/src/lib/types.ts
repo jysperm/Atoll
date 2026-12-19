@@ -124,7 +124,6 @@ export interface Post {
   // Markdown, and the HTML the instance rendered from it.
   content: string
   html?: string
-  tags?: string[]
   media?: Media[]
   refs?: Ref[]
   visibility: 'public' | 'restricted'

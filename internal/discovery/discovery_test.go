@@ -514,3 +514,15 @@ func TestWanderingFindsPostsWithoutATopic(t *testing.T) {
 		t.Errorf("found %d posts, %d of them different; want 12", len(found), len(seen))
 	}
 }
+
+func TestTextOf(t *testing.T) {
+	if got := TextOf("  Title ", " Body\n", []string{"", " First photo ", "Second photo"}); got != "Title\nBody\nFirst photo\nSecond photo" {
+		t.Errorf("TextOf = %q", got)
+	}
+	if got := TextOf("", "", []string{"  A sailboat  "}); got != "A sailboat" {
+		t.Errorf("photo-only TextOf = %q", got)
+	}
+	if got := TextOf("", "", nil); got != "" {
+		t.Errorf("empty TextOf = %q", got)
+	}
+}

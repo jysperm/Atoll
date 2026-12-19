@@ -185,7 +185,7 @@ func (a *App) wireItem(p *Post) wire.Item {
 		}
 		return item
 	}
-	item.Title, item.Tags = p.Title, p.Tags
+	item.Title = p.Title
 	content := p.Content
 	item.ContentText = &content
 	// For feed readers that do not know Atoll. Atoll reads the Markdown.

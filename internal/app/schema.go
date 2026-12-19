@@ -357,7 +357,9 @@ CREATE TABLE tokens (
   created_at   INTEGER NOT NULL,
   last_used_at INTEGER NOT NULL DEFAULT 0
 );
-`, `
+`,
+	// Post tags were removed later; these columns stay unused rather than being dropped.
+	`
 -- JSON arrays.
 ALTER TABLE items ADD COLUMN tags TEXT NOT NULL DEFAULT '[]';
 ALTER TABLE remote_items ADD COLUMN tags TEXT NOT NULL DEFAULT '[]';

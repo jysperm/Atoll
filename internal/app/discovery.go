@@ -184,21 +184,49 @@ func (a *App) discoverySeeds(ctx context.Context) []string {
 // discoveryPosts lists what the owner has in the index: everything they published
 // for anyone to see. Reactions, follows and the like are not listed posts.
 func (a *App) discoveryPosts(ctx context.Context) ([]discovery.Post, error) {
-	var posts []discovery.Post
+	type row struct {
+		id, title, content string
+		modified           int64
+	}
+	var rows []row
 	err := a.each(ctx, `
-		SELECT id, title, tags, content, modified_at FROM items
+		SELECT id, title, content, modified_at FROM items
 		WHERE audience = 'public' AND listed = 1 AND deleted_at IS NULL ORDER BY published_at DESC`, nil, func(s scanner) error {
-		var id, title, tags, content string
-		var modified int64
-		if err := s.Scan(&id, &title, &tags, &content, &modified); err != nil {
+		var r row
+		if err := s.Scan(&r.id, &r.title, &r.content, &r.modified); err != nil {
 			return err
 		}
-		if text := discovery.TextOf(title, decodeTags(tags), content); text != "" {
-			posts = append(posts, discovery.Post{ID: id, Modified: time.UnixMilli(modified), Text: text})
-		}
+		rows = append(rows, r)
 		return nil
 	})
-	return posts, err
+	if err != nil {
+		return nil, err
+	}
+	alts := map[string][]string{}
+	err = a.each(ctx, `
+		SELECT im.item_id, m.alt
+		FROM item_media im
+		JOIN items i ON i.id = im.item_id
+		JOIN media m ON m.id = im.media_id
+		WHERE i.audience = 'public' AND i.listed = 1 AND i.deleted_at IS NULL AND m.alt != ''
+		ORDER BY im.item_id, im.position`, nil, func(s scanner) error {
+		var id, alt string
+		if err := s.Scan(&id, &alt); err != nil {
+			return err
+		}
+		alts[id] = append(alts[id], alt)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	var posts []discovery.Post
+	for _, r := range rows {
+		if text := discovery.TextOf(r.title, r.content, alts[r.id]); text != "" {
+			posts = append(posts, discovery.Post{ID: r.id, Modified: time.UnixMilli(r.modified), Text: text})
+		}
+	}
+	return posts, nil
 }
 
 // discoveryFetch reads a post as anyone can, because what is in the index must be
@@ -240,8 +268,14 @@ func (a *App) discoveryFetch(ctx context.Context, domain, id string) (*discovery
 	if modified == "" {
 		modified = item.DatePublished
 	}
+	var alts []string
+	for _, at := range item.Attachments {
+		if at.Title != "" {
+			alts = append(alts, at.Title)
+		}
+	}
 	return &discovery.Post{ID: id, Modified: time.UnixMilli(wire.ParseTime(modified)),
-		Text: discovery.TextOf(item.Title, item.Tags, content), Source: item}, nil
+		Text: discovery.TextOf(item.Title, content, alts), Source: item}, nil
 }
 
 // --- The owner's side ---
@@ -387,7 +421,7 @@ func (a *App) Discover(ctx context.Context, q DiscoverQuery) (*Discovered, error
 	if q.Random {
 		found, err = d.service.Wander(ctx, wanderTopics, a.now().Add(-wanderRecent), q.Limit)
 	} else {
-		found, err = d.service.Search(ctx, discovery.TextOf("", nil, query), since, q.Limit)
+		found, err = d.service.Search(ctx, discovery.TextOf("", query, nil), since, q.Limit)
 	}
 	if err != nil {
 		return nil, err

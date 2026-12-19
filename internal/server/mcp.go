@@ -24,7 +24,6 @@ Working with the owner
 - Write as the owner would, and publish only what they asked for. Publishing, reacting publicly, following, joining and deleting are visible to other people; when a request is ambiguous about those, ask first.
 - Content is Markdown. Mention someone by writing @their.domain.
 - Deleted posts cannot be recalled from instances that already received them.
-- When the owner publishes something through you, add a few tags that say what it is about: discovery finds posts by their meaning, and short or pictorial ones say little by themselves.
 - When discovery is on, discover finds public posts on a topic from anyone, not only people the owner follows. Use it when they want to explore something.
 
 Curating the timeline

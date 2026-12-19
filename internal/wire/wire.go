@@ -118,7 +118,6 @@ type Item struct {
 	ContentText   *string      `json:"content_text,omitempty"`
 	Summary       string       `json:"summary,omitempty"`
 	Image         string       `json:"image,omitempty"`
-	Tags          []string     `json:"tags,omitempty"`
 	DatePublished string       `json:"date_published,omitempty"`
 	DateModified  string       `json:"date_modified,omitempty"`
 	Attachments   []Attachment `json:"attachments,omitempty"`

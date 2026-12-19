@@ -313,25 +313,23 @@ func (a *App) storeRemoteItem(ctx context.Context, domain string, item *wire.Ite
 	}
 
 	repliesJSON, _ := json.Marshal(a.cleanReplies(meta.Replies))
-	tags := cleanTags(item.Tags)
-	tags = tags[:min(len(tags), maxTags)]
 
 	disclosed := typ == typeReaction && meta.Disclosed && isEmoji(content)
 
 	return a.tx(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `
-			INSERT INTO remote_items (url, domain, type, title, content, tags, attachments,
+			INSERT INTO remote_items (url, domain, type, title, content, attachments,
 				visibility, group_url, listed, disclosed, in_timeline, deleted, published_at, modified_at, fetched_at, replies)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
 			ON CONFLICT (url) DO UPDATE SET type = excluded.type, title = excluded.title,
-				content = excluded.content, tags = excluded.tags,
+				content = excluded.content,
 				attachments = excluded.attachments, visibility = excluded.visibility,
 				group_url = excluded.group_url, listed = excluded.listed, disclosed = excluded.disclosed,
 				in_timeline = MAX(remote_items.in_timeline, excluded.in_timeline), deleted = 0,
 				published_at = excluded.published_at, modified_at = excluded.modified_at, fetched_at = excluded.fetched_at,
 				replies = excluded.replies
 			WHERE remote_items.domain = excluded.domain`,
-			id, domain, typ, clip(item.Title, 300), content, encodeTags(tags), string(attachmentsJSON),
+			id, domain, typ, clip(item.Title, 300), content, string(attachmentsJSON),
 			visibility, meta.Group, listed, disclosed, inTimeline, published, modified, now, string(repliesJSON))
 		if err != nil {
 			return err

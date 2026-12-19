@@ -127,7 +127,6 @@ interface Post {
   title?: string
   content: string         // Markdown
   html?: string           // rendered from content and sanitized by the owner's instance
-  tags?: string[]         // what its author says it is about
   media?: Media[]
   refs?: { rel: 'reply' | 'quote' | 'mention', url: string }[]
   visibility: 'public' | 'restricted'
@@ -426,8 +425,8 @@ In the tables, `?` marks optional input. Operations without a result answer `{ "
 
 | Operation | Input | Result |
 |---|---|---|
-| `post_create` | `content?`, `type?`, `title?`, `tags?`, `media?`, `refs?`, `audience?`, `to?`, `audience_group?`, `group?`, `published_at?` | `Post` |
-| `post_update` | `url`, `content?`, `type?`, `title?`, `tags?`, `media?`, `audience?`, `to?`, `audience_group?` | `Post` |
+| `post_create` | `content?`, `type?`, `title?`, `media?`, `refs?`, `audience?`, `to?`, `audience_group?`, `group?`, `published_at?` | `Post` |
+| `post_update` | `url`, `content?`, `type?`, `title?`, `media?`, `audience?`, `to?`, `audience_group?` | `Post` |
 | `post_delete` | `url` | |
 | `react` | `url`, `emoji`, `public?` | `reaction?`: `emoji`, `public` |
 | `reactions_list` | `url` | `reactors`: `Reactor[]` |

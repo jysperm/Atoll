@@ -1,6 +1,8 @@
 # Atoll Discovery Protocol
 
-This document specifies how Atoll instances keep an index of public items together, and find items in it by what they are about. It is version 1.
+This document specifies how Atoll instances keep an index of public items together, and find items in it by what they are about.
+
+This is version **1** of the protocol.
 
 It is optional, and independent of the Atoll protocol in `PROTOCOL.md`, from which it takes only the idea of an instance, known by its domain, and the form and addresses of items. It uses no signatures. An instance that does not take part answers `404` under `/discovery/`.
 
@@ -20,7 +22,7 @@ A network's id is the first 16 hexadecimal digits of the SHA-256 of the model's 
 
 Vectors are exchanged as unit vectors with every component multiplied by 127 and rounded to a signed byte, in base64. The closest cells are those whose centres have the largest dot product with the vector.
 
-The text an item is embedded from is its `title`, its `tags` joined with `, `, and its `content_text`, each trimmed, those that are empty left out, joined with line feeds, and cut to the first 1000 Unicode code points. As the model requires, `passage: ` is put before it, and `query: ` before what is searched for. Items that are public and not a reaction, a follow or another action are in the index, if this text is not empty.
+The text an item is embedded from is its `title`, its `content_text`, and the `title` of each entry in `attachments`, each trimmed, those that are empty left out, joined with line feeds, and cut to the first 1000 Unicode code points. As the model requires, `passage: ` is put before it, and `query: ` before what is searched for. Items that are public and not a reaction, a follow or another action are in the index, if this text is not empty.
 
 ## Finding Instances
 
@@ -81,6 +83,6 @@ The instances a search asks learn what is searched for, roughly, and from which 
 
 ## Versions
 
-- The version is a whole number, separate from that of the Atoll protocol. It goes up with every change to the messages, to how keepers are chosen or to the text an item is embedded from, that older implementations cannot handle.
+- The version is a whole number, separate from that of the Atoll protocol. It goes up with every change that noticeably affects older implementations or requires telling versions apart: changes to the messages, the vector format, how keepers are chosen, or adding or changing networks.
 - As in the Atoll protocol, unknown members are ignored, and incompatibility is for the newer side to deal with.
-- A new network is not a new version.
+- Interoperability across versions still rests on sharing a network id in `networks`, not on having the same version number, so instances can overlap while migrating to a new network.

@@ -112,7 +112,8 @@ func TestDiscovery(t *testing.T) {
 	w.enableDiscovery(names...)
 	alice, bob, carol, dave := w.get("alice"), w.get("bob"), w.get("carol"), w.get("dave")
 	post := must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "A new boulder problem on the rock"}))
-	must[*app.Post](t)(bob.app.CreatePost(ctx, app.PostInput{Content: "Saturday", Tags: []string{"#sailing boat", "Sailing Boat", "harbour"}}))
+	photo := must[*app.Media](t)(bob.app.SaveMedia(ctx, strings.NewReader("\x89PNG\r\n\x1a\n rest of the file"), "Sailing boat in the harbour"))
+	must[*app.Post](t)(bob.app.CreatePost(ctx, app.PostInput{Content: "Saturday", Media: []string{photo.ID}}))
 	must[*app.Post](t)(carol.app.CreatePost(ctx, app.PostInput{Content: "My dough never rises"}))
 	must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "Who may know that I climb?", Audience: "following"}))
 	must[*app.OwnReaction](t)(bob.app.React(ctx, app.ReactInput{URL: post.URL, Emoji: "🔥"}))
@@ -130,7 +131,7 @@ func TestDiscovery(t *testing.T) {
 		t.Errorf("a restricted post can be found: %q", got)
 	}
 	found := must[*app.Discovered](t)(dave.app.Discover(ctx, app.DiscoverQuery{Query: "a boat", Limit: 1}))
-	if p := found.Posts[0]; p.Content != "Saturday" || p.Author.Domain != "bob.test" || !slices.Equal(p.Tags, []string{"sailing boat", "harbour"}) {
+	if p := found.Posts[0]; p.Content != "Saturday" || p.Author.Domain != "bob.test" || len(p.Media) != 1 || p.Media[0].Alt != "Sailing boat in the harbour" {
 		t.Errorf("searching for boats found %+v", p.Post)
 	}
 	// A small network has every public post near any topic.

@@ -106,7 +106,7 @@ To import history from elsewhere, set published_at to when it was originally wri
 	type mediaInput struct {
 		URL  string `json:"url,omitempty" jsonschema:"web address to fetch the file from"`
 		Data string `json:"data,omitempty" jsonschema:"the file itself, base64-encoded, when it is not on the web"`
-		Alt  string `json:"alt,omitempty" jsonschema:"a description of the image for people who cannot see it"`
+		Alt  string `json:"alt,omitempty" jsonschema:"a description of the image, for people who cannot see it and for discovery"`
 	}
 	add(r, "media_import", "Store an image, video or audio file on the owner's instance so it can be attached to a post or used as an avatar. Give either a URL to fetch or the data itself. Returns the id to pass as 'media'.",
 		func(ctx context.Context, in mediaInput) (*app.Media, error) {

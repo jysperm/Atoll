@@ -2,7 +2,7 @@
 
 This document specifies how Atoll instances talk to each other. It is what a third-party implementation needs to interoperate. The API between an instance and its owner's clients (web, MCP) is not part of it; see `API.md`.
 
-This is version 2 of the protocol. The design it builds on is in `DESIGN.md`.
+This is version **2** of the protocol. The design it builds on is in `DESIGN.md`.
 
 ## Overview
 
@@ -158,8 +158,6 @@ The domain of an item is the one it was fetched from. A receiver builds the URL 
 ```
 
 Times are RFC 3339 and may carry fractional seconds. The standard JSON Feed fields carry the content itself, so any item is readable by a client that knows nothing about its type.
-
-`tags`, as in JSON Feed, says in a few words what the item is about. Receivers keep at most 10.
 
 `content_text` is the content, in Markdown (CommonMark with the GitHub Flavored Markdown extensions). `@domain` in it mentions a person. Instances keep and pass on the Markdown and render it only to show it; raw HTML in it is untrusted, so the rendering must be sanitized. `content_html` is a rendering for feed readers that do not know Atoll; Atoll receivers ignore it.
 
@@ -476,6 +474,6 @@ Instances can keep an index of public items together, through which anyone finds
 
 ## Versions and Extensions
 
-- The protocol version goes up by one with every change that older implementations cannot fully show or handle, a new item type included. It has nothing to do with the version of Atoll, the program.
+- The protocol version goes up by one with every change that noticeably affects older implementations or requires telling versions apart. It has nothing to do with the version of Atoll, the program.
 - An older implementation makes the best of what a newer one sends, whatever its version: it ignores the members and `rel` values it does not know, and treats unknown types and visibilities as described under Items.
 - A newer implementation knows what older versions can do, so incompatibility is for it to deal with. Where it cannot work with an older instance, it tells its own user.

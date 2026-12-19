@@ -46,7 +46,6 @@ type PostInput struct {
 	Type          string     `json:"type,omitempty" jsonschema:"what kind of content this is: note (default) or article (long form with a title). A type of your own starts with x-, such as x-recipe, and is shown as a note."`
 	Title         string     `json:"title,omitempty" jsonschema:"a title, for articles"`
 	Content       string     `json:"content,omitempty" jsonschema:"the body, in Markdown. Write @domain to mention someone."`
-	Tags          []string   `json:"tags,omitempty" jsonschema:"what the content is about, in a few short words or names, such as bouldering or Lisbon, without #. They are shown to nobody who cannot see the post, and help others find it by topic."`
 	Audience      string     `json:"audience,omitempty" jsonschema:"who may see it: public (default), following (only people the owner follows), direct (only the domains in 'to') or group (only members of 'audience_group'). Ignored when 'group' is set."`
 	To            []string   `json:"to,omitempty" jsonschema:"domains that may see it, when audience is direct"`
 	AudienceGroup string     `json:"audience_group,omitempty" jsonschema:"URL of the group whose members may see it, when audience is group. The post still appears on the owner's own timeline, not in the group."`
@@ -60,7 +59,6 @@ type itemSpec struct {
 	typ, title, content            string
 	audience, audienceGroup, group string
 	to                             []string
-	tags                           []string
 	refs                           []wire.Ref
 	media                          []string
 	publishedAt                    int64
@@ -120,10 +118,6 @@ func (a *App) resolveInput(ctx context.Context, in PostInput, existing *Post) (*
 	}
 	if len(spec.content) > 200_000 {
 		return nil, invalid("the content is too long")
-	}
-
-	if spec.tags = cleanTags(in.Tags); len(spec.tags) > maxTags {
-		return nil, invalid("at most %d tags", maxTags)
 	}
 
 	if in.PublishedAt != "" {
@@ -302,10 +296,10 @@ func (a *App) insertItem(ctx context.Context, tx *sql.Tx, spec *itemSpec) (strin
 	// A new item has not been modified, whenever it says it was written.
 	modified := spec.publishedAt
 	_, err := tx.ExecContext(ctx, `
-		INSERT INTO items (id, type, title, content, tags, audience, audience_group, group_url,
+		INSERT INTO items (id, type, title, content, audience, audience_group, group_url,
 			listed, disclosed, published_at, modified_at, changed_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		id, spec.typ, spec.title, spec.content, encodeTags(spec.tags), spec.audience, spec.audienceGroup, spec.group,
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		id, spec.typ, spec.title, spec.content, spec.audience, spec.audienceGroup, spec.group,
 		spec.listed, spec.disclosed, spec.publishedAt, modified, a.nowMs())
 	if err != nil {
 		return "", err
@@ -352,7 +346,6 @@ type PostUpdate struct {
 	Type          *string   `json:"type,omitempty"`
 	Title         *string   `json:"title,omitempty"`
 	Content       *string   `json:"content,omitempty" jsonschema:"the new body, in Markdown"`
-	Tags          *[]string `json:"tags,omitempty" jsonschema:"the full new list of tags"`
 	Audience      *string   `json:"audience,omitempty" jsonschema:"public, following, direct or group. People who lose access are not told; to withdraw content, delete it and publish again."`
 	To            *[]string `json:"to,omitempty"`
 	AudienceGroup *string   `json:"audience_group,omitempty"`
@@ -372,7 +365,7 @@ func (a *App) UpdatePost(ctx context.Context, in PostUpdate) (*Post, error) {
 	}
 	localID, _ := a.localItemID(existing.URL)
 
-	merged := PostInput{Type: existing.Type, Title: existing.Title, Content: existing.Content, Tags: existing.Tags,
+	merged := PostInput{Type: existing.Type, Title: existing.Title, Content: existing.Content,
 		Audience: existing.Audience.Kind, To: existing.Audience.To, AudienceGroup: existing.Audience.Group}
 	for _, m := range existing.Media {
 		merged.Media = append(merged.Media, m.ID)
@@ -398,9 +391,6 @@ func (a *App) UpdatePost(ctx context.Context, in PostUpdate) (*Post, error) {
 	if in.Content != nil {
 		merged.Content = *in.Content
 	}
-	if in.Tags != nil {
-		merged.Tags = *in.Tags
-	}
 	if in.Audience != nil {
 		merged.Audience = *in.Audience
 	}
@@ -421,10 +411,10 @@ func (a *App) UpdatePost(ctx context.Context, in PostUpdate) (*Post, error) {
 	err = a.tx(ctx, func(tx *sql.Tx) error {
 		now := a.nowMs()
 		_, err := tx.ExecContext(ctx, `
-			UPDATE items SET type = ?, title = ?, content = ?, tags = ?,
+			UPDATE items SET type = ?, title = ?, content = ?,
 				audience = ?, audience_group = ?, listed = ?, modified_at = ?, changed_at = ?
 			WHERE id = ?`,
-			spec.typ, spec.title, spec.content, encodeTags(spec.tags), spec.audience, spec.audienceGroup,
+			spec.typ, spec.title, spec.content, spec.audience, spec.audienceGroup,
 			spec.listed, now, now, localID)
 		if err != nil {
 			return err

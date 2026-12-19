@@ -43,12 +43,17 @@ type Post struct {
 
 // TextOf puts together the text a post is found by. Everyone has to do this
 // the same way, so DISCOVERY.md specifies it.
-func TextOf(title string, tags []string, content string) string {
+func TextOf(title, content string, mediaAlt []string) string {
 	var parts []string
-	for _, p := range []string{title, strings.Join(tags, ", "), content} {
+	add := func(p string) {
 		if p = strings.TrimSpace(p); p != "" {
 			parts = append(parts, p)
 		}
+	}
+	add(title)
+	add(content)
+	for _, alt := range mediaAlt {
+		add(alt)
 	}
 	r := []rune(strings.Join(parts, "\n"))
 	return string(r[:min(maxTextLength, len(r))])
