@@ -296,7 +296,7 @@ func (a *App) decorate(ctx context.Context, posts []*Post) error {
 			groups[p.Group.URL] = ""
 		}
 		if withHTML {
-			p.HTML, _ = a.renderMarkdown(p.Content)
+			p.HTML, _ = a.renderMarkdown(ctx, p.Content)
 		}
 	}
 	in, args := placeholders(len(ids)), anys(ids)

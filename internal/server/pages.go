@@ -185,7 +185,7 @@ func (s *Server) pageContent(ctx context.Context, urlPath string, query url.Valu
 		}
 		found = true
 		p := thread.Post
-		text := strings.Join(strings.Fields(s.app.PlainText(p.Content)), " ")
+		text := strings.Join(strings.Fields(s.app.PlainText(ctx, p.Content)), " ")
 		meta.title = profile.Name + ": " + excerpt(text, 70)
 		if p.Title != "" {
 			meta.title = p.Title + " · " + profile.Name

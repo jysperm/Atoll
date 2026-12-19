@@ -530,7 +530,7 @@ func (a *App) fetchItemAs(ctx context.Context, domain, id string, signed bool) (
 		if len(posts) == 0 {
 			return nil, ErrNotFound
 		}
-		item := a.wireItem(posts[0])
+		item := a.wireItem(ctx, posts[0])
 		return &item, nil
 	}
 	wireID, ok := a.remoteItemID(domain, id)

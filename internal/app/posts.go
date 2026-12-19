@@ -160,7 +160,7 @@ func (a *App) resolveInput(ctx context.Context, in PostInput, existing *Post) (*
 		}
 	}
 
-	_, mentions := a.renderMarkdown(spec.content)
+	_, mentions := a.renderMarkdown(ctx, spec.content)
 	for _, domain := range mentions {
 		if a.isSelf(domain) {
 			continue

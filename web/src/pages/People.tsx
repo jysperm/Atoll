@@ -262,8 +262,8 @@ export function PersonPage() {
       )}
 
       {!who.atoll ? (
-        <Empty title="This is not an Atoll instance">
-          {who.domain} answered, but it does not run Atoll, so there is nothing to follow. You can still reply to its pages by their address.
+        <Empty title="Not on Atoll">
+          {who.domain} is not an Atoll instance, so there is nothing to show here.
         </Empty>
       ) : posts.isLoading ? (
         <Loading />

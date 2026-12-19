@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ChevronRight, CornerDownRight, Ellipsis, ExternalLink, Link2, Lock, MessageCircle, Pencil, Sparkle, ThumbsDown, ThumbsUp, Trash2, Users } from 'lucide-react'
 import { call, errorMessage, useRefresh } from '../lib/api'
 import { cx, displayName, fullTime, groupName, groupPath, hostOf, names, plainText, shortURL, timeAgo } from '../lib/format'
-import { PostLink, useOpenPost, useSidePost } from '../lib/side'
+import { PostLink, useContentLinks, useOpenPost, useSidePost } from '../lib/side'
 import type { Post, Thread } from '../lib/types'
 import { releasesURL, useViewer } from '../lib/viewer'
 import { Composer } from './Composer'
@@ -371,6 +371,7 @@ function AudienceNote({ post }: { post: Post }) {
 
 function Body({ post, underParent, focus }: { post: Post; underParent?: boolean; focus?: boolean }) {
   const viewer = useViewer()
+  const onContentClick = useContentLinks()
   const replyTo = underParent ? undefined : replyTarget(post)
   const quoteOf = post.refs?.find((r) => r.rel === 'quote')?.url
   const article = post.type === 'article'
@@ -403,7 +404,11 @@ function Body({ post, underParent, focus }: { post: Post; underParent?: boolean;
         (post.html || post.content) && (
           <div className={cx(truncated && 'max-h-56 overflow-hidden [mask-image:linear-gradient(to_bottom,black_65%,transparent)]')}>
             {post.html ? (
-              <div className={cx('content', focus && (article ? 'article' : 'text-[17px] leading-relaxed'))} dangerouslySetInnerHTML={{ __html: post.html }} />
+              <div
+                className={cx('content', focus && (article ? 'article' : 'text-[17px] leading-relaxed'))}
+                onClick={onContentClick}
+                dangerouslySetInnerHTML={{ __html: post.html }}
+              />
             ) : (
               <div className="content whitespace-pre-wrap">{post.content}</div>
             )}

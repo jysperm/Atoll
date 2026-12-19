@@ -228,6 +228,56 @@ func (a *App) fetchReferenced(ctx context.Context) {
 			return nil
 		})
 	a.fetchItems(ctx, ids, true)
+	a.identifyMentioned(ctx)
+}
+
+// identifyMentioned learns whether the people mentioned in what was fetched
+// lately, wherever the owner came across it, run Atoll, which decides where
+// a link to them leads (see markAtollLinks).
+func (a *App) identifyMentioned(ctx context.Context) {
+	urls := map[string]bool{}
+	a.each(ctx, `
+		SELECT DISTINCT rr.url FROM remote_refs rr
+		JOIN remote_items r ON r.url = rr.item_url
+		WHERE r.deleted = 0 AND r.fetched_at > ? AND rr.rel = 'mention'`,
+		[]any{a.now().Add(-14 * 24 * time.Hour).UnixMilli()}, func(s scanner) error {
+			var u string
+			if err := s.Scan(&u); err != nil {
+				return err
+			}
+			urls[u] = true
+			return nil
+		})
+	unknown := map[string]bool{}
+	for u := range urls {
+		if d, ok := a.domainOfHome(u); ok && !a.isSelf(d) {
+			unknown[d] = true
+		}
+	}
+	if len(unknown) == 0 {
+		return
+	}
+	domains := make([]string, 0, len(unknown))
+	for d := range unknown {
+		domains = append(domains, d)
+	}
+	a.each(ctx, `SELECT domain FROM peers WHERE doc_fetched_at > 0 AND domain IN (`+placeholders(len(domains))+`)`, anys(domains),
+		func(s scanner) error {
+			var d string
+			if err := s.Scan(&d); err != nil {
+				return err
+			}
+			delete(unknown, d)
+			return nil
+		})
+	var ask []string
+	for d := range unknown {
+		// What cannot be reached is not asked for at every pull.
+		if len(ask) < 30 && a.claim("peer "+d, time.Hour) {
+			ask = append(ask, d)
+		}
+	}
+	a.parallel(ask, func(d string) { a.peer(ctx, d, peerDocMaxAge) })
 }
 
 // storeRemoteItem keeps a copy of an item received from domain. Items that

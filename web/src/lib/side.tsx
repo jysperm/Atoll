@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { itemPath } from './format'
+import { groupPath, itemPath, personPath } from './format'
 import { useViewer } from './viewer'
 
 // Where a post opens: on its own page, or in the right column beside what is
@@ -99,4 +99,30 @@ export function PostLink({ url, children, ...rest }: { url: string; children: Re
       {children}
     </Link>
   )
+}
+
+// useContentLinks opens the links in a post's text that the server marked as
+// leading to Atoll (data-atoll) within the interface, like any other link to
+// a person, post or group. A visitor can only be shown the owner's own, so
+// links to other instances take them to those sites.
+export function useContentLinks() {
+  const viewer = useViewer()
+  const navigate = useNavigate()
+  const open = useOpenPost()
+  return (event: MouseEvent) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    const link = (event.target as Element).closest<HTMLAnchorElement>('a[data-atoll]')
+    if (!link) return
+    const self = link.host === viewer.domain
+    if (!self && !viewer.owner) return
+    event.preventDefault()
+    switch (link.dataset.atoll) {
+      case 'person':
+        return navigate(self ? viewer.profilePath : personPath(link.host))
+      case 'group':
+        return navigate(groupPath(link.href, viewer.baseURL))
+      default:
+        return open(link.href)
+    }
+  }
 }

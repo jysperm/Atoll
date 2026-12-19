@@ -119,7 +119,7 @@ func (a *App) Feed(ctx context.Context, q FeedQuery) (*wire.Feed, error) {
 	}
 	size := 0
 	for i, p := range posts {
-		item := a.wireItem(p)
+		item := a.wireItem(ctx, p)
 		if !p.Deleted {
 			item.Atoll.Replies = replies[p.URL]
 		}
@@ -157,7 +157,7 @@ func (a *App) Item(ctx context.Context, id, requester string) (*wire.Item, error
 	if len(posts) == 0 {
 		return nil, ErrNotFound
 	}
-	item := a.wireItem(posts[0])
+	item := a.wireItem(ctx, posts[0])
 	if !posts[0].Deleted {
 		replies, err := a.replyLists(ctx, posts, requester)
 		if err != nil {
@@ -168,7 +168,7 @@ func (a *App) Item(ctx context.Context, id, requester string) (*wire.Item, error
 	return &item, nil
 }
 
-func (a *App) wireItem(p *Post) wire.Item {
+func (a *App) wireItem(ctx context.Context, p *Post) wire.Item {
 	localID, _ := a.localItemID(p.URL)
 	item := wire.Item{
 		ID:           localID,
@@ -189,7 +189,7 @@ func (a *App) wireItem(p *Post) wire.Item {
 	content := p.Content
 	item.ContentText = &content
 	// For feed readers that do not know Atoll. Atoll reads the Markdown.
-	item.ContentHTML, _ = a.renderMarkdown(p.Content)
+	item.ContentHTML, _ = a.renderMarkdown(ctx, p.Content)
 	item.ContentHTML += mediaHTML(p)
 	item.DatePublished = p.PublishedAt
 	for _, m := range p.Media {
