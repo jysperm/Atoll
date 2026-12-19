@@ -139,6 +139,9 @@ export interface Post {
   visibility: 'public' | 'restricted'
   audience?: Audience
   group?: GroupRef
+  // Its author marked it as published with the help of AI or automation.
+  assisted?: boolean
+  assisted_by?: string
   published_at: string
   modified_at?: string
   deleted?: boolean

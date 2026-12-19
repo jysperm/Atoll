@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { AtSign, ChevronDown, Globe, Heading, ImagePlus, Lock, UserCheck, Users, X } from 'lucide-react'
+import { AtSign, Bot, ChevronDown, Ellipsis, Globe, Heading, ImagePlus, Lock, UserCheck, Users, X } from 'lucide-react'
 import { call, errorMessage, upload, useRefresh } from '../lib/api'
 import { cx, displayName } from '../lib/format'
 import type { AudienceKind, Group, GroupRef, Media, Post } from '../lib/types'
 import { useViewer } from '../lib/viewer'
-import { Avatar, Button, Choices, Dialog, ErrorNote, Field, IconButton, Input, Spinner } from './ui'
+import { Avatar, Button, Choices, Dialog, ErrorNote, Field, IconButton, Input, Menu, Spinner } from './ui'
 
 interface Attached {
   key: number
@@ -45,6 +45,9 @@ export function AudienceIcon({ kind, className }: { kind: AudienceKind; classNam
   return <Icon className={className ?? 'size-3.5'} aria-hidden />
 }
 
+// The name last given for what helped publish a post, offered the next time.
+const assistedByKey = 'atoll.assisted-by'
+
 function parseDomains(value: string): string[] {
   return value
     .split(/[\s,]+/)
@@ -72,6 +75,9 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
   const [chosenGroup, setChosenGroup] = useState('')
   const group = fixedGroup ?? choices?.find((g) => g.url === chosenGroup) ?? choices?.[0]
   const [describing, setDescribing] = useState<Attached | null>(null)
+  // null without the mark of AI or automation; otherwise what helped, which may be empty.
+  const [assisted, setAssisted] = useState<string | null>(edit?.assisted ? (edit.assisted_by ?? '') : null)
+  const [markingAssisted, setMarkingAssisted] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [focused, setFocused] = useState(!!autoFocus || !!edit)
@@ -151,6 +157,8 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
           title: articleTitle,
           type: articleTitle ? 'article' : edit.type === 'article' ? 'note' : edit.type,
           media,
+          assisted: assisted !== null,
+          assisted_by: assisted ?? '',
           ...(fixedAudience ? {} : { audience, to: parseDomains(to), audience_group: audienceGroup }),
         })
       } else {
@@ -161,12 +169,15 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
           media,
           refs: replyTo ? [{ rel: 'reply', url: replyTo.url }] : undefined,
           group: group?.url,
+          assisted: assisted !== null || undefined,
+          assisted_by: assisted || undefined,
           ...(fixedAudience ? {} : { audience, to: parseDomains(to), audience_group: audienceGroup || undefined }),
         })
         setContent('')
         setTitle('')
         setWithTitle(false)
         setAttached([])
+        setAssisted(null)
         setFocused(false)
       }
       await refresh()
@@ -285,6 +296,26 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
           </div>
         )}
 
+        {assisted !== null && (
+          <div className="mt-2 flex">
+            <span className="inline-flex max-w-full items-center gap-1 rounded-full bg-sunken py-0.5 pr-0.5 pl-2.5 text-[13px] text-muted">
+              <button type="button" onClick={() => setMarkingAssisted(true)} className="inline-flex min-w-0 items-center gap-1.5 hover:text-ink">
+                <Bot className="size-3.5 shrink-0" />
+                <span className="truncate">Assisted by {assisted || 'AI or automation'}</span>
+              </button>
+              <button
+                type="button"
+                aria-label="Remove the mark"
+                title="Remove the mark"
+                onClick={() => setAssisted(null)}
+                className="flex size-6 shrink-0 items-center justify-center rounded-full hover:bg-line hover:text-ink"
+              >
+                <X className="size-3.5" />
+              </button>
+            </span>
+          </div>
+        )}
+
         <ErrorNote className="mt-2">{error}</ErrorNote>
 
         {expanded && (
@@ -312,6 +343,14 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
                 <Heading className="size-4.5" />
               </IconButton>
             )}
+            <Menu
+              label="More options"
+              align="start"
+              className="text-accent"
+              items={[{ label: 'Assisted by AI or a bot', icon: <Bot />, checked: assisted !== null, onSelect: () => setMarkingAssisted(true) }]}
+            >
+              <Ellipsis className="size-4.5" />
+            </Menu>
 
             {fixedAudience ? (
               <span className="ml-1 inline-flex items-center gap-1.5 text-[13px] text-muted">
@@ -411,6 +450,17 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
         </div>
       </Dialog>
 
+      {markingAssisted && (
+        <AssistedDialog
+          value={assisted}
+          onClose={() => setMarkingAssisted(false)}
+          onSave={(name) => {
+            setMarkingAssisted(false)
+            setAssisted(name)
+            if (name !== null) localStorage.setItem(assistedByKey, name)
+          }}
+        />
+      )}
       {describing && <DescribeDialog item={describing} onClose={() => setDescribing(null)} onSave={(alt) => describe(describing, alt)} />}
     </div>
   )
@@ -435,6 +485,43 @@ function DescribeDialog({ item, onClose, onSave }: { item: Attached; onClose: ()
         <Button onClick={onClose}>Cancel</Button>
         <Button variant="primary" onClick={() => onSave(alt.trim())}>
           Save
+        </Button>
+      </div>
+    </Dialog>
+  )
+}
+
+function AssistedDialog({ value, onClose, onSave }: { value: string | null; onClose: () => void; onSave: (name: string | null) => void }) {
+  const [name, setName] = useState(value ?? localStorage.getItem(assistedByKey) ?? '')
+  const save = () => onSave(name.trim().replace(/\s+/g, ' '))
+  return (
+    <Dialog open onClose={onClose} title="Assisted by AI or a bot">
+      <p className="mb-4 text-sm text-soft">Readers see a mark beside the post that says AI or automation helped publish it.</p>
+      <Field label="Tool or model" hint="Optional.">
+        <Input
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault()
+              save()
+            }
+          }}
+          maxLength={64}
+          placeholder="Claude Opus 5.5"
+          autoFocus
+        />
+      </Field>
+      <div className="mt-5 flex gap-2">
+        {value !== null && (
+          <Button variant="ghost" onClick={() => onSave(null)}>
+            Remove the mark
+          </Button>
+        )}
+        <span className="flex-1" />
+        <Button onClick={onClose}>Cancel</Button>
+        <Button variant="primary" onClick={save}>
+          {value === null ? 'Add the mark' : 'Save'}
         </Button>
       </div>
     </Dialog>

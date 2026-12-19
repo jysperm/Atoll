@@ -209,6 +209,9 @@ func (a *App) wireItem(ctx context.Context, p *Post) wire.Item {
 	}
 	item.Atoll.Refs = p.Refs
 	item.Atoll.Disclosed = p.disclosed
+	if p.Assisted {
+		item.Atoll.Assisted = &wire.Assisted{By: p.AssistedBy}
+	}
 	return item
 }
 

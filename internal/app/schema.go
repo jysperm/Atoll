@@ -440,6 +440,11 @@ CREATE TABLE link_previews (
   site        TEXT NOT NULL DEFAULT '',
   fetched_at  INTEGER NOT NULL
 );
+`, `
+-- Its author's mark that AI or automation helped publish it: null without one,
+-- otherwise the tool or model they named, which may be empty.
+ALTER TABLE items ADD COLUMN assisted TEXT;
+ALTER TABLE remote_items ADD COLUMN assisted TEXT;
 `}
 
 // migrate brings the database at path up to date, after copying it: an older

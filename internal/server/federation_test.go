@@ -494,3 +494,44 @@ func TestDeletedPostIsKeptButShownToNobody(t *testing.T) {
 		t.Errorf("kept content %q, %d references, %d mentions", content, refs, mentions)
 	}
 }
+
+func TestAssistedMarkTravelsWithThePost(t *testing.T) {
+	w := newWorld(t, "alice", "bob")
+	alice, bob := w.get("alice"), w.get("bob")
+	must[*app.Connection](t)(bob.app.Follow(ctx, "alice.test", new(false)))
+
+	named := must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "drafted together", AssistedBy: "  Claude\nOpus 5.5 "}))
+	unnamed := must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "from a script", Assisted: true}))
+	plain := must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "by hand"}))
+	w.settle()
+
+	item := readJSON[wire.Item](t, w.fetch("GET", byID(named.URL), "", ""))
+	if a := item.Meta().Assisted; a == nil || a.By != "Claude Opus 5.5" {
+		t.Errorf("assisted in the item = %+v, want by Claude Opus 5.5", a)
+	}
+	seen := func(url string) (bool, string) {
+		t.Helper()
+		th := must[*app.Thread](t)(bob.app.Thread(ctx, url))
+		return th.Post.Assisted, th.Post.AssistedBy
+	}
+	for _, c := range []struct {
+		url  string
+		mark bool
+		by   string
+	}{{named.URL, true, "Claude Opus 5.5"}, {unnamed.URL, true, ""}, {plain.URL, false, ""}} {
+		if mark, by := seen(c.url); mark != c.mark || by != c.by {
+			t.Errorf("bob sees %s as assisted %v by %q, want %v by %q", c.url, mark, by, c.mark, c.by)
+		}
+	}
+
+	// Taking the mark off is an edit like any other.
+	must[*app.Post](t)(alice.app.UpdatePost(ctx, app.PostUpdate{URL: named.URL, Assisted: new(false)}))
+	w.settle()
+	if mark, by := seen(named.URL); mark || by != "" {
+		t.Errorf("after removing the mark bob sees assisted %v by %q", mark, by)
+	}
+
+	if _, err := alice.app.CreatePost(ctx, app.PostInput{Content: "x", AssistedBy: strings.Repeat("a", 65)}); err == nil {
+		t.Error("a name of 65 characters was accepted")
+	}
+}

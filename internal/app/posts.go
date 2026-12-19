@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jysperm/Atoll/internal/wire"
 )
@@ -53,6 +54,16 @@ type PostInput struct {
 	Refs          []wire.Ref `json:"refs,omitempty" jsonschema:"what this content refers to. rel is reply (a reply to or comment on the URL), quote or mention; url is an Atoll post or any web page."`
 	Media         []string   `json:"media,omitempty" jsonschema:"ids of uploaded media to attach, in order"`
 	PublishedAt   string     `json:"published_at,omitempty" jsonschema:"RFC 3339 time the content was originally written, for imported history. Posts older than a day do not notify the people they refer to."`
+	Assisted      bool       `json:"assisted,omitempty" jsonschema:"mark the post as published with the help of AI or automation. Readers see the mark beside the post."`
+	AssistedBy    string     `json:"assisted_by,omitempty" jsonschema:"the tool or model that helped, as readers should see it, such as Claude Opus 5.5; implies assisted. Plain text, at most 64 characters."`
+}
+
+const maxAssistedBy = 64
+
+// assistedBy cleans up the name of what helped publish an item: plain text on
+// one line.
+func assistedBy(s string) string {
+	return strings.Join(strings.Fields(s), " ")
 }
 
 type itemSpec struct {
@@ -65,6 +76,8 @@ type itemSpec struct {
 	listed                         bool
 	disclosed                      bool
 	notify                         bool
+	// nil without the mark; otherwise what helped, which may be empty.
+	assisted *string
 }
 
 func (a *App) CreatePost(ctx context.Context, in PostInput) (*Post, error) {
@@ -118,6 +131,12 @@ func (a *App) resolveInput(ctx context.Context, in PostInput, existing *Post) (*
 	}
 	if len(spec.content) > 200_000 {
 		return nil, invalid("the content is too long")
+	}
+	if by := assistedBy(in.AssistedBy); in.Assisted || by != "" {
+		if utf8.RuneCountInString(by) > maxAssistedBy {
+			return nil, invalid("assisted_by must be at most %d characters", maxAssistedBy)
+		}
+		spec.assisted = &by
 	}
 
 	if in.PublishedAt != "" {
@@ -297,10 +316,10 @@ func (a *App) insertItem(ctx context.Context, tx *sql.Tx, spec *itemSpec) (strin
 	modified := spec.publishedAt
 	_, err := tx.ExecContext(ctx, `
 		INSERT INTO items (id, type, title, content, audience, audience_group, group_url,
-			listed, disclosed, published_at, modified_at, changed_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			listed, disclosed, assisted, published_at, modified_at, changed_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		id, spec.typ, spec.title, spec.content, spec.audience, spec.audienceGroup, spec.group,
-		spec.listed, spec.disclosed, spec.publishedAt, modified, a.nowMs())
+		spec.listed, spec.disclosed, spec.assisted, spec.publishedAt, modified, a.nowMs())
 	if err != nil {
 		return "", err
 	}
@@ -350,6 +369,8 @@ type PostUpdate struct {
 	To            *[]string `json:"to,omitempty"`
 	AudienceGroup *string   `json:"audience_group,omitempty"`
 	Media         *[]string `json:"media,omitempty" jsonschema:"the full new list of attached media ids"`
+	Assisted      *bool     `json:"assisted,omitempty" jsonschema:"false removes the mark of AI or automation, and the name with it"`
+	AssistedBy    *string   `json:"assisted_by,omitempty" jsonschema:"the tool or model that helped; a name adds the mark, an empty one keeps the mark without a name"`
 }
 
 func (a *App) UpdatePost(ctx context.Context, in PostUpdate) (*Post, error) {
@@ -366,7 +387,8 @@ func (a *App) UpdatePost(ctx context.Context, in PostUpdate) (*Post, error) {
 	localID, _ := a.localItemID(existing.URL)
 
 	merged := PostInput{Type: existing.Type, Title: existing.Title, Content: existing.Content,
-		Audience: existing.Audience.Kind, To: existing.Audience.To, AudienceGroup: existing.Audience.Group}
+		Audience: existing.Audience.Kind, To: existing.Audience.To, AudienceGroup: existing.Audience.Group,
+		Assisted: existing.Assisted, AssistedBy: existing.AssistedBy}
 	for _, m := range existing.Media {
 		merged.Media = append(merged.Media, m.ID)
 	}
@@ -403,6 +425,15 @@ func (a *App) UpdatePost(ctx context.Context, in PostUpdate) (*Post, error) {
 	if in.Media != nil {
 		merged.Media = *in.Media
 	}
+	if in.AssistedBy != nil {
+		merged.AssistedBy = *in.AssistedBy
+	}
+	if in.Assisted != nil {
+		merged.Assisted = *in.Assisted
+		if !*in.Assisted {
+			merged.AssistedBy = ""
+		}
+	}
 
 	spec, err := a.resolveInput(ctx, merged, existing)
 	if err != nil {
@@ -412,10 +443,10 @@ func (a *App) UpdatePost(ctx context.Context, in PostUpdate) (*Post, error) {
 		now := a.nowMs()
 		_, err := tx.ExecContext(ctx, `
 			UPDATE items SET type = ?, title = ?, content = ?,
-				audience = ?, audience_group = ?, listed = ?, modified_at = ?, changed_at = ?
+				audience = ?, audience_group = ?, listed = ?, assisted = ?, modified_at = ?, changed_at = ?
 			WHERE id = ?`,
 			spec.typ, spec.title, spec.content, spec.audience, spec.audienceGroup,
-			spec.listed, now, now, localID)
+			spec.listed, spec.assisted, now, now, localID)
 		if err != nil {
 			return err
 		}

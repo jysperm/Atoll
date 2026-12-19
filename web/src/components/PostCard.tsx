@@ -1,7 +1,7 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ChevronRight, CornerDownRight, Ellipsis, ExternalLink, Link2, Lock, MessageCircle, Pencil, Sparkle, ThumbsDown, ThumbsUp, Trash2, Users } from 'lucide-react'
+import { Bot, ChevronRight, CornerDownRight, Ellipsis, ExternalLink, Link2, Lock, MessageCircle, Pencil, Sparkle, ThumbsDown, ThumbsUp, Trash2, Users } from 'lucide-react'
 import { call, errorMessage, useRefresh } from '../lib/api'
 import { cx, displayName, fullTime, groupName, groupPath, hostOf, names, plainText, shortURL, timeAgo } from '../lib/format'
 import { PostLink, useContentLinks, useOpenPost, useSidePost } from '../lib/side'
@@ -11,7 +11,7 @@ import { Composer } from './Composer'
 import { MediaGrid } from './Media'
 import { PersonAnchor } from './PersonAnchor'
 import { Reactions } from './Reactions'
-import { Avatar, Confirm, Dialog, Menu, useToast } from './ui'
+import { Avatar, Confirm, Dialog, Menu, Popover, useToast } from './ui'
 
 type MenuEntry = { label: string; icon?: ReactNode; onSelect: () => void; danger?: boolean } | false | null | undefined
 
@@ -191,6 +191,7 @@ export function PostRow({ post, size = 'list', connected, underParent, above, ba
               )}
             </span>
             {post.visibility === 'restricted' && !post.group && <Lock className="size-3.5 shrink-0 text-muted" aria-label="Not public" />}
+            <AssistedMark post={post} />
             {badge}
           </div>
           {size !== 'small' && (
@@ -247,6 +248,7 @@ export function FocusPost({ post, onReply, menuItems, onDeleted }: { post: Post;
             </time>
             {post.modified_at && post.modified_at !== post.published_at && <span title={fullTime(post.modified_at)}>· edited</span>}
             <AudienceNote post={post} />
+            <AssistedMark post={post} />
           </div>
         </div>
         <div className="-mr-2 self-start">
@@ -352,6 +354,51 @@ function PostMenu({ post, extra, onDeleted }: { post: Post; extra?: MenuEntry[];
         Nobody can load it any more, and everyone who received it is told it is gone. Copies other people already keep cannot be recalled.
       </Confirm>
     </>
+  )
+}
+
+const assistedLabel = (post: Post) => `Assisted by ${post.assisted_by || 'AI or automation'}`
+
+// AssistedMark says that a post's author marked it as published with the help
+// of AI or automation: an icon beside the lock, since the header line is full
+// enough. The name shows on hover, sooner than a title would, or on a tap,
+// where there is no hover.
+function AssistedMark({ post }: { post: Post }) {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
+  const [tapped, setTapped] = useState(false)
+  const timer = useRef(0)
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+  if (!post.assisted) return null
+  const label = assistedLabel(post)
+  const close = () => {
+    window.clearTimeout(timer.current)
+    setAnchor(null)
+    setTapped(false)
+  }
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      onPointerEnter={(event) => {
+        if (event.pointerType !== 'mouse') return
+        const el = event.currentTarget
+        timer.current = window.setTimeout(() => setAnchor(el), 150)
+      }}
+      onPointerLeave={(event) => event.pointerType === 'mouse' && !tapped && close()}
+      onClick={(event) => {
+        if (tapped) return close()
+        setAnchor(event.currentTarget)
+        setTapped(true)
+      }}
+      className="inline-flex shrink-0 text-muted hover:text-ink"
+    >
+      <Bot className="size-3.5" />
+      {anchor && (
+        <Popover anchor={anchor} align="center" onClose={tapped ? close : undefined} className="max-w-64 px-3 py-1.5 text-[13px] text-ink">
+          {label}
+        </Popover>
+      )}
+    </button>
   )
 }
 

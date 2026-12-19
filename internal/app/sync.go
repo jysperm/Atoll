@@ -367,22 +367,28 @@ func (a *App) storeRemoteItem(ctx context.Context, domain string, item *wire.Ite
 	repliesJSON, _ := json.Marshal(a.cleanReplies(meta.Replies))
 
 	disclosed := typ == typeReaction && meta.Disclosed && isEmoji(content)
+	var assisted *string
+	if meta.Assisted != nil && listed {
+		// In bytes: room for maxAssistedBy characters of any script.
+		by := clip(assistedBy(meta.Assisted.By), 4*maxAssistedBy)
+		assisted = &by
+	}
 
 	return a.tx(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `
 			INSERT INTO remote_items (url, domain, type, title, content, attachments,
-				visibility, group_url, listed, disclosed, in_timeline, deleted, published_at, modified_at, fetched_at, replies)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
+				visibility, group_url, listed, disclosed, assisted, in_timeline, deleted, published_at, modified_at, fetched_at, replies)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
 			ON CONFLICT (url) DO UPDATE SET type = excluded.type, title = excluded.title,
 				content = excluded.content,
 				attachments = excluded.attachments, visibility = excluded.visibility,
-				group_url = excluded.group_url, listed = excluded.listed, disclosed = excluded.disclosed,
+				group_url = excluded.group_url, listed = excluded.listed, disclosed = excluded.disclosed, assisted = excluded.assisted,
 				in_timeline = MAX(remote_items.in_timeline, excluded.in_timeline), deleted = 0,
 				published_at = excluded.published_at, modified_at = excluded.modified_at, fetched_at = excluded.fetched_at,
 				replies = excluded.replies
 			WHERE remote_items.domain = excluded.domain`,
 			id, domain, typ, clip(item.Title, 300), content, string(attachmentsJSON),
-			visibility, meta.Group, listed, disclosed, inTimeline, published, modified, now, string(repliesJSON))
+			visibility, meta.Group, listed, disclosed, assisted, inTimeline, published, modified, now, string(repliesJSON))
 		if err != nil {
 			return err
 		}

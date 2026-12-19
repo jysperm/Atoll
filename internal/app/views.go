@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"strings"
 
@@ -44,6 +45,8 @@ type Post struct {
 	Visibility  string       `json:"visibility" jsonschema:"public or restricted"`
 	Audience    *Audience    `json:"audience,omitempty" jsonschema:"own posts only"`
 	Group       *GroupRef    `json:"group,omitempty" jsonschema:"the group the post is posted in"`
+	Assisted    bool         `json:"assisted,omitempty" jsonschema:"its author marked it as published with the help of AI or automation"`
+	AssistedBy  string       `json:"assisted_by,omitempty" jsonschema:"the tool or model that helped, as its author named it"`
 	PublishedAt string       `json:"published_at"`
 	ModifiedAt  string       `json:"modified_at,omitempty"`
 	Deleted     bool         `json:"deleted,omitempty"`
@@ -88,7 +91,7 @@ func anys[T any](in []T) []any {
 }
 
 const ownColumns = `i.id, i.type, i.title, i.content, i.audience, i.audience_group,
-	i.group_url, i.published_at, COALESCE(i.deleted_at, i.modified_at), i.deleted_at IS NOT NULL, i.disclosed`
+	i.group_url, i.published_at, COALESCE(i.deleted_at, i.modified_at), i.deleted_at IS NOT NULL, i.disclosed, i.assisted`
 
 // loadOwn loads the owner's items matching a condition on "items i". Of a
 // deleted one it gives the marker only, without the content still stored.
@@ -109,11 +112,13 @@ func (a *App) loadOwn(ctx context.Context, tail string, args ...any) ([]*Post, e
 	for rows.Next() {
 		var localID, audience, audienceGroup, groupURL string
 		var modified int64
+		var assisted sql.NullString
 		p := &Post{Author: author, Mine: true}
 		if err := rows.Scan(&localID, &p.Type, &p.Title, &p.Content, &audience, &audienceGroup,
-			&groupURL, &p.publishedMs, &modified, &p.Deleted, &p.disclosed); err != nil {
+			&groupURL, &p.publishedMs, &modified, &p.Deleted, &p.disclosed, &assisted); err != nil {
 			return nil, err
 		}
+		p.Assisted, p.AssistedBy = assisted.Valid, assisted.String
 		p.URL = a.itemURL(localID)
 		p.PublishedAt = wire.FormatTime(p.publishedMs)
 		if modified > p.publishedMs {
@@ -132,6 +137,7 @@ func (a *App) loadOwn(ctx context.Context, tail string, args ...any) ([]*Post, e
 		localIDs = append(localIDs, localID)
 		if p.Deleted {
 			p.Title, p.Content = "", ""
+			p.Assisted, p.AssistedBy = false, ""
 		}
 	}
 	if err := rows.Err(); err != nil || len(posts) == 0 {
@@ -186,7 +192,7 @@ func (a *App) loadOwn(ctx context.Context, tail string, args ...any) ([]*Post, e
 }
 
 const remoteColumns = `r.url, r.domain, r.type, r.title, r.content, r.attachments,
-	r.visibility, r.group_url, r.published_at, r.modified_at, r.deleted, r.replies,
+	r.visibility, r.group_url, r.published_at, r.modified_at, r.deleted, r.replies, r.assisted,
 	COALESCE(p.name, ''), COALESCE(p.avatar, ''), COALESCE(p.profile, '')`
 
 // loadRemote loads cached items from other instances matching a condition on "remote_items r".
@@ -203,11 +209,14 @@ func (a *App) loadRemote(ctx context.Context, tail string, args ...any) ([]*Post
 	for rows.Next() {
 		var attachments, groupURL, repliesJSON string
 		var modified int64
+		var assisted sql.NullString
 		p := &Post{}
 		if err := rows.Scan(&p.URL, &p.Author.Domain, &p.Type, &p.Title, &p.Content, &attachments,
-			&p.Visibility, &groupURL, &p.publishedMs, &modified, &p.Deleted, &repliesJSON, &p.Author.Name, &p.Author.Avatar, &p.Author.Profile); err != nil {
+			&p.Visibility, &groupURL, &p.publishedMs, &modified, &p.Deleted, &repliesJSON, &assisted,
+			&p.Author.Name, &p.Author.Avatar, &p.Author.Profile); err != nil {
 			return nil, err
 		}
+		p.Assisted, p.AssistedBy = assisted.Valid, assisted.String
 		p.PublishedAt = wire.FormatTime(p.publishedMs)
 		if modified > p.publishedMs {
 			p.ModifiedAt = wire.FormatTime(modified)

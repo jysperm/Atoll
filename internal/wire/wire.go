@@ -47,10 +47,10 @@ type Instance struct {
 	Atoll     int    `json:"atoll"`
 	PoweredBy string `json:"powered_by,omitempty"`
 	Domain    string `json:"domain"`
-	Name    string `json:"name,omitempty"`
-	Summary string `json:"summary,omitempty"`
-	Avatar  string `json:"avatar,omitempty"`
-	Profile string `json:"profile,omitempty"`
+	Name      string `json:"name,omitempty"`
+	Summary   string `json:"summary,omitempty"`
+	Avatar    string `json:"avatar,omitempty"`
+	Profile   string `json:"profile,omitempty"`
 
 	RedirectTo string   `json:"redirect_to,omitempty"`
 	MovedTo    string   `json:"moved_to,omitempty"`
@@ -133,13 +133,20 @@ type Attachment struct {
 }
 
 type ItemMeta struct {
-	Type       string  `json:"type,omitempty"`
-	Visibility string  `json:"visibility,omitempty"`
-	Group      string  `json:"group,omitempty"`
-	Refs       []Ref   `json:"refs,omitempty"`
-	Deleted    bool    `json:"deleted,omitempty"`
-	Disclosed  bool    `json:"disclosed,omitempty"`
-	Replies    []Reply `json:"replies,omitempty"`
+	Type       string    `json:"type,omitempty"`
+	Visibility string    `json:"visibility,omitempty"`
+	Group      string    `json:"group,omitempty"`
+	Refs       []Ref     `json:"refs,omitempty"`
+	Deleted    bool      `json:"deleted,omitempty"`
+	Disclosed  bool      `json:"disclosed,omitempty"`
+	Assisted   *Assisted `json:"assisted,omitempty"`
+	Replies    []Reply   `json:"replies,omitempty"`
+}
+
+// Assisted is its author's word that an item was published with the help of
+// AI or automation, and of what, when they name it.
+type Assisted struct {
+	By string `json:"by,omitempty"`
 }
 
 type Ref struct {

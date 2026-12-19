@@ -135,6 +135,8 @@ interface Post {
   visibility: 'public' | 'restricted'
   audience?: Audience     // who exactly can see it; the owner's own posts only
   group?: { url: string, name?: string }   // the group it is posted in
+  assisted?: boolean      // its author marked it as published with the help of AI or automation
+  assisted_by?: string    // what helped, as the author named it
   published_at: string
   modified_at?: string
   deleted?: boolean       // the post is gone and its content empty
@@ -428,8 +430,8 @@ In the tables, `?` marks optional input. Operations without a result answer `{ "
 
 | Operation | Input | Result |
 |---|---|---|
-| `post_create` | `content?`, `type?`, `title?`, `media?`, `refs?`, `audience?`, `to?`, `audience_group?`, `group?`, `published_at?` | `Post` |
-| `post_update` | `url`, `content?`, `type?`, `title?`, `media?`, `audience?`, `to?`, `audience_group?` | `Post` |
+| `post_create` | `content?`, `type?`, `title?`, `media?`, `refs?`, `audience?`, `to?`, `audience_group?`, `group?`, `published_at?`, `assisted?`, `assisted_by?` | `Post` |
+| `post_update` | `url`, `content?`, `type?`, `title?`, `media?`, `audience?`, `to?`, `audience_group?`, `assisted?`, `assisted_by?` | `Post` |
 | `post_delete` | `url` | |
 | `react` | `url`, `emoji`, `public?` | `reaction?`: `emoji`, `public` |
 | `reactions_list` | `url` | `reactors`: `Reactor[]` |
@@ -437,6 +439,7 @@ In the tables, `?` marks optional input. Operations without a result answer `{ "
 - `content`: Markdown. `@domain` mentions someone.
 - `media`: ids of uploaded files, in order.
 - `published_at`: when it was originally written, for importing old content.
+- `assisted`: marks the post as published with the help of AI or automation. `assisted_by` names the tool or model, plain text of at most 64 characters, and adds the mark by itself. In an update, `assisted: false` removes the mark and the name.
 - `audience`: who can see the post:
   - `public`, the default
   - `following`: the people the owner follows

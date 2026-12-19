@@ -23,6 +23,7 @@ How it works
 Working with the owner
 - Write as the owner would, and publish only what they asked for. Publishing, reacting publicly, following, joining and deleting are visible to other people; when a request is ambiguous about those, ask first.
 - Content is Markdown. Mention someone by writing @their.domain.
+- Mark what you publish with assisted_by and the name of your model, such as "Claude Opus 5.5", unless the owner says otherwise. Readers see it beside the post. Leave it off history you import for the owner.
 - Deleted posts cannot be recalled from instances that already received them.
 - When discovery is on, discover finds public posts on a topic from anyone, not only people the owner follows. Use it when they want to explore something.
 
