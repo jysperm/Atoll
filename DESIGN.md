@@ -149,6 +149,7 @@ The reader's agent can influence which items appear on the timeline and how they
 
 - The interface is simple and modern, and function comes first. It should look good and refined without the design drawing attention to itself. Threads and Mastodon are close to the intended style.
 - On a phone there is a single column, and opening an item goes to its own page. Timeline items do not expand in place, because the page would shift under the reader; the folded items of a stack are the exception. The web interface has an ordinary responsive layout on phones, not one designed for them.
+- On a phone, dialogs open as sheets from the bottom that take at least half the screen, so a short one does not sit low at the edge. Confirmations are the exception: a small box in the middle of the screen.
 - An item's page shows replies in two levels, as Threads does: replies, and the replies to them. Further replies expand in place there.
 - The timeline has one choice of view, "For you" or "Latest", and no filters by source. Opening Groups shows the posts of all the reader's groups; managing groups lives one step deeper.
 - The owner's own page is what visitors see of the instance, so it differs from the pages of other people.

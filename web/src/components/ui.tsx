@@ -7,7 +7,7 @@ import {
   useRef,
   useState,
   type ButtonHTMLAttributes,
-  type InputHTMLAttributes,
+  type ComponentProps,
   type ReactNode,
   type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
@@ -80,7 +80,7 @@ export function IconButton({ label, className, children, ...rest }: IconButtonPr
 const fieldClass =
   'w-full rounded-xl border border-line bg-surface px-3.5 py-2 text-[15px] text-ink placeholder:text-muted transition-colors focus:border-accent focus:outline-none focus-visible:outline-none focus:ring-2 focus:ring-accent/20'
 
-export function Input({ className, ...rest }: InputHTMLAttributes<HTMLInputElement>) {
+export function Input({ className, ...rest }: ComponentProps<'input'>) {
   return <input {...rest} className={cx(fieldClass, className)} />
 }
 
@@ -324,9 +324,45 @@ export function useScrollLock(locked: boolean) {
   }, [locked])
 }
 
-// On phones, half keeps the sheet at half the screen whatever it holds: a short
-// list would otherwise sit at the very bottom.
-export function Dialog(props: { open: boolean; onClose: () => void; title: string; children: ReactNode; wide?: boolean; half?: boolean }) {
+// useVisibleArea is the part of the screen the on-screen keyboard leaves, while
+// it is up. iOS lays the keyboard over the page without resizing it, so a sheet
+// held to the bottom would sit behind the keyboard; the dialog fits itself to
+// this area instead. Pinch zoom also shrinks the visual viewport, so it is left
+// alone then.
+function useVisibleArea(active: boolean) {
+  const [area, setArea] = useState<{ top: number; height: number } | null>(null)
+  useEffect(() => {
+    const viewport = window.visualViewport
+    if (!active || !viewport) return
+    const update = () => {
+      const keyboard = Math.abs(viewport.scale - 1) < 0.01 && window.innerHeight - viewport.height > 100
+      setArea(keyboard ? { top: viewport.offsetTop, height: viewport.height } : null)
+    }
+    update()
+    viewport.addEventListener('resize', update)
+    viewport.addEventListener('scroll', update)
+    return () => {
+      viewport.removeEventListener('resize', update)
+      viewport.removeEventListener('scroll', update)
+      setArea(null)
+    }
+  }, [active])
+  return area
+}
+
+// On phones every sheet takes at least half the screen, so a short one does not
+// sit at the very bottom; longer forms grow past it. half holds it at exactly
+// half, for lists that would otherwise grow as they load. An alert, for a
+// confirmation, is a small box in the middle of the screen instead.
+export function Dialog(props: {
+  open: boolean
+  onClose: () => void
+  title: string
+  children: ReactNode
+  wide?: boolean
+  half?: boolean
+  alert?: boolean
+}) {
   const { open, onClose } = props
   useEffect(() => {
     if (!open) return
@@ -335,18 +371,22 @@ export function Dialog(props: { open: boolean; onClose: () => void; title: strin
     return () => document.removeEventListener('keydown', onKey)
   }, [open, onClose])
   useScrollLock(open)
+  const visible = useVisibleArea(open)
   if (!open) return null
   return createPortal(
-    <div className="fixed inset-0 z-40 flex items-end justify-center sm:items-center sm:p-6">
+    <div
+      className={cx('fixed inset-0 z-40 flex justify-center', props.alert ? 'items-center p-6' : 'items-end sm:items-center sm:p-6')}
+      style={visible ? { top: visible.top, height: visible.height, bottom: 'auto' } : undefined}
+    >
       <div className="animate-fade absolute inset-0 bg-black/45 backdrop-blur-[2px]" onClick={onClose} />
       <div
         role="dialog"
         aria-modal="true"
         aria-label={props.title}
         className={cx(
-          'animate-rise relative flex max-h-[92dvh] w-full flex-col rounded-t-3xl bg-surface shadow-2xl sm:rounded-3xl',
-          props.wide ? 'sm:max-w-xl' : 'sm:max-w-md',
-          props.half && 'max-sm:h-[50dvh]',
+          'animate-rise relative flex max-h-[92%] w-full flex-col bg-surface shadow-2xl',
+          props.alert ? 'max-w-md rounded-3xl' : cx('rounded-t-3xl sm:rounded-3xl', props.wide ? 'sm:max-w-xl' : 'sm:max-w-md'),
+          !props.alert && (props.half ? 'max-sm:h-[min(50dvh,92%)]' : 'max-sm:min-h-[min(50dvh,92%)]'),
         )}
       >
         <div className="flex items-center justify-between px-5 pt-4 pb-2">
@@ -578,7 +618,7 @@ export function Confirm(props: {
     }
   }
   return (
-    <Dialog open={props.open} onClose={props.onClose} title={props.title}>
+    <Dialog open={props.open} onClose={props.onClose} title={props.title} alert>
       <div className="text-sm text-soft">{props.children}</div>
       <ErrorNote className="mt-3">{error}</ErrorNote>
       <div className="mt-5 flex justify-end gap-2">
