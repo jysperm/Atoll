@@ -38,7 +38,9 @@ export function SetupPage() {
   const navigate = useNavigate()
   const [search] = useSearchParams()
   const token = search.get('token') ?? ''
-  const [name, setName] = useState('')
+  // A name an agent already set is kept unless the owner changes it. Without
+  // one the profile shows the domain, which is no name to suggest.
+  const [name, setName] = useState(viewer.profile.name !== viewer.domain ? viewer.profile.name : '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
