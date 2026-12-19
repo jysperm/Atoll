@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ExternalLink, Eye, EyeOff } from 'lucide-react'
+import { ChevronDown, ExternalLink, Eye, EyeOff, Lock } from 'lucide-react'
 import { ApiError, call, errorMessage, useRefresh } from '../lib/api'
 import { cx, hostOf, itemPath, plural, shortURL } from '../lib/format'
 import type { Person, Post, Thread, ThreadReply } from '../lib/types'
@@ -59,7 +59,42 @@ export function ThreadView({ url, onGone }: { url: string; onGone: () => void })
       {replies.length === 0 ? (
         <div className="px-4 py-10 text-center text-sm text-muted">No replies yet.</div>
       ) : (
-        replies.map((reply) => <ReplyEntry key={reply.mention_id ?? reply.post?.url ?? reply.url} reply={reply} post={post} />)
+        <Replies replies={replies} post={post} />
+      )}
+    </>
+  )
+}
+
+const replyKey = (reply: ThreadReply) => reply.mention_id ?? reply.post?.url ?? reply.url
+
+// What waits for the owner comes first; what they hid goes last, folded,
+// since it is not part of the conversation others see.
+function Replies({ replies, post }: { replies: ThreadReply[]; post: Post }) {
+  const [open, setOpen] = useState(false)
+  const pending = replies.filter((r) => r.status === 'pending')
+  const hidden = replies.filter((r) => r.status === 'hidden')
+  const shown = replies.filter((r) => r.status !== 'pending' && r.status !== 'hidden')
+  return (
+    <>
+      {[...pending, ...shown].map((reply) => (
+        <ReplyEntry key={replyKey(reply)} reply={reply} post={post} />
+      ))}
+      {hidden.length > 0 && (
+        <>
+          <button
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+            aria-expanded={open}
+            className="flex w-full items-center gap-3 border-b border-line px-4 py-3 text-left text-[13px] text-muted transition-colors hover:bg-sunken/50 hover:text-ink"
+          >
+            <span className="flex w-9 shrink-0 justify-center">
+              <EyeOff className="size-4" />
+            </span>
+            {hidden.length.toLocaleString('en')} hidden from visitors
+            <ChevronDown className={cx('size-4 transition-transform', open && 'rotate-180')} />
+          </button>
+          {open && hidden.map((reply) => <ReplyEntry key={replyKey(reply)} reply={reply} post={post} />)}
+        </>
       )}
     </>
   )
@@ -69,6 +104,7 @@ function AuthorBadge({ of, author }: { of: Post; author: Person }) {
   return of.author.domain === author.domain ? <Badge tone="accent">Author</Badge> : null
 }
 
+// A hidden entry is shown only among the hidden ones, which say so once.
 function ReplyEntry({ reply, post }: { reply: ThreadReply; post: Post }) {
   const viewer = useViewer()
   const refresh = useRefresh()
@@ -101,11 +137,6 @@ function ReplyEntry({ reply, post }: { reply: ThreadReply; post: Post }) {
     const lines = nested.length + (more > 0 ? 1 : 0)
     return (
       <div className={cx('border-b border-line px-4 pt-3.5 pb-2.5', hidden && 'opacity-60')}>
-        {hidden && (
-          <div className="mb-1.5 pl-12">
-            <Badge>Hidden from visitors</Badge>
-          </div>
-        )}
         <PostRow
           post={reply.post}
           size="reply"
@@ -141,7 +172,7 @@ function ReplyEntry({ reply, post }: { reply: ThreadReply; post: Post }) {
   }
   if (!reply.url) return null
   return (
-    <div className="border-b border-line">
+    <div className={cx('border-b border-line', hidden && 'opacity-60')}>
       <a href={reply.url} target="_blank" rel="noopener noreferrer nofollow ugc" className="flex items-center gap-3 px-4 py-3.5 transition-colors hover:bg-sunken/50">
         <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-sunken text-muted">
           <ExternalLink className="size-4" />
@@ -149,16 +180,19 @@ function ReplyEntry({ reply, post }: { reply: ThreadReply; post: Post }) {
         <span className="min-w-0">
           <span className="block truncate font-medium">{reply.title || shortURL(reply.url)}</span>
           <span className="block truncate text-[13px] text-muted">
-            {reply.rel === 'reply' ? 'Replied' : 'Mentioned this'} on {hostOf(reply.url)}
+            {reply.rel === 'reply' ? 'Replied' : 'Mentioned this'} on {reply.title ? shortURL(reply.url) : hostOf(reply.url)}
           </span>
         </span>
       </a>
       {canModerate && (
         <div className="flex flex-wrap items-center gap-2 px-4 pb-3.5 pl-16 text-[13px]">
-          {pending && <Badge tone="accent">Waiting for your approval</Badge>}
-          {hidden && <Badge>Hidden from visitors</Badge>}
           {pending && (
-            <Button size="sm" variant="primary" onClick={() => moderate('approve')}>
+            <span className="mr-1 inline-flex items-center gap-1.5 text-muted">
+              <Lock className="size-3" /> Only you can see this
+            </span>
+          )}
+          {pending && (
+            <Button size="sm" onClick={() => moderate('approve')}>
               Show under this post
             </Button>
           )}
