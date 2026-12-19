@@ -142,6 +142,9 @@ export interface Post {
   // Its author marked it as published with the help of AI or automation.
   assisted?: boolean
   assisted_by?: string
+  // The link the author chose for the preview card, '' for none; absent when
+  // they did not choose and the first link has it.
+  preview_link?: string
   published_at: string
   modified_at?: string
   deleted?: boolean

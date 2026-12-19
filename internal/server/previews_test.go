@@ -33,6 +33,14 @@ func TestLinkPreviews(t *testing.T) {
 	must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "The factory must grow! https://shop.test/r"}))
 	must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "see [this](https://shop.test/plain) and https://shop.test/r"}))
 	must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "`https://shop.test/r` is just code"}))
+	// The author chooses: another link, none, or one in an article.
+	second := "https://shop.test/plain"
+	must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "two: https://shop.test/plain https://shop.test/r", PreviewLink: new("https://shop.test/r")}))
+	must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "none: https://shop.test/r", PreviewLink: new("")}))
+	must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Type: "article", Title: "A piece", Content: "chosen: https://shop.test/r", PreviewLink: new("https://shop.test/r")}))
+	if _, err := alice.app.CreatePost(ctx, app.PostInput{Content: "https://shop.test/r", PreviewLink: &second}); err == nil {
+		t.Error("a link that is not in the content was accepted")
+	}
 	w.settle()
 
 	previews := func() map[string]*app.LinkPreview {
@@ -61,5 +69,32 @@ func TestLinkPreviews(t *testing.T) {
 	}
 	if p := got["`https://shop.test/r` is just code"]; p != nil {
 		t.Errorf("code gave %+v", p)
+	}
+	for _, content := range []string{"two: https://shop.test/plain https://shop.test/r", "chosen: https://shop.test/r"} {
+		if p := got[content]; p == nil || p.URL != "https://shop.test/r" {
+			t.Errorf("%q has %+v, want the chosen link's card", content, p)
+		}
+	}
+	if p := got["none: https://shop.test/r"]; p != nil {
+		t.Errorf("a post without a card has %+v", p)
+	}
+}
+
+func TestPreviewChoiceFollowsEdits(t *testing.T) {
+	w := newWorld(t, "alice")
+	alice := w.get("alice")
+	post := must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "https://a.test/ and https://b.test/", PreviewLink: new("https://b.test/")}))
+	// Edited without a word about the card, the choice stays while its link does.
+	post = must[*app.Post](t)(alice.app.UpdatePost(ctx, app.PostUpdate{URL: post.URL, Content: new("https://a.test/, then https://b.test/")}))
+	if post.PreviewLink == nil || *post.PreviewLink != "https://b.test/" {
+		t.Errorf("the choice became %v", post.PreviewLink)
+	}
+	post = must[*app.Post](t)(alice.app.UpdatePost(ctx, app.PostUpdate{URL: post.URL, Content: new("only https://a.test/ now")}))
+	if post.PreviewLink != nil {
+		t.Errorf("the choice of a link edited away stayed: %q", *post.PreviewLink)
+	}
+	links := alice.app.ContentLinks(ctx, "see [a](https://a.test/x) and <https://b.test/> and ![img](https://c.test/i.png)")
+	if len(links) != 2 || links[0].URL != "https://a.test/x" || links[1].URL != "https://b.test/" {
+		t.Errorf("links = %+v", links)
 	}
 }

@@ -489,7 +489,7 @@ export function Menu(props: {
           role="menu"
           aria-label={label}
           className={cx(
-            'animate-rise absolute z-30 mt-1 max-h-80 min-w-52 overflow-y-auto rounded-2xl border border-line bg-surface py-1.5 shadow-xl',
+            'animate-rise absolute z-30 mt-1 max-h-80 w-max max-w-[min(26rem,calc(100vw-2rem))] min-w-52 overflow-y-auto rounded-2xl border border-line bg-surface py-1.5 shadow-xl',
             align === 'end' ? 'right-0' : 'left-0',
           )}
         >
@@ -508,7 +508,7 @@ export function Menu(props: {
               )}
             >
               {item.icon && <span className="text-muted [&>svg]:size-4">{item.icon}</span>}
-              <span className="flex-1">{item.label}</span>
+              <span className="min-w-0 flex-1 truncate">{item.label}</span>
               {item.checked && <Check className="size-4 text-accent" aria-label="Chosen" />}
             </button>
           ))}

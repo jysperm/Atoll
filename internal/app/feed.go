@@ -212,6 +212,7 @@ func (a *App) wireItem(ctx context.Context, p *Post) wire.Item {
 	if p.Assisted {
 		item.Atoll.Assisted = &wire.Assisted{By: p.AssistedBy}
 	}
+	item.Atoll.Preview = p.PreviewLink
 	return item
 }
 

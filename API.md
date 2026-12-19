@@ -137,6 +137,8 @@ interface Post {
   group?: { url: string, name?: string }   // the group it is posted in
   assisted?: boolean      // its author marked it as published with the help of AI or automation
   assisted_by?: string    // what helped, as the author named it
+  preview_link?: string   // the link the author chose for the preview card, '' for none;
+                          // absent when they did not choose
   published_at: string
   modified_at?: string
   deleted?: boolean       // the post is gone and its content empty
@@ -430,8 +432,9 @@ In the tables, `?` marks optional input. Operations without a result answer `{ "
 
 | Operation | Input | Result |
 |---|---|---|
-| `post_create` | `content?`, `type?`, `title?`, `media?`, `refs?`, `audience?`, `to?`, `audience_group?`, `group?`, `published_at?`, `assisted?`, `assisted_by?` | `Post` |
-| `post_update` | `url`, `content?`, `type?`, `title?`, `media?`, `audience?`, `to?`, `audience_group?`, `assisted?`, `assisted_by?` | `Post` |
+| `post_create` | `content?`, `type?`, `title?`, `media?`, `refs?`, `audience?`, `to?`, `audience_group?`, `group?`, `published_at?`, `assisted?`, `assisted_by?`, `preview_link?` | `Post` |
+| `post_update` | `url`, `content?`, `type?`, `title?`, `media?`, `audience?`, `to?`, `audience_group?`, `assisted?`, `assisted_by?`, `preview_link?` | `Post` |
+| `post_links` | `content` | `links`: `{ url, preview? }[]`, the links in the text, in order, with their cards |
 | `post_delete` | `url` | |
 | `react` | `url`, `emoji`, `public?` | `reaction?`: `emoji`, `public` |
 | `reactions_list` | `url` | `reactors`: `Reactor[]` |
@@ -440,6 +443,7 @@ In the tables, `?` marks optional input. Operations without a result answer `{ "
 - `media`: ids of uploaded files, in order.
 - `published_at`: when it was originally written, for importing old content.
 - `assisted`: marks the post as published with the help of AI or automation. `assisted_by` names the tool or model, plain text of at most 64 characters, and adds the mark by itself. In an update, `assisted: false` removes the mark and the name.
+- `preview_link`: which link in `content` has the preview card, `''` for none. Left out, the first link has it, except in articles and posts with media. It must be one of the links `post_links` returns for the content. An update that edits away the chosen link without naming another goes back to the first.
 - `audience`: who can see the post:
   - `public`, the default
   - `following`: the people the owner follows

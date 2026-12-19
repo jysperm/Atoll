@@ -5,9 +5,10 @@ import { Bot, ChevronRight, CornerDownRight, Ellipsis, ExternalLink, Link2, Lock
 import { call, errorMessage, useRefresh } from '../lib/api'
 import { cx, displayName, fullTime, groupName, groupPath, hostOf, names, plainText, shortURL, timeAgo } from '../lib/format'
 import { PostLink, useContentLinks, useOpenPost, useSidePost } from '../lib/side'
-import type { LinkPreview, Post, Thread } from '../lib/types'
+import type { Post, Thread } from '../lib/types'
 import { releasesURL, useViewer } from '../lib/viewer'
 import { Composer } from './Composer'
+import { LinkCard } from './LinkCard'
 import { MediaGrid } from './Media'
 import { PersonAnchor } from './PersonAnchor'
 import { Reactions } from './Reactions'
@@ -495,37 +496,6 @@ function Body({ post, underParent, focus }: { post: Post; underParent?: boolean;
         </div>
       )}
     </>
-  )
-}
-
-// The card of a link in a post. The picture stays on the linked site and is
-// shown whole beside the text, only scaled down, since sites' pictures come in
-// any proportions.
-function LinkCard({ preview }: { preview: LinkPreview }) {
-  const [broken, setBroken] = useState(false)
-  return (
-    <a
-      href={preview.url}
-      target="_blank"
-      rel="noopener noreferrer nofollow"
-      className="mt-2.5 flex items-center gap-3 overflow-hidden rounded-2xl border border-line px-3.5 py-2.5 transition-colors hover:bg-sunken/60"
-    >
-      {preview.image && !broken && (
-        <img
-          src={preview.image}
-          alt=""
-          loading="lazy"
-          referrerPolicy="no-referrer"
-          onError={() => setBroken(true)}
-          className="h-auto max-h-28 w-auto max-w-40 shrink-0 rounded-lg"
-        />
-      )}
-      <div className="min-w-0 flex-1">
-        <div className="truncate text-[13px] text-muted">{preview.site || hostOf(preview.url)}</div>
-        <div className="line-clamp-2 font-semibold leading-snug">{preview.title}</div>
-        {preview.description && <div className="mt-0.5 line-clamp-2 text-[14px] text-soft">{preview.description}</div>}
-      </div>
-    </a>
   )
 }
 

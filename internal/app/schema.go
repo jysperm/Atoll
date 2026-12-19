@@ -445,6 +445,11 @@ CREATE TABLE link_previews (
 -- otherwise the tool or model they named, which may be empty.
 ALTER TABLE items ADD COLUMN assisted TEXT;
 ALTER TABLE remote_items ADD COLUMN assisted TEXT;
+`, `
+-- The link its author chose for the preview card: null when they did not
+-- choose, empty for none.
+ALTER TABLE items ADD COLUMN preview TEXT;
+ALTER TABLE remote_items ADD COLUMN preview TEXT;
 `}
 
 // migrate brings the database at path up to date, after copying it: an older

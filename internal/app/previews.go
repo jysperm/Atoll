@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -32,6 +33,11 @@ const (
 	maxPreviewDescription = 300
 	maxPreviewSite        = 100
 	maxPreviewImage       = 2000
+	maxPreviewLink        = 2000
+
+	// For the owner choosing a link while writing.
+	maxLinkChoices = 10
+	previewWait    = 5 * time.Second
 )
 
 // LinkPreview is what the page behind a post's link says of itself.
@@ -43,21 +49,39 @@ type LinkPreview struct {
 	Site        string `json:"site,omitempty" jsonschema:"the site's name, or the host the link leads to"`
 }
 
-// previewLink returns the link of a post that gets a card: the first web
-// link in the text. Articles, posts with attachments and quotes have
-// something else to show, so they get none.
-func previewLink(typ, content string, hasMedia bool, refs []wire.Ref) string {
-	if typ == "article" || hasMedia || content == "" {
-		return ""
-	}
+// previewLink returns the link of a post that gets a card: the one its
+// author chose, or by default the first web link in the text. By default,
+// articles and posts with attachments have something else to show, so they
+// get none. A post that quotes something shows that instead, whatever the
+// author chose.
+func previewLink(typ, content string, hasMedia bool, refs []wire.Ref, chosen *string) string {
 	for _, r := range refs {
-		if r.Rel == "quote" {
+		if r.Rel == wire.RelQuote {
 			return ""
 		}
 	}
+	links := contentLinks(content)
+	if chosen != nil {
+		if *chosen == "" || slices.Contains(links, *chosen) {
+			return *chosen
+		}
+		// Not one of the links: as if the author had not chosen.
+	}
+	if typ == "article" || hasMedia || len(links) == 0 {
+		return ""
+	}
+	return links[0]
+}
+
+// contentLinks returns the web links in Markdown text, in order, without
+// those of images, code or mentions.
+func contentLinks(content string) []string {
+	if content == "" {
+		return nil
+	}
 	source := []byte(content)
 	doc := markdown.Parser().Parse(text.NewReader(source))
-	found := ""
+	var links []string
 	ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {
 			return ast.WalkContinue, nil
@@ -75,13 +99,21 @@ func previewLink(typ, content string, hasMedia bool, refs []wire.Ref) string {
 		default:
 			return ast.WalkContinue, nil
 		}
-		if u, err := url.Parse(dest); err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != "" {
-			found = u.String()
-			return ast.WalkStop, nil
+		if link := normalLink(dest); link != "" && !slices.Contains(links, link) {
+			links = append(links, link)
 		}
 		return ast.WalkSkipChildren, nil
 	})
-	return found
+	return links
+}
+
+// normalLink returns a web link as links are compared, or "" for anything else.
+func normalLink(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || len(raw) > maxPreviewLink {
+		return ""
+	}
+	return u.String()
 }
 
 func itemPreviewLink(item *wire.Item) string {
@@ -89,7 +121,37 @@ func itemPreviewLink(item *wire.Item) string {
 	if meta.Deleted || item.ContentText == nil {
 		return ""
 	}
-	return previewLink(meta.Type, *item.ContentText, len(item.Attachments) > 0, meta.Refs)
+	return previewLink(meta.Type, *item.ContentText, len(item.Attachments) > 0, meta.Refs, meta.Preview)
+}
+
+// LinkChoice is a link in text being written, with its card when its page has one.
+type LinkChoice struct {
+	URL     string       `json:"url"`
+	Preview *LinkPreview `json:"preview,omitempty"`
+}
+
+// ContentLinks gives the links in text the owner is writing, with their
+// cards, so that they can choose which one has the card. Pages not looked at
+// lately are fetched, waiting a little for them.
+func (a *App) ContentLinks(ctx context.Context, content string) []LinkChoice {
+	links := contentLinks(content)
+	if len(links) > maxLinkChoices {
+		links = links[:maxLinkChoices]
+	}
+	_, stale := a.knownPreviews(ctx, links)
+	if done := a.fetchPreviews(stale); done != nil {
+		select {
+		case <-done:
+		case <-time.After(previewWait):
+		case <-ctx.Done():
+		}
+	}
+	known, _ := a.knownPreviews(ctx, links)
+	out := make([]LinkChoice, len(links))
+	for i, link := range links {
+		out[i] = LinkChoice{URL: link, Preview: known[link]}
+	}
+	return out
 }
 
 // attachPreviews gives posts the cards of their links that are known, and
@@ -101,7 +163,7 @@ func (a *App) attachPreviews(ctx context.Context, posts []*Post) {
 		if p.Deleted {
 			continue
 		}
-		link := previewLink(p.Type, p.Content, len(p.Media) > 0, p.Refs)
+		link := previewLink(p.Type, p.Content, len(p.Media) > 0, p.Refs, p.PreviewLink)
 		if link == "" {
 			continue
 		}
@@ -167,8 +229,9 @@ func (a *App) prefetchPreviews(ctx context.Context, items []wire.Item) {
 }
 
 // fetchPreviews fetches pages in the background. A page that could not be
-// reached is asked again only after a while.
-func (a *App) fetchPreviews(links []string) {
+// reached is asked again only after a while. The channel returned, nil when
+// nothing is fetched, is closed when it is done.
+func (a *App) fetchPreviews(links []string) <-chan struct{} {
 	var claimed []string
 	for _, link := range links {
 		if a.claim("preview "+link, previewRetry) {
@@ -176,9 +239,9 @@ func (a *App) fetchPreviews(links []string) {
 		}
 	}
 	if len(claimed) == 0 {
-		return
+		return nil
 	}
-	a.refreshInBackground(func(ctx context.Context) {
+	return a.refreshInBackground(func(ctx context.Context) {
 		a.parallel(claimed, func(link string) {
 			p, err := a.fetchPreview(ctx, link)
 			if err != nil {

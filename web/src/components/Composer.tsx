@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { AtSign, Bot, ChevronDown, Ellipsis, Globe, Heading, ImagePlus, Lock, UserCheck, Users, X } from 'lucide-react'
+import { AtSign, Bot, ChevronDown, Ellipsis, Globe, Heading, ImagePlus, Link2, Lock, UserCheck, Users, X } from 'lucide-react'
 import { call, errorMessage, upload, useRefresh } from '../lib/api'
 import { cx, displayName } from '../lib/format'
-import type { AudienceKind, Group, GroupRef, Media, Post } from '../lib/types'
+import type { AudienceKind, Group, GroupRef, LinkPreview, Media, Post } from '../lib/types'
 import { useViewer } from '../lib/viewer'
+import { LinkCard } from './LinkCard'
 import { Avatar, Button, Choices, Dialog, ErrorNote, Field, IconButton, Input, Menu, Spinner } from './ui'
 
 interface Attached {
@@ -48,6 +49,13 @@ export function AudienceIcon({ kind, className }: { kind: AudienceKind; classNam
 // The name last given for what helped publish a post, offered the next time.
 const assistedByKey = 'atoll.assisted-by'
 
+// A link as the card picker names it: without the scheme, with the query,
+// since links to one page often differ only there.
+function linkLabel(url: string): string {
+  const label = url.replace(/^https?:\/\//, '').replace(/\/$/, '')
+  return label.length > 56 ? label.slice(0, 55) + '…' : label
+}
+
 function parseDomains(value: string): string[] {
   return value
     .split(/[\s,]+/)
@@ -78,6 +86,8 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
   // null without the mark of AI or automation; otherwise what helped, which may be empty.
   const [assisted, setAssisted] = useState<string | null>(edit?.assisted ? (edit.assisted_by ?? '') : null)
   const [markingAssisted, setMarkingAssisted] = useState(false)
+  // The link chosen for the preview card, '' for none, undefined for the default.
+  const [previewLink, setPreviewLink] = useState<string | undefined>(edit?.preview_link)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [focused, setFocused] = useState(!!autoFocus || !!edit)
@@ -137,6 +147,25 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
     }
   }
 
+  // The links in the text and their cards, looked up once typing pauses.
+  const [linkText, setLinkText] = useState(content)
+  useEffect(() => {
+    const timer = setTimeout(() => setLinkText(content), 500)
+    return () => clearTimeout(timer)
+  }, [content])
+  const linkQuery = useQuery({
+    queryKey: ['post_links', linkText],
+    queryFn: () => call<{ links: { url: string; preview?: LinkPreview }[] }>('post_links', { content: linkText }),
+    enabled: /https?:\/\//.test(linkText),
+    placeholderData: (previous) => previous,
+    staleTime: 60_000,
+  })
+  const links = /https?:\/\//.test(content) ? (linkQuery.data?.links ?? []) : []
+  const chosen = previewLink !== undefined && (previewLink === '' || links.some((l) => l.url === previewLink)) ? previewLink : undefined
+  // As the server decides: articles and posts with media have no card unless one is chosen.
+  const shownLink = chosen ?? ((withTitle && title.trim()) || attached.length > 0 ? '' : (links[0]?.url ?? ''))
+  const card = links.find((l) => l.url === shownLink)?.preview
+
   const uploading = attached.some((a) => a.uploading)
   const empty = !content.trim() && attached.length === 0 && !(withTitle && title.trim())
   const audienceIncomplete =
@@ -159,6 +188,7 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
           media,
           assisted: assisted !== null,
           assisted_by: assisted ?? '',
+          preview_link: chosen,
           ...(fixedAudience ? {} : { audience, to: parseDomains(to), audience_group: audienceGroup }),
         })
       } else {
@@ -171,6 +201,7 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
           group: group?.url,
           assisted: assisted !== null || undefined,
           assisted_by: assisted || undefined,
+          preview_link: chosen,
           ...(fixedAudience ? {} : { audience, to: parseDomains(to), audience_group: audienceGroup || undefined }),
         })
         setContent('')
@@ -178,6 +209,7 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
         setWithTitle(false)
         setAttached([])
         setAssisted(null)
+        setPreviewLink(undefined)
         setFocused(false)
       }
       await refresh()
@@ -293,6 +325,39 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
                 )}
               </div>
             ))}
+          </div>
+        )}
+
+        {card && (
+          <div className="relative">
+            <LinkCard preview={card} />
+            <button
+              type="button"
+              aria-label="Remove the card"
+              title="Remove the card"
+              onClick={() => setPreviewLink('')}
+              className="absolute top-1 -right-1 flex size-6 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80"
+            >
+              <X className="size-3.5" />
+            </button>
+          </div>
+        )}
+        {links.length > 0 && (links.length > 1 || !card) && (
+          <div className="mt-1 -ml-1.5 flex">
+            <Menu
+              text
+              label="Choose the link card"
+              align="start"
+              className="h-7 max-w-full gap-1.5 px-1.5 font-normal text-muted"
+              items={[
+                ...links.map((l) => ({ label: linkLabel(l.url), checked: l.url === shownLink, onSelect: () => setPreviewLink(l.url) })),
+                { label: 'No card', checked: shownLink === '', onSelect: () => setPreviewLink('') },
+              ]}
+            >
+              <Link2 className="size-3.5 shrink-0" />
+              <span className="truncate">{shownLink ? `Card: ${linkLabel(shownLink)}` : 'No link card'}</span>
+              <ChevronDown className="size-3.5 shrink-0" />
+            </Menu>
           </div>
         )}
 
