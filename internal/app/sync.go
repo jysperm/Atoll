@@ -84,6 +84,7 @@ func (a *App) housekeeping(ctx context.Context) {
 		DELETE FROM remote_items WHERE in_timeline = 0 AND fetched_at < ?
 			AND url NOT IN (SELECT source FROM mentions)
 			AND url NOT IN (SELECT rr.url FROM remote_refs rr JOIN remote_items r ON r.url = rr.item_url WHERE r.in_timeline = 1)`, a.now().Add(-30*24*time.Hour).UnixMilli())
+	a.db.ExecContext(ctx, `DELETE FROM link_previews WHERE fetched_at < ?`, a.now().Add(-previewKeep).UnixMilli())
 }
 
 func (a *App) SyncDue(ctx context.Context) int {
@@ -202,6 +203,7 @@ func (a *App) storeFeed(ctx context.Context, domain string, feed *wire.Feed, gro
 			return err
 		}
 	}
+	a.prefetchPreviews(ctx, feed.Items)
 	return nil
 }
 

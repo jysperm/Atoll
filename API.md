@@ -128,6 +128,9 @@ interface Post {
   content: string         // Markdown
   html?: string           // rendered from content and sanitized by the owner's instance
   media?: Media[]
+  preview?: { url: string, title: string, description?: string, image?: string, site?: string }
+                          // a card for the first link in the text, from what its page says
+                          // of itself; image is on the linked site
   refs?: { rel: 'reply' | 'quote' | 'mention', url: string }[]
   visibility: 'public' | 'restricted'
   audience?: Audience     // who exactly can see it; the owner's own posts only

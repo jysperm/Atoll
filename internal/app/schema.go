@@ -428,6 +428,18 @@ CREATE TABLE oauth_codes (
   challenge    TEXT NOT NULL,
   expires_at   INTEGER NOT NULL
 );
+`, `
+-- What the page behind a link in a post says of itself, for its preview card.
+-- found is 0 when it says nothing usable, so it is not asked again soon.
+CREATE TABLE link_previews (
+  url         TEXT PRIMARY KEY,
+  found       INTEGER NOT NULL,
+  title       TEXT NOT NULL DEFAULT '',
+  description TEXT NOT NULL DEFAULT '',
+  image       TEXT NOT NULL DEFAULT '',
+  site        TEXT NOT NULL DEFAULT '',
+  fetched_at  INTEGER NOT NULL
+);
 `}
 
 // migrate brings the database at path up to date, after copying it: an older

@@ -50,6 +50,7 @@ The project owner set out to build a social network with no central service, use
 - A post of a kind that the reader's version of Atoll does not know is still shown as far as possible, with a note that it is not supported yet. A friend's post one cannot see in full is a strong reason to update.
 - Text is Markdown. It is stored and exchanged as Markdown, and agents read and write it as such; it becomes HTML only when it is finally shown. A post with a title is an article, and `@domain` in the text mentions that person.
 - Attachments are images, video and audio, kept as uploaded.
+- The first link in a post is shown as a card with what its page says of itself (title, description, picture). Each reader's instance fetches the page itself; the picture stays on the linked site. Articles, posts with attachments and quotes get no card.
 - An interaction such as a reply is a new piece of content published by the replier that references the original. The original author is notified through Webmention. Light interactions are content too.
 - The author's instance compiles the Webmentions it receives into a reply list for each piece of content. The list is part of the item wherever it is served, so a feed is complete by itself; the larger size is accepted for that. The list holds links only; the replies themselves are fetched from the repliers' domains. The author can hide replies in the list.
 - The light interaction is a reaction: one emoji per person on each item of someone else's, picked from a short set that also covers disagreement, anger and fear.

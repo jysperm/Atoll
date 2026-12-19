@@ -39,6 +39,7 @@ type Post struct {
 	Content     string       `json:"content" jsonschema:"the body, in Markdown"`
 	HTML        string       `json:"html,omitempty"`
 	Media       []Media      `json:"media,omitempty"`
+	Preview     *LinkPreview `json:"preview,omitempty" jsonschema:"a card for the first link in the text, from what its page says of itself"`
 	Refs        []wire.Ref   `json:"refs,omitempty"`
 	Visibility  string       `json:"visibility" jsonschema:"public or restricted"`
 	Audience    *Audience    `json:"audience,omitempty" jsonschema:"own posts only"`
@@ -279,7 +280,7 @@ func (a *App) postsByID(ctx context.Context, ids []string) (map[string]*Post, er
 }
 
 // decorate fills in the rendered HTML and what depends on other tables:
-// group names, counts of own items, the owner's reactions, and the agent's annotations.
+// link previews, group names, counts of own items, the owner's reactions, and the agent's annotations.
 func (a *App) decorate(ctx context.Context, posts []*Post) error {
 	byID := map[string]*Post{}
 	ids := make([]string, 0, len(posts))
@@ -300,6 +301,7 @@ func (a *App) decorate(ctx context.Context, posts []*Post) error {
 		}
 	}
 	in, args := placeholders(len(ids)), anys(ids)
+	a.attachPreviews(ctx, posts)
 
 	if len(groups) > 0 {
 		urls := make([]string, 0, len(groups))

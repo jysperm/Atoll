@@ -112,7 +112,7 @@ func TestMigrateTokensToAgents(t *testing.T) {
 	db := openTestDB(t, path)
 	all := migrations
 	defer func() { migrations = all }()
-	migrations = all[:len(all)-1]
+	migrations = all[:5] // up to the one before agents
 	if err := migrate(ctx, db, path); err != nil {
 		t.Fatal(err)
 	}

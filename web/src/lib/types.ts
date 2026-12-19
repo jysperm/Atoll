@@ -46,6 +46,15 @@ export interface Media {
   alt?: string
 }
 
+// A card for the first link in a post, from what its page says of itself.
+export interface LinkPreview {
+  url: string
+  title: string
+  description?: string
+  image?: string
+  site?: string
+}
+
 export interface Ref {
   rel: string
   url: string
@@ -125,6 +134,7 @@ export interface Post {
   content: string
   html?: string
   media?: Media[]
+  preview?: LinkPreview
   refs?: Ref[]
   visibility: 'public' | 'restricted'
   audience?: Audience
