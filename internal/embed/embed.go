@@ -203,6 +203,7 @@ func (e *E5) fetch(ctx context.Context, f file, path string) error {
 		if err != nil {
 			return err
 		}
+		req.Header.Set("User-Agent", "Atoll (jysperm/Atoll)")
 		if have > 0 {
 			req.Header.Set("Range", fmt.Sprintf("bytes=%d-", have))
 		}

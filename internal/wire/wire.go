@@ -44,8 +44,9 @@ const (
 )
 
 type Instance struct {
-	Atoll   int    `json:"atoll"`
-	Domain  string `json:"domain"`
+	Atoll     int    `json:"atoll"`
+	PoweredBy string `json:"powered_by,omitempty"`
+	Domain    string `json:"domain"`
 	Name    string `json:"name,omitempty"`
 	Summary string `json:"summary,omitempty"`
 	Avatar  string `json:"avatar,omitempty"`

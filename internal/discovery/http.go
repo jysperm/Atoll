@@ -11,6 +11,7 @@ import (
 
 const (
 	protocolVersion = 1
+	poweredBy       = "Atoll (jysperm/Atoll)"
 
 	postsPerPage    = 500
 	maxCellsPerList = 256
@@ -25,9 +26,10 @@ type NodeInfo struct {
 
 type NodesDocument struct {
 	// Version of the protocol; see DISCOVERY.md for when it goes up.
-	Version  int        `json:"discovery"`
-	Networks []string   `json:"networks"`
-	Nodes    []NodeInfo `json:"nodes"`
+	Version   int        `json:"discovery"`
+	PoweredBy string     `json:"powered_by,omitempty"`
+	Networks  []string   `json:"networks"`
+	Nodes     []NodeInfo `json:"nodes"`
 }
 
 type Announcement struct {
@@ -80,7 +82,7 @@ func (s *Service) handleNodes(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, errBadRequest)
 		return
 	}
-	doc := NodesDocument{Version: protocolVersion, Networks: s.networkIDs(), Nodes: []NodeInfo{}}
+	doc := NodesDocument{Version: protocolVersion, PoweredBy: poweredBy, Networks: s.networkIDs(), Nodes: []NodeInfo{}}
 	for _, n := range s.table.closest(key, "", maxNodesPerAnswer) {
 		doc.Nodes = append(doc.Nodes, NodeInfo{Domain: n.domain, Networks: n.networks})
 	}

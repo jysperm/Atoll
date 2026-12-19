@@ -31,6 +31,7 @@ An identity is a host name, such as `alice.example`. Subdomains are identities o
 ```json
 {
   "atoll": 2,
+  "powered_by": "Atoll (jysperm/Atoll)",
   "domain": "alice.example",
   "name": "Alice",
   "summary": "Climber, cook, compiler engineer.",
@@ -39,6 +40,7 @@ An identity is a host name, such as `alice.example`. Subdomains are identities o
 ```
 
 - `atoll` is the protocol version, a whole number. See Versions and Extensions.
+- `powered_by` names the software implementation, optionally with its version (for example `Atoll/0.2.0`). Other implementations should use their own name rather than copying this one.
 - `domain` must equal the host the document was fetched from.
 - `profile`, optional, is the URL of the owner's profile page on this domain when it is not at `/` (such as `https://alice.example/profile`). It must be on the same domain, and is left out when the profile page is at `/`. Protocol references such as `follow` and `mention` still use `https://{domain}/`.
 - `redirect_to`, `moved_to` and `moved_from`, all optional, name other domains. See Pointing to Another Domain.
@@ -123,6 +125,14 @@ Beyond the draft's requirements, Atoll requires:
 The receiver takes the domain from `Signature-Agent`, fetches that domain's key directory, and verifies the signature. The requester's identity is that domain. The directory is cached under normal HTTP caching rules; when a `keyid` is not in the cached copy, the receiver fetches it again before rejecting.
 
 A request with an invalid signature is rejected with `401`. A request with no signature is anonymous, and sees only public content.
+
+### User-Agent
+
+Requests to Atoll protocol endpoints carry the implementation's name (as in `powered_by`) and `protocol/{version}` in `User-Agent`:
+
+```
+User-Agent: Atoll (jysperm/Atoll) protocol/2
+```
 
 ## Content
 

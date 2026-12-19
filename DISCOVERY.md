@@ -28,11 +28,12 @@ The text an item is embedded from is its `title`, its `content_text`, and the `t
 
 Domains and cells have keys in one space: the SHA-256 of `node:` and the domain, and of `cell:` and the cell's number as four bytes, big-endian. How far apart two keys are is their XOR, read as a number. The keepers of a cell in a network are the 5 instances in that network closest to it, on different registrable domains as far as there are enough.
 
-`GET /discovery/nodes.json?near={key}`, with the key in hexadecimal, returns the version of this protocol the instance speaks, the networks it is in, and up to 40 others it knows, the closest to the key first:
+`GET /discovery/nodes.json?near={key}`, with the key in hexadecimal, returns the version of this protocol the instance speaks, the software implementation (`powered_by`, as in `PROTOCOL.md`), the networks it is in, and up to 40 others it knows, the closest to the key first:
 
 ```json
 {
   "discovery": 1,
+  "powered_by": "Atoll (jysperm/Atoll)",
   "networks": ["2c896d11b23cb7be"],
   "nodes": [{ "domain": "bob.example", "networks": ["2c896d11b23cb7be"] }]
 }
@@ -80,6 +81,14 @@ POST /discovery/search
 Atoll asks up to 16 instances, keepers of the closest cells first, and up to twice as many if that finds too little. `score` is the cosine of the two vectors, but only the word of the instance asked. The searcher fetches the items from their authors, also without a signature, before it shows them, and computes the score itself.
 
 The instances a search asks learn what is searched for, roughly, and from which address.
+
+## User-Agent
+
+Requests to `/discovery/` endpoints carry the implementation's name (as in `PROTOCOL.md`) and `discovery/{version}` in `User-Agent`:
+
+```
+User-Agent: Atoll (jysperm/Atoll) discovery/1
+```
 
 ## Versions
 

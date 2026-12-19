@@ -20,6 +20,9 @@ func TestDownloadGoesOnWhereItStopped(t *testing.T) {
 	var ranges []string
 	broken := true
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if got := r.Header.Get("User-Agent"); got != "Atoll (jysperm/Atoll)" {
+			t.Errorf("download sent User-Agent %q, want %q", got, "Atoll (jysperm/Atoll)")
+		}
 		ranges = append(ranges, r.Header.Get("Range"))
 		if broken {
 			w.Header().Set("Content-Length", strconv.Itoa(len(content)))

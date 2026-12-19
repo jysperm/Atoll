@@ -114,6 +114,7 @@ func (w *testWorld) RoundTrip(req *http.Request) (*http.Response, error) {
 		body = req.Body
 	}
 	in := httptest.NewRequest(req.Method, req.URL.RequestURI(), body)
+	in.Header = req.Header.Clone()
 	rec := httptest.NewRecorder()
 	if n.intercept != nil {
 		n.intercept.ServeHTTP(rec, in)
@@ -524,5 +525,30 @@ func TestTextOf(t *testing.T) {
 	}
 	if got := TextOf("", "", nil); got != "" {
 		t.Errorf("empty TextOf = %q", got)
+	}
+}
+
+func TestUserAgentAndPoweredBy(t *testing.T) {
+	w := newTestWorld(t)
+	net := testNetwork("a", 64)
+	a := w.add("node0.test", net)
+	b := w.add("node1.test", net)
+
+	var seenUA string
+	a.intercept = http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		seenUA = r.Header.Get("User-Agent")
+		a.Handler().ServeHTTP(rw, r)
+	})
+
+	doc, err := b.ask(context.Background(), "node0.test", domainKey("node0.test"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if doc.Version != protocolVersion || doc.PoweredBy != poweredBy {
+		t.Errorf("nodes document has discovery=%d powered_by=%q, want %d %q", doc.Version, doc.PoweredBy, protocolVersion, poweredBy)
+	}
+	wantUA := fmt.Sprintf("%s discovery/%d", poweredBy, protocolVersion)
+	if seenUA != wantUA {
+		t.Errorf("discovery request sent User-Agent %q, want %q", seenUA, wantUA)
 	}
 }

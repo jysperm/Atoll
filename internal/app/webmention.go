@@ -125,7 +125,7 @@ func (a *App) deliver(ctx context.Context, source, target string) error {
 	}
 
 	res, err := a.do(ctx, request{method: http.MethodPost, url: endpoint, body: form,
-		contentType: "application/x-www-form-urlencoded", signed: signed})
+		contentType: "application/x-www-form-urlencoded", signed: signed, protocol: signed})
 	if err != nil {
 		return err
 	}

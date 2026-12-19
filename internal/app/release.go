@@ -34,7 +34,7 @@ func (a *App) CheckRelease(ctx context.Context) {
 	}
 	// GitHub redirects if the repository is ever renamed, which versions that
 	// are already out have to follow.
-	status, err := a.getJSON(withRedirects(ctx), latestRelease, false, &release)
+	status, err := a.doJSON(withRedirects(ctx), request{url: latestRelease, accept: "application/json"}, &release)
 	if err != nil || status != http.StatusOK || !semver.IsValid(release.Tag) {
 		a.log.Debug("looking for a newer release", "status", status, "error", err)
 		return

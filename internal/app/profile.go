@@ -149,7 +149,7 @@ func (a *App) publishMedia(ctx context.Context, id string) error {
 
 func (a *App) InstanceDocument(ctx context.Context) wire.Instance {
 	p := a.Profile(ctx)
-	doc := wire.Instance{Atoll: wire.Version, Domain: p.Domain, Name: p.Name, Summary: p.Summary, Avatar: p.Avatar,
+	doc := wire.Instance{Atoll: wire.Version, PoweredBy: userAgent, Domain: p.Domain, Name: p.Name, Summary: p.Summary, Avatar: p.Avatar,
 		MovedTo: p.MovedTo, MovedFrom: p.MovedFrom}
 	if a.cfg.ProfilePath != "/" {
 		doc.Profile = a.cfg.ProfileURL()

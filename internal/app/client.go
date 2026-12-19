@@ -24,7 +24,7 @@ import (
 )
 
 const (
-	userAgent       = "Atoll"
+	userAgent       = "Atoll (jysperm/Atoll)"
 	maxDocumentSize = 4 << 20
 	// How long a cached profile (name, avatar) and key directory are trusted.
 	// A changed profile shows up for others within this time; shorter means
@@ -37,6 +37,8 @@ const (
 
 	maxDomainRedirects = 5
 )
+
+var protocolUserAgent = fmt.Sprintf("%s protocol/%d", userAgent, wire.Version)
 
 var errBlockedAddress = errors.New("address is not on the public internet")
 
@@ -128,6 +130,7 @@ type request struct {
 	contentType string
 	accept      string
 	signed      bool
+	protocol    bool
 }
 
 func (a *App) do(ctx context.Context, r request) (*http.Response, error) {
@@ -146,7 +149,11 @@ func (a *App) do(ctx context.Context, r request) (*http.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", userAgent)
+	ua := userAgent
+	if r.protocol {
+		ua = protocolUserAgent
+	}
+	req.Header.Set("User-Agent", ua)
 	if r.contentType != "" {
 		req.Header.Set("Content-Type", r.contentType)
 	}
@@ -159,10 +166,14 @@ func (a *App) do(ctx context.Context, r request) (*http.Response, error) {
 	return a.http.Do(req)
 }
 
-// getJSON fetches a JSON document and returns the HTTP status. out is filled
-// only on 200.
+// getJSON fetches a JSON document from an Atoll protocol endpoint and returns
+// the HTTP status. out is filled only on 200.
 func (a *App) getJSON(ctx context.Context, rawURL string, signed bool, out any) (int, error) {
-	res, err := a.do(ctx, request{url: rawURL, signed: signed, accept: "application/json"})
+	return a.doJSON(ctx, request{url: rawURL, signed: signed, accept: "application/json", protocol: true}, out)
+}
+
+func (a *App) doJSON(ctx context.Context, r request, out any) (int, error) {
+	res, err := a.do(ctx, r)
 	if err != nil {
 		return 0, err
 	}
@@ -172,11 +183,11 @@ func (a *App) getJSON(ctx context.Context, rawURL string, signed bool, out any) 
 		// A reverse proxy whose instance is down may answer 404 to everything,
 		// which does not mean that the item or group asked for is gone.
 		path := res.Request.URL.Path
-		if res.StatusCode == http.StatusNotFound && (strings.HasPrefix(path, "/posts/") || strings.HasPrefix(path, "/groups/")) {
+		if r.protocol && res.StatusCode == http.StatusNotFound && (strings.HasPrefix(path, "/posts/") || strings.HasPrefix(path, "/groups/")) {
 			var missing wire.Error
 			json.Unmarshal(body, &missing)
 			if missing.Error != wire.NotFound(path) {
-				return res.StatusCode, fmt.Errorf("%s: the 404 is not from an Atoll instance", rawURL)
+				return res.StatusCode, fmt.Errorf("%s: the 404 is not from an Atoll instance", r.url)
 			}
 		}
 		return res.StatusCode, nil
@@ -189,7 +200,7 @@ func (a *App) getJSON(ctx context.Context, rawURL string, signed bool, out any) 
 		return res.StatusCode, errors.New("response is too large")
 	}
 	if err := json.Unmarshal(data, out); err != nil {
-		return res.StatusCode, fmt.Errorf("%s: %w", rawURL, err)
+		return res.StatusCode, fmt.Errorf("%s: %w", r.url, err)
 	}
 	return res.StatusCode, nil
 }
@@ -198,7 +209,7 @@ func (a *App) getJSON(ctx context.Context, rawURL string, signed bool, out any) 
 // unsigned and without following redirects, as an OAuth client's metadata
 // document is read.
 func (a *App) FetchJSON(ctx context.Context, rawURL string, out any) error {
-	status, err := a.getJSON(ctx, rawURL, false, out)
+	status, err := a.doJSON(ctx, request{url: rawURL, accept: "application/json"}, out)
 	if err != nil {
 		return err
 	}

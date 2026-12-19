@@ -31,6 +31,8 @@ const (
 	maxNodesPerAnswer = 40
 )
 
+var userAgent = fmt.Sprintf("%s discovery/%d", poweredBy, protocolVersion)
+
 // Post is a public post. Its author's instance is the authority on it.
 type Post struct {
 	ID       string
@@ -222,7 +224,7 @@ func (s *Service) exchange(ctx context.Context, method, domain, path string, in,
 	if err != nil {
 		return err
 	}
-	req.Header.Set("User-Agent", "Atoll")
+	req.Header.Set("User-Agent", userAgent)
 	if in != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}

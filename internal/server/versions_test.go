@@ -2,13 +2,16 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
+	"sync"
 	"testing"
 
 	"github.com/jysperm/Atoll/internal/app"
 	"github.com/jysperm/Atoll/internal/config"
+	"github.com/jysperm/Atoll/internal/wire"
 )
 
 // What a later version of the protocol may send is shown as far as possible,
@@ -71,6 +74,9 @@ func TestUpdateNotice(t *testing.T) {
 	} {
 		w := &world{t: t, hosts: map[string]http.Handler{
 			"api.github.com": http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+				if got := r.Header.Get("User-Agent"); got != "Atoll (jysperm/Atoll)" {
+					t.Errorf("release check sent User-Agent %q", got)
+				}
 				// As GitHub does once a repository has been renamed.
 				if r.URL.Path != "/repositories/1/releases/latest" {
 					http.Redirect(rw, r, "/repositories/1/releases/latest", http.StatusMovedPermanently)
@@ -86,5 +92,85 @@ func TestUpdateNotice(t *testing.T) {
 			t.Errorf("running %s with %s released: offered %q, want %q", c.running, c.latest, got, c.want)
 		}
 		a.Close()
+	}
+}
+
+func TestUserAgentAndPoweredBy(t *testing.T) {
+	const wantImpl = "Atoll (jysperm/Atoll)"
+	wantProtocol := fmt.Sprintf("%s protocol/%d", wantImpl, wire.Version)
+
+	w := newWorld(t, "alice")
+	alice := w.get("alice")
+
+	var doc wire.Instance
+	res := w.fetch("GET", "https://alice.test/.well-known/atoll", "", "")
+	if err := json.NewDecoder(res.Body).Decode(&doc); err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if doc.Atoll != wire.Version || doc.PoweredBy != wantImpl {
+		t.Errorf("instance document has atoll=%d powered_by=%q, want %d %q", doc.Atoll, doc.PoweredBy, wire.Version, wantImpl)
+	}
+
+	var mu sync.Mutex
+	seen := map[string]string{}
+	record := func(key string, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		seen[key] = r.Header.Get("User-Agent")
+	}
+
+	w.hosts["peer.test"] = http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		record("peer:"+r.URL.Path, r)
+		switch r.URL.Path {
+		case "/.well-known/atoll":
+			json.NewEncoder(rw).Encode(wire.Instance{Atoll: wire.Version, Domain: "peer.test", Name: "Peer"})
+		case "/feed.json":
+			json.NewEncoder(rw).Encode(wire.Feed{Version: wire.JSONFeedVersion, Title: "Peer"})
+		case "/webmention":
+			rw.WriteHeader(http.StatusAccepted)
+		default:
+			http.NotFound(rw, r)
+		}
+	})
+	w.hosts["outside.test"] = http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		record("outside:"+r.URL.Path, r)
+		switch r.URL.Path {
+		case "/.well-known/atoll":
+			http.NotFound(rw, r)
+		case "/article":
+			rw.Header().Set("Content-Type", "text/html")
+			rw.Header().Set("Link", `<https://outside.test/wm>; rel="webmention"`)
+			io.WriteString(rw, `<html><body>hello</body></html>`)
+		case "/wm":
+			rw.WriteHeader(http.StatusAccepted)
+		case "/meta.json":
+			io.WriteString(rw, `{}`)
+		default:
+			http.NotFound(rw, r)
+		}
+	})
+
+	must[*app.Connection](t)(alice.app.Follow(ctx, "peer.test", nil))
+	must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{
+		Content: "referencing outside",
+		Refs:    []wire.Ref{{Rel: wire.RelReply, URL: "https://outside.test/article"}},
+	}))
+	w.settle()
+
+	var meta map[string]any
+	if err := alice.app.FetchJSON(ctx, "https://outside.test/meta.json", &meta); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, key := range []string{"peer:/.well-known/atoll", "peer:/feed.json", "peer:/webmention", "outside:/.well-known/atoll"} {
+		if got := seen[key]; got != wantProtocol {
+			t.Errorf("%s saw User-Agent %q, want %q", key, got, wantProtocol)
+		}
+	}
+	for _, key := range []string{"outside:/article", "outside:/wm", "outside:/meta.json"} {
+		if got := seen[key]; got != wantImpl {
+			t.Errorf("%s saw User-Agent %q, want %q", key, got, wantImpl)
+		}
 	}
 }
