@@ -487,6 +487,7 @@ func (a *App) stacksFor(ctx context.Context, ids []string) (map[string]*Stack, e
 // (see servesGroupTo): they stay public when the group is made private later,
 // and listing them would give the group away.
 func (a *App) PublicTimeline(ctx context.Context, only, before string, limit int) (*PostList, error) {
+	ctx = withPublicOnly(ctx)
 	out, err := a.ownPosts(ctx, `i.deleted_at IS NULL AND i.listed = 1 AND i.audience = 'public'
 		AND (i.group_url = '' OR i.group_url IN (SELECT url FROM groups WHERE status = 'active' AND visibility = 'public'))`, only, before, limit)
 	if err != nil {
@@ -518,6 +519,11 @@ func (a *App) publicView(ctx context.Context, posts ...*Post) error {
 	var own []string
 	for _, p := range posts {
 		p.Audience, p.Annotation, p.MyReaction = nil, nil, nil
+		for i := range p.Quotes {
+			if qp := p.Quotes[i].Post; qp != nil && !a.isPublicQuote(ctx, qp) {
+				p.Quotes[i].Post = nil
+			}
+		}
 		if p.Mine {
 			own = append(own, p.URL)
 		}
@@ -533,6 +539,16 @@ func (a *App) publicView(ctx context.Context, posts ...*Post) error {
 		}
 	}
 	return nil
+}
+
+func (a *App) isPublicQuote(ctx context.Context, p *QuotedPost) bool {
+	if p.Visibility != wire.VisibilityPublic {
+		return false
+	}
+	if p.Group != nil && !a.servesGroupTo(ctx, p.Group.URL, "") {
+		return false
+	}
+	return true
 }
 
 // GroupPosts lists what was posted in one group, or in all of them when

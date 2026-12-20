@@ -17,6 +17,7 @@
   --color-on-accent: #ffffff;
   --color-danger: #c2410c;
   --color-danger-soft: #fdeee6;
+  --color-warn: #b45309;
   /* The two parts of a chart's bars: one hue, told apart by lightness. */
   --color-chart-1: #0b79a3;
   --color-chart-2: #8ccae2;
@@ -50,6 +51,7 @@
     --color-on-accent: #04212d;
     --color-danger: #fb923c;
     --color-danger-soft: #3a1f10;
+    --color-warn: #fbbf24;
     --color-chart-1: #4cc4ec;
     --color-chart-2: #23647f;
     --banner-from: 20%;

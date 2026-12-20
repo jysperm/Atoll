@@ -59,15 +59,12 @@ To import history from elsewhere, set published_at to when it was originally wri
 			return a.UpdatePost(ctx, in)
 		})
 
-	type contentIn struct {
-		Content string `json:"content" jsonschema:"the body being written, in Markdown"`
+	type quoteURL struct {
+		URL string `json:"url" jsonschema:"the post or web page URL to quote"`
 	}
-	type linksOut struct {
-		Links []app.LinkChoice `json:"links"`
-	}
-	add(r, "post_links", "The links in a post being written, in order, each with the preview card its page gives, if any. One of them can be passed as preview_link to choose which has the card.",
-		func(ctx context.Context, in contentIn) (linksOut, error) {
-			return linksOut{a.ContentLinks(ctx, in.Content)}, nil
+	add(r, "quote_preview", "Resolve a URL the owner is about to quote: the Atoll post if it is one, otherwise its page's preview card, or just the URL.",
+		func(ctx context.Context, in quoteURL) (*app.Quote, error) {
+			return a.PreviewQuote(ctx, in.URL)
 		}, readOnly())
 
 	type postURL struct {

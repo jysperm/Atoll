@@ -304,6 +304,7 @@ func (a *App) ancestors(ctx context.Context, post *Post, fetch bool) []*Post {
 // PublicThread is what a visitor sees on the page of one of the owner's
 // public items: the item and the public replies the owner has not hidden.
 func (a *App) PublicThread(ctx context.Context, id string) (*Thread, error) {
+	ctx = withPublicOnly(ctx)
 	localID, ok := a.localItemID(id)
 	if !ok {
 		localID = id

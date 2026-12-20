@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"net/url"
 	"regexp"
-	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -57,7 +56,6 @@ type PostInput struct {
 	PublishedAt   string     `json:"published_at,omitempty" jsonschema:"RFC 3339 time the content was originally written, for imported history. Posts older than a day do not notify the people they refer to."`
 	Assisted      bool       `json:"assisted,omitempty" jsonschema:"mark the post as published with the help of AI or automation. Readers see the mark beside the post."`
 	AssistedBy    string     `json:"assisted_by,omitempty" jsonschema:"the tool or model that helped, as readers should see it, such as Claude Opus 5.5; implies assisted. Plain text, at most 64 characters."`
-	PreviewLink   *string    `json:"preview_link,omitempty" jsonschema:"which link in the content is shown as a preview card: one of its links, or empty for no card. Left out, the first link has the card, except in articles and posts with media."`
 }
 
 const maxAssistedBy = 64
@@ -80,8 +78,6 @@ type itemSpec struct {
 	notify                         bool
 	// nil without the mark; otherwise what helped, which may be empty.
 	assisted *string
-	// nil when the author did not choose a link for the card; empty for none.
-	preview *string
 }
 
 func (a *App) CreatePost(ctx context.Context, in PostInput) (*Post, error) {
@@ -141,15 +137,6 @@ func (a *App) resolveInput(ctx context.Context, in PostInput, existing *Post) (*
 			return nil, invalid("assisted_by must be at most %d characters", maxAssistedBy)
 		}
 		spec.assisted = &by
-	}
-	if in.PreviewLink != nil {
-		link := strings.TrimSpace(*in.PreviewLink)
-		if link != "" {
-			if link = normalLink(link); !slices.Contains(contentLinks(spec.content), link) {
-				return nil, invalid("preview_link must be one of the links in the content")
-			}
-		}
-		spec.preview = &link
 	}
 
 	if in.PublishedAt != "" {
@@ -329,10 +316,10 @@ func (a *App) insertItem(ctx context.Context, tx *sql.Tx, spec *itemSpec) (strin
 	modified := spec.publishedAt
 	_, err := tx.ExecContext(ctx, `
 		INSERT INTO items (id, type, title, content, audience, audience_group, group_url,
-			listed, disclosed, assisted, preview, published_at, modified_at, changed_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			listed, disclosed, assisted, published_at, modified_at, changed_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		id, spec.typ, spec.title, spec.content, spec.audience, spec.audienceGroup, spec.group,
-		spec.listed, spec.disclosed, spec.assisted, spec.preview, spec.publishedAt, modified, a.nowMs())
+		spec.listed, spec.disclosed, spec.assisted, spec.publishedAt, modified, a.nowMs())
 	if err != nil {
 		return "", err
 	}
@@ -382,9 +369,9 @@ type PostUpdate struct {
 	To            *[]string `json:"to,omitempty"`
 	AudienceGroup *string   `json:"audience_group,omitempty"`
 	Media         *[]string `json:"media,omitempty" jsonschema:"the full new list of attached media ids"`
+	Quotes        *[]string `json:"quotes,omitempty" jsonschema:"the full new list of quoted URLs, in order; empty removes all quotes"`
 	Assisted      *bool     `json:"assisted,omitempty" jsonschema:"false removes the mark of AI or automation, and the name with it"`
 	AssistedBy    *string   `json:"assisted_by,omitempty" jsonschema:"the tool or model that helped; a name adds the mark, an empty one keeps the mark without a name"`
-	PreviewLink   *string   `json:"preview_link,omitempty" jsonschema:"which link in the content is shown as a preview card: one of its links, or empty for no card"`
 }
 
 func (a *App) UpdatePost(ctx context.Context, in PostUpdate) (*Post, error) {
@@ -402,20 +389,27 @@ func (a *App) UpdatePost(ctx context.Context, in PostUpdate) (*Post, error) {
 
 	merged := PostInput{Type: existing.Type, Title: existing.Title, Content: existing.Content,
 		Audience: existing.Audience.Kind, To: existing.Audience.To, AudienceGroup: existing.Audience.Group,
-		Assisted: existing.Assisted, AssistedBy: existing.AssistedBy, PreviewLink: existing.PreviewLink}
+		Assisted: existing.Assisted, AssistedBy: existing.AssistedBy}
 	for _, m := range existing.Media {
 		merged.Media = append(merged.Media, m.ID)
 	}
-	// Mentions are derived from the text again; every other reference stays.
+	// Mentions are derived from the text again; quotes stay unless replaced;
+	// every other reference stays.
 	for _, ref := range existing.Refs {
-		if ref.Rel == wire.RelMention || wire.IsAction(ref.Rel) {
+		if wire.IsAction(ref.Rel) {
+			return nil, invalid("this item records a follow, invitation or membership and cannot be edited")
+		}
+		if ref.Rel == wire.RelMention {
+			continue
+		}
+		if ref.Rel == wire.RelQuote && in.Quotes != nil {
 			continue
 		}
 		merged.Refs = append(merged.Refs, ref)
 	}
-	for _, ref := range existing.Refs {
-		if wire.IsAction(ref.Rel) {
-			return nil, invalid("this item records a follow, invitation or membership and cannot be edited")
+	if in.Quotes != nil {
+		for _, u := range *in.Quotes {
+			merged.Refs = append(merged.Refs, wire.Ref{Rel: wire.RelQuote, URL: u})
 		}
 	}
 	if in.Type != nil {
@@ -448,11 +442,6 @@ func (a *App) UpdatePost(ctx context.Context, in PostUpdate) (*Post, error) {
 			merged.AssistedBy = ""
 		}
 	}
-	if in.PreviewLink != nil {
-		merged.PreviewLink = in.PreviewLink
-	} else if p := merged.PreviewLink; p != nil && *p != "" && !slices.Contains(contentLinks(merged.Content), *p) {
-		merged.PreviewLink = nil // the chosen link was edited away
-	}
 
 	spec, err := a.resolveInput(ctx, merged, existing)
 	if err != nil {
@@ -462,10 +451,10 @@ func (a *App) UpdatePost(ctx context.Context, in PostUpdate) (*Post, error) {
 		now := a.nowMs()
 		_, err := tx.ExecContext(ctx, `
 			UPDATE items SET type = ?, title = ?, content = ?,
-				audience = ?, audience_group = ?, listed = ?, assisted = ?, preview = ?, modified_at = ?, changed_at = ?
+				audience = ?, audience_group = ?, listed = ?, assisted = ?, modified_at = ?, changed_at = ?
 			WHERE id = ?`,
 			spec.typ, spec.title, spec.content, spec.audience, spec.audienceGroup,
-			spec.listed, spec.assisted, spec.preview, now, now, localID)
+			spec.listed, spec.assisted, now, now, localID)
 		if err != nil {
 			return err
 		}

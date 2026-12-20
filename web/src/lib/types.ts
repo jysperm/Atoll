@@ -46,13 +46,35 @@ export interface Media {
   alt?: string
 }
 
-// A card for the first link in a post, from what its page says of itself.
+// A card for a quoted web page, from what its page says of itself.
 export interface LinkPreview {
   url: string
   title: string
   description?: string
   image?: string
   site?: string
+}
+
+export interface QuotedPost {
+  url: string
+  author: Person
+  mine: boolean
+  type: string
+  title?: string
+  content: string
+  html?: string
+  media?: Media[]
+  visibility: 'public' | 'restricted'
+  group?: GroupRef
+  published_at: string
+  deleted?: boolean
+}
+
+export interface Quote {
+  url: string
+  post?: QuotedPost
+  preview?: LinkPreview
+  error?: string
 }
 
 export interface Ref {
@@ -134,7 +156,7 @@ export interface Post {
   content: string
   html?: string
   media?: Media[]
-  preview?: LinkPreview
+  quotes?: Quote[]
   refs?: Ref[]
   visibility: 'public' | 'restricted'
   audience?: Audience
@@ -142,9 +164,6 @@ export interface Post {
   // Its author marked it as published with the help of AI or automation.
   assisted?: boolean
   assisted_by?: string
-  // The link the author chose for the preview card, '' for none; absent when
-  // they did not choose and the first link has it.
-  preview_link?: string
   published_at: string
   modified_at?: string
   deleted?: boolean

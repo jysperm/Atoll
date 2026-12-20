@@ -906,6 +906,7 @@ type PublicGroup struct {
 }
 
 func (a *App) PublicGroup(ctx context.Context, slug, before string) (*PublicGroup, error) {
+	ctx = withPublicOnly(ctx)
 	g, err := a.GroupDetail(ctx, a.groupURL(slug))
 	if err != nil {
 		return nil, err

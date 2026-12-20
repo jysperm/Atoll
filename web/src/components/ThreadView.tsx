@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ChevronDown, ExternalLink, Eye, EyeOff, Lock } from 'lucide-react'
+import { ChevronDown, ExternalLink, Eye, EyeOff, Lock, Quote as QuoteIcon } from 'lucide-react'
 import { ApiError, call, errorMessage, useRefresh } from '../lib/api'
 import { cx, hostOf, itemPath, plural, shortURL } from '../lib/format'
 import type { Person, Post, Thread, ThreadReply } from '../lib/types'
@@ -142,6 +142,15 @@ function ReplyEntry({ reply, post }: { reply: ThreadReply; post: Post }) {
           size="reply"
           connected={lines > 0}
           underParent={reply.rel === 'reply'}
+          omitQuoteURL={reply.rel === 'quote' ? post.url : undefined}
+          above={
+            reply.rel === 'quote' && (
+              <span className="flex items-center gap-1.5">
+                <QuoteIcon className="size-3.5 shrink-0" />
+                Quoted
+              </span>
+            )
+          }
           badge={<AuthorBadge of={post} author={reply.post.author} />}
           menuItems={[
             canModerate && !hidden && { label: 'Hide from this thread', icon: <EyeOff />, onSelect: () => moderate('hide') },
@@ -180,7 +189,7 @@ function ReplyEntry({ reply, post }: { reply: ThreadReply; post: Post }) {
         <span className="min-w-0">
           <span className="block truncate font-medium">{reply.title || shortURL(reply.url)}</span>
           <span className="block truncate text-[13px] text-muted">
-            {reply.rel === 'reply' ? 'Replied' : 'Mentioned this'} on {reply.title ? shortURL(reply.url) : hostOf(reply.url)}
+            {reply.rel === 'reply' ? 'Replied' : reply.rel === 'quote' ? 'Quoted this' : 'Mentioned this'} on {reply.title ? shortURL(reply.url) : hostOf(reply.url)}
           </span>
         </span>
       </a>

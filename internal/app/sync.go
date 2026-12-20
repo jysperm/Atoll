@@ -203,25 +203,30 @@ func (a *App) storeFeed(ctx context.Context, domain string, feed *wire.Feed, gro
 			return err
 		}
 	}
-	a.prefetchPreviews(ctx, feed.Items)
+	a.prefetchQuotes(ctx, feed.Items)
 	return nil
 }
 
-// fetchReferenced gets what items on the timeline reply or react to and this
-// instance does not have yet, since they are shown together. Copies it already
-// has are brought up to date when the owner looks at them; see refresh.go.
+// fetchReferenced gets what items on the timeline reply, quote or react to and
+// this instance does not have yet, since they are shown together. Copies it
+// already has are brought up to date when the owner looks at them; see refresh.go.
 func (a *App) fetchReferenced(ctx context.Context) {
 	var ids []string
 	a.each(ctx, `
 		SELECT DISTINCT rr.url FROM remote_refs rr
 		JOIN remote_items r ON r.url = rr.item_url
 		WHERE r.in_timeline = 1 AND r.deleted = 0 AND r.published_at > ?
-			AND (rr.rel = 'reply' OR (rr.rel = 'reaction' AND r.disclosed = 1))
+			AND (rr.rel IN ('reply', 'quote') OR (rr.rel = 'reaction' AND r.disclosed = 1))
 			AND NOT EXISTS (SELECT 1 FROM remote_items t WHERE t.url = rr.url)`,
 		[]any{a.now().Add(-14 * 24 * time.Hour).UnixMilli()}, func(s scanner) error {
 			var id string
 			if err := s.Scan(&id); err != nil {
 				return err
+			}
+			// Only ask for URLs that could be Atoll items; web pages quoted
+			// in posts are handled by prefetchQuotes.
+			if _, local, ok := a.looksLikePost(id); !ok || local {
+				return nil
 			}
 			// What cannot be fetched is not asked for at every pull.
 			if a.claim(id, time.Hour) {
@@ -373,26 +378,22 @@ func (a *App) storeRemoteItem(ctx context.Context, domain string, item *wire.Ite
 		by := clip(assistedBy(meta.Assisted.By), 4*maxAssistedBy)
 		assisted = &by
 	}
-	var preview *string
-	if meta.Preview != nil && listed && len(*meta.Preview) <= maxPreviewLink {
-		preview = meta.Preview
-	}
 
 	return a.tx(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `
 			INSERT INTO remote_items (url, domain, type, title, content, attachments,
-				visibility, group_url, listed, disclosed, assisted, preview, in_timeline, deleted, published_at, modified_at, fetched_at, replies)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
+				visibility, group_url, listed, disclosed, assisted, in_timeline, deleted, published_at, modified_at, fetched_at, replies)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
 			ON CONFLICT (url) DO UPDATE SET type = excluded.type, title = excluded.title,
 				content = excluded.content,
 				attachments = excluded.attachments, visibility = excluded.visibility,
-				group_url = excluded.group_url, listed = excluded.listed, disclosed = excluded.disclosed, assisted = excluded.assisted, preview = excluded.preview,
+				group_url = excluded.group_url, listed = excluded.listed, disclosed = excluded.disclosed, assisted = excluded.assisted,
 				in_timeline = MAX(remote_items.in_timeline, excluded.in_timeline), deleted = 0,
 				published_at = excluded.published_at, modified_at = excluded.modified_at, fetched_at = excluded.fetched_at,
 				replies = excluded.replies
 			WHERE remote_items.domain = excluded.domain`,
 			id, domain, typ, clip(item.Title, 300), content, string(attachmentsJSON),
-			visibility, meta.Group, listed, disclosed, assisted, preview, inTimeline, published, modified, now, string(repliesJSON))
+			visibility, meta.Group, listed, disclosed, assisted, inTimeline, published, modified, now, string(repliesJSON))
 		if err != nil {
 			return err
 		}

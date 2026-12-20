@@ -107,7 +107,7 @@ func (a *App) Feed(ctx context.Context, q FeedQuery) (*wire.Feed, error) {
 		where += ` AND (i.published_at, i.id) < (?, ?)`
 		args = append(args, t, id)
 	}
-	posts, err := a.loadOwn(ctx, where+` ORDER BY i.published_at DESC, i.id DESC LIMIT ?`, append(args, feedPageSize+1)...)
+	posts, err := a.loadOwn(context.WithValue(ctx, noQuotesKey{}, true), where+` ORDER BY i.published_at DESC, i.id DESC LIMIT ?`, append(args, feedPageSize+1)...)
 	if err != nil {
 		return nil, err
 	}
@@ -149,7 +149,7 @@ func (a *App) Item(ctx context.Context, id, requester string) (*wire.Item, error
 	// since only the item's author knows who they are. Those who may know
 	// of it get its id from the author's reply list, and ids cannot be
 	// guessed, so whoever asks by id is answered.
-	posts, err := a.loadOwn(ctx, `WHERE i.id = ? AND (`+visible+`
+	posts, err := a.loadOwn(context.WithValue(ctx, noQuotesKey{}, true), `WHERE i.id = ? AND (`+visible+`
 		OR (i.type = 'reaction' AND i.disclosed = 1 AND i.audience = 'direct'))`, append([]any{id}, args...)...)
 	if err != nil {
 		return nil, err
@@ -190,7 +190,7 @@ func (a *App) wireItem(ctx context.Context, p *Post) wire.Item {
 	item.ContentText = &content
 	// For feed readers that do not know Atoll. Atoll reads the Markdown.
 	item.ContentHTML, _ = a.renderMarkdown(ctx, p.Content)
-	item.ContentHTML += mediaHTML(p)
+	item.ContentHTML += mediaHTML(p) + quoteHTML(p)
 	item.DatePublished = p.PublishedAt
 	for _, m := range p.Media {
 		item.Attachments = append(item.Attachments, wire.Attachment{URL: m.URL, MimeType: m.Mime, Title: m.Alt})
@@ -212,7 +212,6 @@ func (a *App) wireItem(ctx context.Context, p *Post) wire.Item {
 	if p.Assisted {
 		item.Atoll.Assisted = &wire.Assisted{By: p.AssistedBy}
 	}
-	item.Atoll.Preview = p.PreviewLink
 	return item
 }
 
@@ -234,6 +233,20 @@ func mediaHTML(p *Post) string {
 		case strings.HasPrefix(m.Mime, "audio/"):
 			fmt.Fprintf(&b, `<p><audio src="%s" title="%s" controls></audio></p>`, src, alt)
 		}
+	}
+	return b.String()
+}
+
+// quoteHTML adds quoted URLs that the text does not already mention, for feed
+// readers that do not know _atoll.refs.
+func quoteHTML(p *Post) string {
+	var b strings.Builder
+	for _, ref := range p.Refs {
+		if ref.Rel != wire.RelQuote || strings.Contains(p.Content, ref.URL) {
+			continue
+		}
+		u := html.EscapeString(ref.URL)
+		fmt.Fprintf(&b, `<p>Quoting <a href="%s">%s</a></p>`, u, u)
 	}
 	return b.String()
 }

@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
-import { AtSign, Bot, ChevronDown, Ellipsis, Globe, Heading, ImagePlus, Link2, Lock, UserCheck, Users, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useQueries, useQuery } from '@tanstack/react-query'
+import { AtSign, Bot, ChevronDown, Ellipsis, Globe, Heading, ImagePlus, Lock, Quote as QuoteIcon, UserCheck, Users, X } from 'lucide-react'
 import { call, errorMessage, upload, useRefresh } from '../lib/api'
 import { cx, displayName } from '../lib/format'
-import type { AudienceKind, Group, GroupRef, LinkPreview, Media, Post } from '../lib/types'
+import type { AudienceKind, Group, GroupRef, Media, Post, Quote } from '../lib/types'
 import { useViewer } from '../lib/viewer'
-import { LinkCard } from './LinkCard'
+import { isShortQuote, QuoteCard } from './QuoteCard'
 import { Avatar, Button, Choices, Dialog, ErrorNote, Field, IconButton, Input, Menu, Spinner } from './ui'
 
 interface Attached {
@@ -18,7 +18,8 @@ interface Attached {
 }
 
 interface Props {
-  // Replying to this post: the reply goes to the same circle as the original.
+  // Replying to this post: the reply goes to the same circle as the original,
+  // unless switched to quoting it on the owner's own timeline.
   replyTo?: Post
   // Posting in this group.
   group?: GroupRef
@@ -49,11 +50,54 @@ export function AudienceIcon({ kind, className }: { kind: AudienceKind; classNam
 // The name last given for what helped publish a post, offered the next time.
 const assistedByKey = 'atoll.assisted-by'
 
-// A link as the card picker names it: without the scheme, with the query,
+// A link as the quote prompt names it: without the scheme, with the query,
 // since links to one page often differ only there.
 function linkLabel(url: string): string {
   const label = url.replace(/^https?:\/\//, '').replace(/\/$/, '')
   return label.length > 56 ? label.slice(0, 55) + '…' : label
+}
+
+function normalizeURL(raw: string): string | null {
+  let cleaned = raw.trim()
+  while (cleaned.length > 0) {
+    const last = cleaned[cleaned.length - 1]
+    if (/[.,;:!?>'"\]]/.test(last)) {
+      cleaned = cleaned.slice(0, -1)
+      continue
+    }
+    if (last === ')' && (cleaned.match(/\(/g)?.length ?? 0) < (cleaned.match(/\)/g)?.length ?? 0)) {
+      cleaned = cleaned.slice(0, -1)
+      continue
+    }
+    break
+  }
+  try {
+    const u = new URL(cleaned)
+    if ((u.protocol === 'http:' || u.protocol === 'https:') && u.host) return u.toString()
+  } catch {
+    // Ignore malformed URLs while typing.
+  }
+  return null
+}
+
+// Extracts http(s) links from Markdown text in order, ignoring code blocks,
+// inline code and image destinations.
+function extractLinks(content: string): string[] {
+  if (!content || !/https?:\/\//.test(content)) return []
+  const stripped = content
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/`[^`\n]+`/g, ' ')
+    .replace(/!\[[^\]]*\]\([^)]+\)/g, ' ')
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const match of stripped.matchAll(/\[[^\]]*\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>]+)/g)) {
+    const url = normalizeURL(match[1] ?? match[2])
+    if (url && !seen.has(url)) {
+      seen.add(url)
+      out.push(url)
+    }
+  }
+  return out
 }
 
 function parseDomains(value: string): string[] {
@@ -61,6 +105,17 @@ function parseDomains(value: string): string[] {
     .split(/[\s,]+/)
     .map((part) => part.trim().replace(/^@/, '').replace(/^https?:\/\//, '').replace(/\/.*$/, '').toLowerCase())
     .filter(Boolean)
+}
+
+// Safe default audience when switching a reply to a quote: keep restricted
+// posts in the same circle unless the author explicitly widens it.
+function defaultQuoteAudience(post: Post): { kind: AudienceKind; to: string; group: string } {
+  if (post.visibility !== 'restricted') return { kind: 'public', to: '', group: '' }
+  if (post.group) return { kind: 'group', to: '', group: post.group.url }
+  if (post.mine && post.audience) {
+    return { kind: post.audience.kind, to: (post.audience.to ?? []).join(', '), group: post.audience.group ?? '' }
+  }
+  return { kind: 'direct', to: post.author.domain, group: '' }
 }
 
 export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, placeholder, autoFocus, compact, onDone, onCancel }: Props) {
@@ -76,6 +131,11 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
   const [attached, setAttached] = useState<Attached[]>(() =>
     (edit?.media ?? []).map((media, i) => ({ key: -1 - i, media, preview: media.url, alt: media.alt ?? '', uploading: false })),
   )
+  const [quotes, setQuotes] = useState<string[]>(() =>
+    edit ? (edit.quotes?.map((q) => q.url) ?? edit.refs?.filter((r) => r.rel === 'quote').map((r) => r.url) ?? []) : [],
+  )
+  const [asQuote, setAsQuote] = useState(false)
+  const [addingQuote, setAddingQuote] = useState(false)
   const [audience, setAudience] = useState<AudienceKind>(edit?.audience?.kind ?? 'public')
   const [to, setTo] = useState((edit?.audience?.to ?? []).join(', '))
   const [audienceGroup, setAudienceGroup] = useState(edit?.audience?.group ?? '')
@@ -86,19 +146,17 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
   // null without the mark of AI or automation; otherwise what helped, which may be empty.
   const [assisted, setAssisted] = useState<string | null>(edit?.assisted ? (edit.assisted_by ?? '') : null)
   const [markingAssisted, setMarkingAssisted] = useState(false)
-  // The link chosen for the preview card, '' for none, undefined for the default.
-  const [previewLink, setPreviewLink] = useState<string | undefined>(edit?.preview_link)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [focused, setFocused] = useState(!!autoFocus || !!edit)
 
-  // Where the post goes is fixed when replying, posting in a group, or
-  // editing something that was posted in one.
-  const fixedAudience = !!replyTo || !!group || !!edit?.group
+  // Where the post goes is fixed when replying (unless switched to a quote),
+  // posting in a group, or editing something that was posted in one.
+  const fixedAudience = (!!replyTo && !asQuote) || !!group || !!edit?.group
   const groups = useQuery({
     queryKey: ['group', 'list'],
     queryFn: () => call<{ groups: Group[] }>('group_list'),
-    enabled: picking,
+    enabled: picking || (asQuote && audience === 'group'),
   })
   const joined = (groups.data?.groups ?? []).filter((g) => g.mine || g.status === 'active')
 
@@ -147,24 +205,72 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
     }
   }
 
-  // The links in the text and their cards, looked up once typing pauses.
-  const [linkText, setLinkText] = useState(content)
-  useEffect(() => {
-    const timer = setTimeout(() => setLinkText(content), 500)
-    return () => clearTimeout(timer)
-  }, [content])
-  const linkQuery = useQuery({
-    queryKey: ['post_links', linkText],
-    queryFn: () => call<{ links: { url: string; preview?: LinkPreview }[] }>('post_links', { content: linkText }),
-    enabled: /https?:\/\//.test(linkText),
-    placeholderData: (previous) => previous,
-    staleTime: 60_000,
+  // Previews already known from the post being replied to or edited.
+  const seededQuotes = useMemo(() => {
+    const map = new Map<string, Quote>()
+    for (const q of edit?.quotes ?? []) {
+      if (q.post || q.preview) map.set(q.url, q)
+    }
+    if (replyTo) map.set(replyTo.url, { url: replyTo.url, post: replyTo })
+    return map
+  }, [edit, replyTo])
+
+  const shownQuotes = useMemo(
+    () => (replyTo && asQuote ? [replyTo.url, ...quotes.filter((u) => u !== replyTo.url)] : quotes),
+    [replyTo, asQuote, quotes],
+  )
+
+  const quoteQueries = useQueries({
+    queries: shownQuotes.map((url) => {
+      const seeded = seededQuotes.get(url)
+      return {
+        queryKey: ['quote_preview', url],
+        queryFn: () => call<Quote>('quote_preview', { url }),
+        initialData: seeded,
+        enabled: !seeded,
+        staleTime: 5 * 60_000,
+        retry: false,
+      }
+    }),
   })
-  const links = /https?:\/\//.test(content) ? (linkQuery.data?.links ?? []) : []
-  const chosen = previewLink !== undefined && (previewLink === '' || links.some((l) => l.url === previewLink)) ? previewLink : undefined
-  // As the server decides: articles and posts with media have no card unless one is chosen.
-  const shownLink = chosen ?? ((withTitle && title.trim()) || attached.length > 0 ? '' : (links[0]?.url ?? ''))
-  const card = links.find((l) => l.url === shownLink)?.preview
+
+  const focusInput = () => requestAnimationFrame(() => textarea.current?.focus())
+
+  const setReplyMode = (mode: 'reply' | 'quote') => {
+    if (!replyTo) return
+    const next = mode === 'quote'
+    if (next && !asQuote) {
+      const def = defaultQuoteAudience(replyTo)
+      setAudience(def.kind)
+      setTo(def.to)
+      setAudienceGroup(def.group)
+    }
+    setAsQuote(next)
+    focusInput()
+  }
+
+  const addQuote = (url: string) => {
+    const normalized = normalizeURL(url)
+    if (!normalized) return
+    if (replyTo && normalized === replyTo.url) {
+      if (!asQuote) setReplyMode('quote')
+      else focusInput()
+      return
+    }
+    setQuotes((list) => (list.includes(normalized) ? list : [...list, normalized]))
+    focusInput()
+  }
+  const removeQuote = (url: string) => {
+    if (replyTo && asQuote && url === replyTo.url) {
+      setAsQuote(false)
+      focusInput()
+      return
+    }
+    setQuotes((list) => list.filter((u) => u !== url))
+    focusInput()
+  }
+
+  const suggestedLinks = useMemo(() => extractLinks(content).filter((u) => !shownQuotes.includes(u)), [content, shownQuotes])
 
   const uploading = attached.some((a) => a.uploading)
   const empty = !content.trim() && attached.length === 0 && !(withTitle && title.trim())
@@ -186,30 +292,31 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
           title: articleTitle,
           type: articleTitle ? 'article' : edit.type === 'article' ? 'note' : edit.type,
           media,
+          quotes: shownQuotes,
           assisted: assisted !== null,
           assisted_by: assisted ?? '',
-          preview_link: chosen,
           ...(fixedAudience ? {} : { audience, to: parseDomains(to), audience_group: audienceGroup }),
         })
       } else {
+        const refs = [...(replyTo && !asQuote ? [{ rel: 'reply', url: replyTo.url }] : []), ...shownQuotes.map((url) => ({ rel: 'quote', url }))]
         post = await call<Post>('post_create', {
           content,
           title: articleTitle || undefined,
           type: articleTitle ? 'article' : undefined,
           media,
-          refs: replyTo ? [{ rel: 'reply', url: replyTo.url }] : undefined,
+          refs: refs.length > 0 ? refs : undefined,
           group: group?.url,
           assisted: assisted !== null || undefined,
           assisted_by: assisted || undefined,
-          preview_link: chosen,
           ...(fixedAudience ? {} : { audience, to: parseDomains(to), audience_group: audienceGroup || undefined }),
         })
         setContent('')
         setTitle('')
         setWithTitle(false)
         setAttached([])
+        setQuotes([])
+        setAsQuote(false)
         setAssisted(null)
-        setPreviewLink(undefined)
         setFocused(false)
       }
       await refresh()
@@ -252,6 +359,12 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
     >
       {!compact && !edit && <Avatar person={viewer.profile} size={replyTo ? 32 : 40} />}
       <div className="min-w-0 flex-1">
+        {replyTo && asQuote && (
+          <div className="mb-1 flex items-center gap-1.5 text-[13px] text-muted">
+            <QuoteIcon className="size-3.5 shrink-0" />
+            <span>Quoting on your timeline instead of replying</span>
+          </div>
+        )}
         {withTitle && (
           <input
             value={title}
@@ -265,7 +378,18 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
           ref={textarea}
           value={content}
           rows={expanded && !compact ? 3 : 1}
-          placeholder={placeholder ?? (replyTo ? `Reply to ${displayName(replyTo.author)}` : choices ? 'Write to a group' : group ? `Write to ${group.name ?? 'the group'}` : 'What’s on your mind?')}
+          placeholder={
+            placeholder ??
+            (replyTo
+              ? asQuote
+                ? 'Add a comment…'
+                : `Reply to ${displayName(replyTo.author)}`
+              : choices
+                ? 'Write to a group'
+                : group
+                  ? `Write to ${group.name ?? 'the group'}`
+                  : 'What’s on your mind?')
+          }
           onChange={(event) => setContent(event.target.value)}
           onFocus={() => setFocused(true)}
           onPaste={(event) => {
@@ -328,34 +452,70 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
           </div>
         )}
 
-        {card && (
-          <div className="relative">
-            <LinkCard preview={card} />
+        {shownQuotes.length > 0 && (
+          <div>
+            {shownQuotes.map((url, i) => {
+              const q = quoteQueries[i]
+              const resolved = q?.data ?? { url }
+              const short = isShortQuote(resolved, i > 0)
+              const note =
+                !q?.isFetching && !resolved.post && !resolved.preview
+                  ? resolved.error || (q?.isError ? 'Could not load preview' : 'No preview available')
+                  : undefined
+              const warning = !!note && note !== 'No preview available'
+              return (
+                <div key={url} className={cx('relative', i === 0 ? 'mt-2.5' : 'mt-1.5')}>
+                  <QuoteCard quote={resolved} compact={i > 0} interactive={false} paddedRight note={note} warning={warning} />
+                  {q?.isFetching && (
+                    <span
+                      className={cx(
+                        'pointer-events-none absolute right-9 flex size-5 items-center justify-center rounded-full bg-surface/80',
+                        short ? 'top-1/2 -translate-y-1/2' : 'top-2.5',
+                      )}
+                    >
+                      <Spinner className="size-3.5" />
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    aria-label="Remove quote"
+                    title="Remove quote"
+                    onClick={() => removeQuote(url)}
+                    className={cx(
+                      'absolute right-2 flex size-6 items-center justify-center rounded-full bg-sunken text-muted transition-colors hover:bg-line hover:text-ink',
+                      short ? 'top-1/2 -translate-y-1/2' : 'top-2',
+                    )}
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                </div>
+              )
+            })}
+          </div>
+        )}
+        {suggestedLinks.length === 1 && (
+          <div className="mt-2 flex">
             <button
               type="button"
-              aria-label="Remove the card"
-              title="Remove the card"
-              onClick={() => setPreviewLink('')}
-              className="absolute top-1 -right-1 flex size-6 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80"
+              onClick={() => addQuote(suggestedLinks[0])}
+              className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-line bg-sunken/60 px-2.5 py-1 text-[13px] text-soft transition-colors hover:border-accent/40 hover:bg-accent-soft hover:text-accent"
             >
-              <X className="size-3.5" />
+              <QuoteIcon className="size-3.5 shrink-0" />
+              <span className="truncate">Quote {linkLabel(suggestedLinks[0])}</span>
             </button>
           </div>
         )}
-        {links.length > 0 && (links.length > 1 || !card) && (
-          <div className="mt-1 -ml-1.5 flex">
+        {suggestedLinks.length > 1 && (
+          <div className="mt-2 flex">
             <Menu
               text
-              label="Choose the link card"
+              label="Quote a link from your post"
               align="start"
-              className="h-7 max-w-full gap-1.5 px-1.5 font-normal text-muted"
-              items={[
-                ...links.map((l) => ({ label: linkLabel(l.url), checked: l.url === shownLink, onSelect: () => setPreviewLink(l.url) })),
-                { label: 'No card', checked: shownLink === '', onSelect: () => setPreviewLink('') },
-              ]}
+              className="h-7 max-w-full gap-1.5 rounded-full border border-line bg-sunken/60 px-2.5 text-[13px] font-normal text-soft hover:border-accent/40 hover:bg-accent-soft hover:text-accent"
+              items={suggestedLinks.map((url) => ({ label: linkLabel(url), onSelect: () => addQuote(url) }))}
             >
-              <Link2 className="size-3.5 shrink-0" />
-              <span className="truncate">{shownLink ? `Card: ${linkLabel(shownLink)}` : 'No link card'}</span>
+              <QuoteIcon className="size-3.5 shrink-0" />
+              <span className="truncate">Quote a link</span>
               <ChevronDown className="size-3.5 shrink-0" />
             </Menu>
           </div>
@@ -399,11 +559,25 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
             <IconButton label="Add photos, video or audio" onClick={() => fileInput.current?.click()} className="-ml-2 text-accent">
               <ImagePlus className="size-4.5" />
             </IconButton>
+            {replyTo ? (
+              <IconButton
+                label={asQuote ? 'Switch back to reply' : 'Quote on your timeline instead'}
+                aria-pressed={asQuote}
+                active={asQuote}
+                onClick={() => setReplyMode(asQuote ? 'reply' : 'quote')}
+              >
+                <QuoteIcon className="size-4.5" />
+              </IconButton>
+            ) : (
+              <IconButton label="Quote a post or web page" onClick={() => setAddingQuote(true)}>
+                <QuoteIcon className="size-4.5" />
+              </IconButton>
+            )}
             {!replyTo && (
               <IconButton
                 label={withTitle ? 'Remove the title' : 'Add a title, for a longer piece'}
+                active={withTitle}
                 onClick={() => setWithTitle((v) => !v)}
-                className={cx(withTitle ? 'bg-accent-soft text-accent' : 'text-accent')}
               >
                 <Heading className="size-4.5" />
               </IconButton>
@@ -412,7 +586,10 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
               label="More options"
               align="start"
               className="text-accent"
-              items={[{ label: 'Assisted by AI or a bot', icon: <Bot />, checked: assisted !== null, onSelect: () => setMarkingAssisted(true) }]}
+              items={[
+                replyTo && { label: 'Quote a link…', icon: <QuoteIcon />, onSelect: () => setAddingQuote(true) },
+                { label: 'Assisted by AI or a bot', icon: <Bot />, checked: assisted !== null, onSelect: () => setMarkingAssisted(true) },
+              ]}
             >
               <Ellipsis className="size-4.5" />
             </Menu>
@@ -450,7 +627,7 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
                 </Button>
               )}
               <Button size="sm" variant="primary" busy={busy} disabled={empty || uploading || audienceIncomplete} onClick={submit}>
-                {edit ? 'Save' : replyTo ? 'Reply' : 'Post'}
+                {edit ? 'Save' : replyTo && !asQuote ? 'Reply' : 'Post'}
               </Button>
             </div>
           </div>
@@ -515,6 +692,15 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
         </div>
       </Dialog>
 
+      {addingQuote && (
+        <QuoteDialog
+          onClose={() => setAddingQuote(false)}
+          onAdd={(url) => {
+            addQuote(url)
+            setAddingQuote(false)
+          }}
+        />
+      )}
       {markingAssisted && (
         <AssistedDialog
           value={assisted}
@@ -528,6 +714,48 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
       )}
       {describing && <DescribeDialog item={describing} onClose={() => setDescribing(null)} onSave={(alt) => describe(describing, alt)} />}
     </div>
+  )
+}
+
+function QuoteDialog({ onClose, onAdd }: { onClose: () => void; onAdd: (url: string) => void }) {
+  const [url, setUrl] = useState('')
+  const [error, setError] = useState('')
+  const add = () => {
+    const normalized = normalizeURL(url)
+    if (!normalized) {
+      setError('Enter a full web address starting with https:// or http://')
+      return
+    }
+    onAdd(normalized)
+  }
+  return (
+    <Dialog open onClose={onClose} title="Quote a post or web page">
+      <p className="mb-4 text-sm text-soft">Paste the address of an Atoll post or any web page to quote it in your post.</p>
+      <Field label="Address">
+        <Input
+          value={url}
+          onChange={(event) => {
+            setUrl(event.target.value)
+            setError('')
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault()
+              add()
+            }
+          }}
+          placeholder="https://example.com/posts/…"
+          autoFocus
+        />
+      </Field>
+      <ErrorNote className="mt-2">{error}</ErrorNote>
+      <div className="mt-5 flex justify-end gap-2">
+        <Button onClick={onClose}>Cancel</Button>
+        <Button variant="primary" disabled={!url.trim()} onClick={add}>
+          Add quote
+        </Button>
+      </div>
+    </Dialog>
   )
 }
 

@@ -128,17 +128,14 @@ interface Post {
   content: string         // Markdown
   html?: string           // rendered from content and sanitized by the owner's instance
   media?: Media[]
-  preview?: { url: string, title: string, description?: string, image?: string, site?: string }
-                          // a card for the first link in the text, from what its page says
-                          // of itself; image is on the linked site
+  quotes?: Quote[]        // what the post quotes, in order: an Atoll post, a page card,
+                          // or only the URL; visitors see only public quoted posts
   refs?: { rel: 'reply' | 'quote' | 'mention', url: string }[]
   visibility: 'public' | 'restricted'
   audience?: Audience     // who exactly can see it; the owner's own posts only
   group?: { url: string, name?: string }   // the group it is posted in
   assisted?: boolean      // its author marked it as published with the help of AI or automation
   assisted_by?: string    // what helped, as the author named it
-  preview_link?: string   // the link the author chose for the preview card, '' for none;
-                          // absent when they did not choose
   published_at: string
   modified_at?: string
   deleted?: boolean       // the post is gone and its content empty
@@ -186,6 +183,29 @@ interface Media {
   width?: number
   height?: number
   alt?: string
+}
+
+interface Quote {
+  url: string
+  post?: QuotedPost       // when the URL is an Atoll post this instance holds (public only for visitors)
+  preview?: { url: string, title: string, description?: string, image?: string, site?: string }
+                          // when the URL is a web page that gave preview metadata; image stays on its site
+  error?: string          // quote_preview only: why no card could be loaded, such as "404 Not Found"
+}
+
+interface QuotedPost {
+  url: string
+  author: Person
+  mine: boolean
+  type: string
+  title?: string
+  content: string
+  html?: string
+  media?: Media[]
+  visibility: 'public' | 'restricted'
+  group?: { url: string, name?: string }
+  published_at: string
+  deleted?: boolean
 }
 ```
 
@@ -432,18 +452,18 @@ In the tables, `?` marks optional input. Operations without a result answer `{ "
 
 | Operation | Input | Result |
 |---|---|---|
-| `post_create` | `content?`, `type?`, `title?`, `media?`, `refs?`, `audience?`, `to?`, `audience_group?`, `group?`, `published_at?`, `assisted?`, `assisted_by?`, `preview_link?` | `Post` |
-| `post_update` | `url`, `content?`, `type?`, `title?`, `media?`, `audience?`, `to?`, `audience_group?`, `assisted?`, `assisted_by?`, `preview_link?` | `Post` |
-| `post_links` | `content` | `links`: `{ url, preview? }[]`, the links in the text, in order, with their cards |
+| `post_create` | `content?`, `type?`, `title?`, `media?`, `refs?`, `audience?`, `to?`, `audience_group?`, `group?`, `published_at?`, `assisted?`, `assisted_by?` | `Post` |
+| `post_update` | `url`, `content?`, `type?`, `title?`, `media?`, `quotes?`, `audience?`, `to?`, `audience_group?`, `assisted?`, `assisted_by?` | `Post` |
+| `quote_preview` | `url` | `Quote`, resolving an Atoll post or web page card before publishing |
 | `post_delete` | `url` | |
 | `react` | `url`, `emoji`, `public?` | `reaction?`: `emoji`, `public` |
 | `reactions_list` | `url` | `reactors`: `Reactor[]` |
 
 - `content`: Markdown. `@domain` mentions someone.
 - `media`: ids of uploaded files, in order.
+- `quotes` (on `post_update`): the full new list of quoted URLs, in order; `[]` removes all quotes. Omitted, existing quotes stay.
 - `published_at`: when it was originally written, for importing old content.
 - `assisted`: marks the post as published with the help of AI or automation. `assisted_by` names the tool or model, plain text of at most 64 characters, and adds the mark by itself. In an update, `assisted: false` removes the mark and the name.
-- `preview_link`: which link in `content` has the preview card, `''` for none. Left out, the first link has it, except in articles and posts with media. It must be one of the links `post_links` returns for the content. An update that edits away the chosen link without naming another goes back to the first.
 - `audience`: who can see the post:
   - `public`, the default
   - `following`: the people the owner follows

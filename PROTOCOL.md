@@ -180,7 +180,6 @@ Members of `_atoll`, all optional:
 - `replies`: the replies and reactions to the item. See Reply Lists.
 - `disclosed`: `true` on a reaction that is public. See Reactions.
 - `assisted`: the author marks the item as published with the help of AI or automation. An object, whose optional `by` names the tool or model as the author wants readers to see it: plain text on one line, at most 64 characters, such as `{ "by": "Claude Opus 5.5" }`. `{}` is the mark without a name. Ignored on items that are not listed, such as reactions and follows.
-- `preview`: which link in the text readers show as a preview card: the URL of one of the links in `content_text`, or `""` for no card. Without it, readers choose. A value that is not one of the links is ignored.
 - `deleted`: `true` when the item has been deleted. See Deletion.
 
 Defined `rel` values:

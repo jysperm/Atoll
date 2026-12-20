@@ -140,9 +140,6 @@ type ItemMeta struct {
 	Deleted    bool      `json:"deleted,omitempty"`
 	Disclosed  bool      `json:"disclosed,omitempty"`
 	Assisted   *Assisted `json:"assisted,omitempty"`
-	// Which link in the text has the preview card: one of its links, or ""
-	// for none. Without it, readers choose.
-	Preview *string `json:"preview,omitempty"`
 	Replies    []Reply   `json:"replies,omitempty"`
 }
 

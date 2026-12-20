@@ -56,9 +56,10 @@ export function Button({ variant = 'secondary', size = 'md', busy, className, ch
 
 interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   label: string
+  active?: boolean
 }
 
-export function IconButton({ label, className, children, ...rest }: IconButtonProps) {
+export function IconButton({ label, active, className, children, ...rest }: IconButtonProps) {
   return (
     <button
       type="button"
@@ -66,7 +67,8 @@ export function IconButton({ label, className, children, ...rest }: IconButtonPr
       title={label}
       {...rest}
       className={cx(
-        'inline-flex size-8.5 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-sunken hover:text-ink disabled:opacity-40',
+        'inline-flex size-8.5 shrink-0 items-center justify-center rounded-full transition-colors disabled:opacity-40',
+        active ? 'bg-accent-soft text-accent' : 'text-muted hover:bg-sunken hover:text-ink',
         className,
       )}
     >
@@ -468,30 +470,31 @@ export function Menu(props: {
   align?: 'start' | 'end'
 }) {
   const { items, label, children, className, text, align = 'end' } = props
-  const [open, setOpen] = useState(false)
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
   const ref = useRef<HTMLDivElement>(null)
-  useDismiss(open, () => setOpen(false), (target) => !!ref.current?.contains(target))
   const shown = items.filter(Boolean) as MenuItem[]
   if (shown.length === 0) return null
+  const open = !!anchor
+  const toggle = () => setAnchor((v) => (v ? null : ref.current))
   return (
     <div ref={ref} className="relative">
       {text ? (
-        <Button size="sm" variant="ghost" aria-haspopup="menu" aria-expanded={open} className={className} onClick={() => setOpen((v) => !v)}>
+        <Button size="sm" variant="ghost" aria-haspopup="menu" aria-expanded={open} className={className} onClick={toggle}>
           {children}
         </Button>
       ) : (
-        <IconButton label={label} aria-haspopup="menu" aria-expanded={open} className={className} onClick={() => setOpen((v) => !v)}>
+        <IconButton label={label} aria-haspopup="menu" aria-expanded={open} className={className} onClick={toggle}>
           {children}
         </IconButton>
       )}
-      {open && (
-        <div
+      {anchor && (
+        <Popover
+          anchor={anchor}
+          onClose={() => setAnchor(null)}
+          align={align}
           role="menu"
-          aria-label={label}
-          className={cx(
-            'animate-rise absolute z-30 mt-1 max-h-80 w-max max-w-[min(26rem,calc(100vw-2rem))] min-w-52 overflow-y-auto rounded-2xl border border-line bg-surface py-1.5 shadow-xl',
-            align === 'end' ? 'right-0' : 'left-0',
-          )}
+          label={label}
+          className="animate-rise max-h-80 w-max max-w-[min(26rem,calc(100vw-2rem))] min-w-52 overflow-y-auto py-1.5"
         >
           {shown.map((item) => (
             <button
@@ -499,7 +502,7 @@ export function Menu(props: {
               type="button"
               role="menuitem"
               onClick={() => {
-                setOpen(false)
+                setAnchor(null)
                 item.onSelect()
               }}
               className={cx(
@@ -512,7 +515,7 @@ export function Menu(props: {
               {item.checked && <Check className="size-4 text-accent" aria-label="Chosen" />}
             </button>
           ))}
-        </div>
+        </Popover>
       )}
     </div>
   )
@@ -520,7 +523,15 @@ export function Menu(props: {
 
 // Popover is anchored to an element but drawn above everything, so that
 // columns that scroll and boxes with rounded corners do not cut it off.
-export function Popover(props: { anchor: HTMLElement; onClose?: () => void; children: ReactNode; className?: string; align?: 'start' | 'center'; label?: string }) {
+export function Popover(props: {
+  anchor: HTMLElement
+  onClose?: () => void
+  children: ReactNode
+  className?: string
+  align?: 'start' | 'center' | 'end'
+  role?: string
+  label?: string
+}) {
   const { anchor, onClose, align = 'start' } = props
   const ref = useRef<HTMLDivElement>(null)
   const [place, setPlace] = useState<{ left: number; top: number } | null>(null)
@@ -532,7 +543,7 @@ export function Popover(props: { anchor: HTMLElement; onClose?: () => void; chil
       const width = el.offsetWidth
       const height = el.offsetHeight
       const below = at.bottom + 6
-      const left = align === 'center' ? at.left + at.width / 2 - width / 2 : at.left
+      const left = align === 'end' ? at.right - width : align === 'center' ? at.left + at.width / 2 - width / 2 : at.left
       setPlace({
         left: Math.max(8, Math.min(left, window.innerWidth - width - 8)),
         top: below + height > window.innerHeight - 8 ? Math.max(8, at.top - height - 6) : below,
@@ -561,7 +572,7 @@ export function Popover(props: { anchor: HTMLElement; onClose?: () => void; chil
     <div
       ref={ref}
       data-stop
-      role={onClose ? 'dialog' : 'tooltip'}
+      role={props.role ?? (onClose ? 'dialog' : 'tooltip')}
       aria-label={props.label}
       style={{ left: place?.left ?? 0, top: place?.top ?? 0, visibility: place ? 'visible' : 'hidden' }}
       className={cx('fixed z-50 rounded-2xl border border-line bg-surface shadow-xl', !onClose && 'pointer-events-none', props.className)}

@@ -450,6 +450,11 @@ ALTER TABLE remote_items ADD COLUMN assisted TEXT;
 -- choose, empty for none.
 ALTER TABLE items ADD COLUMN preview TEXT;
 ALTER TABLE remote_items ADD COLUMN preview TEXT;
+`, `
+-- Link preview cards were unified into quotes before release; the separate
+-- preview column is no longer used.
+ALTER TABLE items DROP COLUMN preview;
+ALTER TABLE remote_items DROP COLUMN preview;
 `}
 
 // migrate brings the database at path up to date, after copying it: an older

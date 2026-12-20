@@ -3,13 +3,15 @@ package server
 import (
 	"io"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/jysperm/Atoll/internal/app"
+	"github.com/jysperm/Atoll/internal/wire"
 )
 
-func TestLinkPreviews(t *testing.T) {
+func TestQuoteCards(t *testing.T) {
 	w := newWorld(t, "alice", "bob")
 	alice, bob := w.get("alice"), w.get("bob")
 	w.hosts["shop.test"] = http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
@@ -22,6 +24,9 @@ func TestLinkPreviews(t *testing.T) {
 				<meta property="og:description" content="Check out my 2026 Replay">
 				<meta property="og:image" content="/share/2026.png"></head>
 				<body><meta property="og:title" content="not in the head"></body></html>`)
+		case "/posts/notes": // a non-Atoll blog whose path looks like an Atoll post
+			rw.Header().Set("Content-Type", "text/html; charset=utf-8")
+			io.WriteString(rw, `<html><head><meta property="og:title" content="Blog notes"></head></html>`)
 		case "/plain":
 			rw.Header().Set("Content-Type", "text/plain")
 			io.WriteString(rw, "no card here")
@@ -30,71 +35,243 @@ func TestLinkPreviews(t *testing.T) {
 		}
 	})
 	must[*app.Connection](t)(bob.app.Follow(ctx, "alice.test", new(false)))
-	must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "The factory must grow! https://shop.test/r"}))
-	must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "see [this](https://shop.test/plain) and https://shop.test/r"}))
-	must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "`https://shop.test/r` is just code"}))
-	// The author chooses: another link, none, or one in an article.
-	second := "https://shop.test/plain"
-	must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "two: https://shop.test/plain https://shop.test/r", PreviewLink: new("https://shop.test/r")}))
-	must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "none: https://shop.test/r", PreviewLink: new("")}))
-	must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Type: "article", Title: "A piece", Content: "chosen: https://shop.test/r", PreviewLink: new("https://shop.test/r")}))
-	if _, err := alice.app.CreatePost(ctx, app.PostInput{Content: "https://shop.test/r", PreviewLink: &second}); err == nil {
-		t.Error("a link that is not in the content was accepted")
-	}
+
+	origin := must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "Original Atoll post"}))
+	// A plain link in content never produces a card; only quotes do.
+	must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "Plain link only https://shop.test/r"}))
+	must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{
+		Content: "Quoting external + Atoll + blog",
+		Refs: []wire.Ref{
+			{Rel: wire.RelQuote, URL: "https://shop.test/r"},
+			{Rel: wire.RelQuote, URL: origin.URL},
+			{Rel: wire.RelQuote, URL: "https://shop.test/posts/notes"},
+			{Rel: wire.RelQuote, URL: "https://shop.test/plain"},
+		},
+	}))
 	w.settle()
 
-	previews := func() map[string]*app.LinkPreview {
+	quotesByContent := func() map[string][]app.Quote {
 		tl := must[*app.Timeline](t)(bob.app.Timeline(ctx, app.TimelineQuery{View: "chronological"}))
-		out := map[string]*app.LinkPreview{}
+		out := map[string][]app.Quote{}
 		for _, e := range tl.Entries {
-			out[e.Post.Content] = e.Post.Preview
+			out[e.Post.Content] = e.Post.Quotes
 		}
 		return out
 	}
-	// Fetched in the background when Bob's instance received the posts.
-	var got map[string]*app.LinkPreview
+	// External quote previews are fetched in the background when Bob receives the post.
+	var got map[string][]app.Quote
 	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
-		if got = previews(); got["The factory must grow! https://shop.test/r"] != nil {
+		got = quotesByContent()
+		qs := got["Quoting external + Atoll + blog"]
+		if len(qs) == 4 && qs[0].Preview != nil && qs[2].Preview != nil {
 			break
 		}
 	}
+	if qs := got["Plain link only https://shop.test/r"]; len(qs) != 0 {
+		t.Errorf("plain link post has quotes %+v", qs)
+	}
+	qs := got["Quoting external + Atoll + blog"]
+	if len(qs) != 4 {
+		t.Fatalf("got %d quotes, want 4", len(qs))
+	}
 	want := app.LinkPreview{URL: "https://shop.test/r", Title: "Alice's REPLAY 2026", Description: "Check out my 2026 Replay",
 		Image: "https://shop.test/share/2026.png", Site: "shop.test"}
-	if p := got["The factory must grow! https://shop.test/r"]; p == nil || *p != want {
-		t.Errorf("preview = %+v, want %+v", p, want)
+	if qs[0].Preview == nil || *qs[0].Preview != want {
+		t.Errorf("quote[0].Preview = %+v, want %+v", qs[0].Preview, want)
 	}
-	// Only the first link counts, and a page without a card gives none.
-	if p := got["see [this](https://shop.test/plain) and https://shop.test/r"]; p != nil {
-		t.Errorf("a plain text page gave %+v", p)
+	if qs[1].Post == nil || qs[1].Post.URL != origin.URL || qs[1].Post.Content != "Original Atoll post" {
+		t.Errorf("quote[1].Post = %+v, want %s", qs[1].Post, origin.URL)
 	}
-	if p := got["`https://shop.test/r` is just code"]; p != nil {
-		t.Errorf("code gave %+v", p)
+	if qs[2].Preview == nil || qs[2].Preview.Title != "Blog notes" {
+		t.Errorf("quote[2].Preview = %+v, want Blog notes", qs[2].Preview)
 	}
-	for _, content := range []string{"two: https://shop.test/plain https://shop.test/r", "chosen: https://shop.test/r"} {
-		if p := got[content]; p == nil || p.URL != "https://shop.test/r" {
-			t.Errorf("%q has %+v, want the chosen link's card", content, p)
+	if qs[3].Post != nil || qs[3].Preview != nil || qs[3].URL != "https://shop.test/plain" {
+		t.Errorf("plain text page quote = %+v, want bare URL", qs[3])
+	}
+
+	// PreviewQuote resolves both Atoll posts and external pages for the composer.
+	p1 := must[*app.Quote](t)(bob.app.PreviewQuote(ctx, origin.URL))
+	if p1.Post == nil || p1.Post.URL != origin.URL {
+		t.Errorf("PreviewQuote(Atoll) = %+v", p1)
+	}
+	p2 := must[*app.Quote](t)(bob.app.PreviewQuote(ctx, "https://shop.test/r"))
+	if p2.Preview == nil || *p2.Preview != want {
+		t.Errorf("PreviewQuote(web) = %+v", p2)
+	}
+	p3 := must[*app.Quote](t)(bob.app.PreviewQuote(ctx, "https://shop.test/missing"))
+	if p3.Error != "404 Not Found" {
+		t.Errorf("PreviewQuote(404) error = %q, want 404 Not Found", p3.Error)
+	}
+	p4 := must[*app.Quote](t)(bob.app.PreviewQuote(ctx, "https://shop.test/plain"))
+	if p4.Error != "No preview available" {
+		t.Errorf("PreviewQuote(plain) error = %q, want No preview available", p4.Error)
+	}
+	p5 := must[*app.Quote](t)(bob.app.PreviewQuote(ctx, "https://alice.test/posts/doesnotexist"))
+	if p5.Error != "404 Not Found" {
+		t.Errorf("PreviewQuote(missing Atoll post) error = %q, want 404 Not Found", p5.Error)
+	}
+
+	// JSON Feed content_html appends quoted URLs not already in the text, for
+	// ordinary feed readers that ignore _atoll.refs.
+	inText := must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{
+		Content: "Already linked: https://shop.test/r",
+		Refs:    []wire.Ref{{Rel: wire.RelQuote, URL: "https://shop.test/r"}},
+	}))
+	feed := must[*wire.Feed](t)(alice.app.Feed(ctx, app.FeedQuery{}))
+	byURL := map[string]wire.Item{}
+	for _, it := range feed.Items {
+		byURL[it.URL] = it
+	}
+	if h := byURL[inText.URL].ContentHTML; strings.Contains(h, "Quoting ") {
+		t.Errorf("feed content_html duplicated a URL already in text: %q", h)
+	}
+	var quotedItem wire.Item
+	for _, it := range feed.Items {
+		if it.ContentText != nil && *it.ContentText == "Quoting external + Atoll + blog" {
+			quotedItem = it
 		}
 	}
-	if p := got["none: https://shop.test/r"]; p != nil {
-		t.Errorf("a post without a card has %+v", p)
+	if !strings.Contains(quotedItem.ContentHTML, `<p>Quoting <a href="https://shop.test/r">https://shop.test/r</a></p>`) {
+		t.Errorf("feed content_html missing quoted URL: %q", quotedItem.ContentHTML)
 	}
 }
 
-func TestPreviewChoiceFollowsEdits(t *testing.T) {
-	w := newWorld(t, "alice")
-	alice := w.get("alice")
-	post := must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "https://a.test/ and https://b.test/", PreviewLink: new("https://b.test/")}))
-	// Edited without a word about the card, the choice stays while its link does.
-	post = must[*app.Post](t)(alice.app.UpdatePost(ctx, app.PostUpdate{URL: post.URL, Content: new("https://a.test/, then https://b.test/")}))
-	if post.PreviewLink == nil || *post.PreviewLink != "https://b.test/" {
-		t.Errorf("the choice became %v", post.PreviewLink)
+func TestQuoteEdits(t *testing.T) {
+	w := newWorld(t, "alice", "bob")
+	alice, bob := w.get("alice"), w.get("bob")
+
+	first := must[*app.Post](t)(bob.app.CreatePost(ctx, app.PostInput{Content: "First post"}))
+	second := must[*app.Post](t)(bob.app.CreatePost(ctx, app.PostInput{Content: "Second post"}))
+
+	post := must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{
+		Content: "Quoting Bob",
+		Refs:    []wire.Ref{{Rel: wire.RelQuote, URL: first.URL}},
+	}))
+	w.settle()
+
+	// Editing text without touching quotes keeps the existing quote.
+	post = must[*app.Post](t)(alice.app.UpdatePost(ctx, app.PostUpdate{URL: post.URL, Content: new("Still quoting Bob")}))
+	if len(post.Quotes) != 1 || post.Quotes[0].URL != first.URL {
+		t.Fatalf("quotes after text edit = %+v, want [%s]", post.Quotes, first.URL)
 	}
-	post = must[*app.Post](t)(alice.app.UpdatePost(ctx, app.PostUpdate{URL: post.URL, Content: new("only https://a.test/ now")}))
-	if post.PreviewLink != nil {
-		t.Errorf("the choice of a link edited away stayed: %q", *post.PreviewLink)
+
+	// Replacing quotes updates refs and notifies both old and new targets.
+	post = must[*app.Post](t)(alice.app.UpdatePost(ctx, app.PostUpdate{
+		URL:    post.URL,
+		Quotes: &[]string{second.URL, "https://outside.test/page"},
+	}))
+	w.settle()
+	if len(post.Quotes) != 2 || post.Quotes[0].URL != second.URL || post.Quotes[1].URL != "https://outside.test/page" {
+		t.Fatalf("quotes after replace = %+v", post.Quotes)
 	}
-	links := alice.app.ContentLinks(ctx, "see [a](https://a.test/x) and <https://b.test/> and ![img](https://c.test/i.png)")
-	if len(links) != 2 || links[0].URL != "https://a.test/x" || links[1].URL != "https://b.test/" {
-		t.Errorf("links = %+v", links)
+	if replies := must[*app.Thread](t)(bob.app.Thread(ctx, first.URL)).Replies; len(replies) != 0 {
+		t.Errorf("first post still lists removed quote: %+v", replies)
+	}
+	if replies := must[*app.Thread](t)(bob.app.Thread(ctx, second.URL)).Replies; len(replies) != 1 || replies[0].Rel != wire.RelQuote {
+		t.Errorf("second post replies = %+v, want 1 quote", replies)
+	}
+
+	// Passing an empty slice removes all quotes.
+	post = must[*app.Post](t)(alice.app.UpdatePost(ctx, app.PostUpdate{URL: post.URL, Quotes: &[]string{}}))
+	w.settle()
+	if len(post.Quotes) != 0 {
+		t.Errorf("quotes after clear = %+v, want empty", post.Quotes)
+	}
+	if replies := must[*app.Thread](t)(bob.app.Thread(ctx, second.URL)).Replies; len(replies) != 0 {
+		t.Errorf("second post still lists cleared quote: %+v", replies)
+	}
+}
+
+func TestPublicQuoteVisibility(t *testing.T) {
+	w := newWorld(t, "alice", "bob")
+	alice, bob := w.get("alice"), w.get("bob")
+	w.hosts["web.test"] = http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		rw.Header().Set("Content-Type", "text/html; charset=utf-8")
+		io.WriteString(rw, `<html><head><meta property="og:title" content="Public Page"></head></html>`)
+	})
+
+	must[*app.Connection](t)(alice.app.Follow(ctx, "bob.test", new(false)))
+	must[*app.Connection](t)(bob.app.Follow(ctx, "alice.test", new(false)))
+
+	ownPublic := must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "Alice public"}))
+	ownPrivate := must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "Alice secret", Audience: "following"}))
+	privGroup := must[*app.Group](t)(alice.app.CreateGroup(ctx, app.GroupInput{Slug: "secret-club", Name: "Secret Club", Visibility: "private"}))
+	ownPrivGroup := must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "Club secret", Group: privGroup.URL}))
+
+	bobPublic := must[*app.Post](t)(bob.app.CreatePost(ctx, app.PostInput{Content: "Bob public"}))
+	bobSecret := must[*app.Post](t)(bob.app.CreatePost(ctx, app.PostInput{Content: "Bob secret", Audience: "following"}))
+
+	// Alice adds a private reaction to Bob's public post and an annotation to her own public post.
+	must[*app.OwnReaction](t)(alice.app.React(ctx, app.ReactInput{URL: bobPublic.URL, Emoji: "👀"}))
+	w.settle()
+
+	// Pre-populate the external preview cache.
+	must[*app.Quote](t)(alice.app.PreviewQuote(ctx, "https://web.test/"))
+
+	// Alice publishes a public post quoting all six targets.
+	post := must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{
+		Content: "Quoting everything",
+		Refs: []wire.Ref{
+			{Rel: wire.RelQuote, URL: ownPublic.URL},
+			{Rel: wire.RelQuote, URL: ownPrivate.URL},
+			{Rel: wire.RelQuote, URL: ownPrivGroup.URL},
+			{Rel: wire.RelQuote, URL: bobPublic.URL},
+			{Rel: wire.RelQuote, URL: bobSecret.URL},
+			{Rel: wire.RelQuote, URL: "https://web.test/"},
+		},
+	}))
+
+	// Owner sees all five Atoll posts and the web preview.
+	ownerThread := must[*app.Thread](t)(alice.app.Thread(ctx, post.URL))
+	if len(ownerThread.Post.Quotes) != 6 {
+		t.Fatalf("owner quotes = %d, want 6", len(ownerThread.Post.Quotes))
+	}
+	for i := 0; i < 5; i++ {
+		if ownerThread.Post.Quotes[i].Post == nil {
+			t.Errorf("owner missing quote[%d].Post", i)
+		}
+	}
+
+	// Visitor sees only public Atoll posts (scrubbed) and the public web preview.
+	pubThread := must[*app.Thread](t)(alice.app.PublicThread(ctx, post.URL))
+	qs := pubThread.Post.Quotes
+	if len(qs) != 6 {
+		t.Fatalf("visitor quotes = %d, want 6", len(qs))
+	}
+	if qs[0].Post == nil || qs[0].Post.Content != "Alice public" {
+		t.Errorf("visitor ownPublic quote = %+v", qs[0].Post)
+	}
+	if qs[1].Post != nil || qs[1].Preview != nil {
+		t.Errorf("visitor leaked ownPrivate quote: %+v", qs[1])
+	}
+	if qs[2].Post != nil || qs[2].Preview != nil {
+		t.Errorf("visitor leaked ownPrivGroup quote: %+v", qs[2])
+	}
+	if qs[3].Post == nil || qs[3].Post.Content != "Bob public" {
+		t.Errorf("visitor bobPublic quote = %+v", qs[3].Post)
+	}
+	if qs[4].Post != nil || qs[4].Preview != nil {
+		t.Errorf("visitor leaked bobSecret quote: %+v", qs[4])
+	}
+	if qs[5].Preview == nil || qs[5].Preview.Title != "Public Page" {
+		t.Errorf("visitor web quote = %+v", qs[5])
+	}
+
+	// PublicTimeline enforces the same rules.
+	pubList := must[*app.PostList](t)(alice.app.PublicTimeline(ctx, "posts", "", 20))
+	var listed *app.ListedPost
+	for _, p := range pubList.Posts {
+		if p.URL == post.URL {
+			listed = p
+		}
+	}
+	if listed == nil || len(listed.Quotes) != 6 {
+		t.Fatalf("listed post missing or wrong quote count")
+	}
+	if listed.Quotes[1].Post != nil || listed.Quotes[2].Post != nil || listed.Quotes[4].Post != nil {
+		t.Errorf("PublicTimeline leaked a restricted quote: %+v", listed.Quotes)
+	}
+	if listed.Quotes[0].Post == nil || listed.Quotes[3].Post == nil || listed.Quotes[5].Preview == nil {
+		t.Errorf("PublicTimeline dropped a public quote: %+v", listed.Quotes)
 	}
 }

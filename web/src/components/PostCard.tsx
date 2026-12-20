@@ -1,16 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
 import { Bot, ChevronRight, CornerDownRight, Ellipsis, ExternalLink, Link2, Lock, MessageCircle, Pencil, Sparkle, ThumbsDown, ThumbsUp, Trash2, Users } from 'lucide-react'
 import { call, errorMessage, useRefresh } from '../lib/api'
-import { cx, displayName, fullTime, groupName, groupPath, hostOf, names, plainText, shortURL, timeAgo } from '../lib/format'
+import { cx, displayName, fullTime, groupName, groupPath, hostOf, names, plainText, timeAgo } from '../lib/format'
 import { PostLink, useContentLinks, useOpenPost, useSidePost } from '../lib/side'
-import type { Post, Thread } from '../lib/types'
+import type { Post } from '../lib/types'
 import { releasesURL, useViewer } from '../lib/viewer'
 import { Composer } from './Composer'
-import { LinkCard } from './LinkCard'
 import { MediaGrid } from './Media'
 import { PersonAnchor } from './PersonAnchor'
+import { QuoteList } from './QuoteCard'
 import { Reactions } from './Reactions'
 import { Avatar, Confirm, Dialog, Menu, Popover, useToast } from './ui'
 
@@ -29,6 +28,8 @@ interface RowProps {
   connected?: boolean
   // What the post replies to is right above it, so saying so is noise.
   underParent?: boolean
+  // Omit the quote card pointing to this URL (already shown above in a thread).
+  omitQuoteURL?: string
   // Lines above the author's name.
   above?: ReactNode
   badge?: ReactNode
@@ -136,7 +137,7 @@ function GroupNote({ post }: { post: Post }) {
 // Long posts are cut short in lists, with a link to the whole thing.
 const longText = 900
 
-export function PostRow({ post, size = 'list', connected, underParent, above, badge, menuItems, className }: RowProps) {
+export function PostRow({ post, size = 'list', connected, underParent, omitQuoteURL, above, badge, menuItems, className }: RowProps) {
   const viewer = useViewer()
   const open = useOpenPost()
   const toast = useToast()
@@ -201,21 +202,24 @@ export function PostRow({ post, size = 'list', connected, underParent, above, ba
             </div>
           )}
         </div>
-        <Body post={post} underParent={underParent} />
+        <Body post={post} underParent={underParent} omitQuoteURL={omitQuoteURL} />
         {size !== 'small' && (
           <div data-stop>
             <PostActions post={post} onReply={() => setReplying((v) => !v)} className="mt-1" />
             {replying && (
-              <Composer
-                replyTo={post}
-                compact
-                autoFocus
-                onCancel={() => setReplying(false)}
-                onDone={() => {
-                  setReplying(false)
-                  toast('Reply posted')
-                }}
-              />
+              <div className="mt-2 border-t border-line">
+                <Composer
+                  replyTo={post}
+                  compact
+                  autoFocus
+                  onCancel={() => setReplying(false)}
+                  onDone={(created) => {
+                    setReplying(false)
+                    const isReply = created.refs?.some((r) => r.rel === 'reply')
+                    toast(isReply ? 'Reply posted' : 'Quote posted')
+                  }}
+                />
+              </div>
             )}
           </div>
         )}
@@ -417,11 +421,12 @@ function AudienceNote({ post }: { post: Post }) {
   )
 }
 
-function Body({ post, underParent, focus }: { post: Post; underParent?: boolean; focus?: boolean }) {
+function Body({ post, underParent, omitQuoteURL, focus }: { post: Post; underParent?: boolean; omitQuoteURL?: string; focus?: boolean }) {
   const viewer = useViewer()
   const onContentClick = useContentLinks()
   const replyTo = underParent ? undefined : replyTarget(post)
-  const quoteOf = post.refs?.find((r) => r.rel === 'quote')?.url
+  const allQuotes = post.quotes ?? post.refs?.filter((r) => r.rel === 'quote').map((r) => ({ url: r.url })) ?? []
+  const quotes = omitQuoteURL ? allQuotes.filter((q) => q.url !== omitQuoteURL) : allQuotes
   const article = post.type === 'article'
   const truncated = !focus && (post.content.length > longText || article)
   const more = 'mt-1 inline-block text-sm font-medium text-accent hover:underline'
@@ -474,8 +479,7 @@ function Body({ post, underParent, focus }: { post: Post; underParent?: boolean;
           </a>
         ))}
       {post.media && post.media.length > 0 && <MediaGrid post={post} />}
-      {post.preview && <LinkCard preview={post.preview} />}
-      {quoteOf && <Embedded url={quoteOf} />}
+      {quotes.length > 0 && <QuoteList quotes={quotes} />}
       {post.unsupported && (
         <div className="mt-2 rounded-xl bg-sunken px-3 py-2 text-[13px] text-soft">
           {viewer.owner ? (
@@ -496,54 +500,5 @@ function Body({ post, underParent, focus }: { post: Post; underParent?: boolean;
         </div>
       )}
     </>
-  )
-}
-
-// A post quoted by another.
-function Embedded({ url }: { url: string }) {
-  const viewer = useViewer()
-  const thread = useQuery({
-    queryKey: ['thread', url],
-    queryFn: () => call<Thread>('post_get', { url }),
-    enabled: viewer.owner,
-    retry: false,
-    staleTime: 5 * 60_000,
-  })
-  const post = thread.data?.post
-
-  if (!post || post.deleted) {
-    return (
-      <a
-        href={url}
-        target="_blank"
-        rel="noopener noreferrer"
-        data-stop
-        className="mt-2.5 flex items-center gap-2 rounded-2xl border border-line px-3.5 py-2.5 text-sm text-soft transition-colors hover:bg-sunken"
-      >
-        <ExternalLink className="size-4 shrink-0 text-muted" />
-        <span className="truncate">{post?.deleted ? 'This post was deleted' : shortURL(url)}</span>
-      </a>
-    )
-  }
-  const image = post.media?.find((m) => m.mime.startsWith('image/'))
-  const text = plainText(post)
-  return (
-    <PostLink
-      url={post.url}
-      data-stop
-      className="mt-2.5 block overflow-hidden rounded-2xl border border-line transition-colors hover:bg-sunken/60"
-    >
-      <div className="px-3.5 py-2.5">
-        <div className="flex items-center gap-2 text-[14px]">
-          <Avatar person={post.author} size={20} />
-          <span className="truncate font-semibold">{displayName(post.author)}</span>
-          <span className="truncate text-muted">@{post.author.domain}</span>
-          <span className="shrink-0 text-muted">· {timeAgo(post.published_at)}</span>
-        </div>
-        {post.title && <div className="mt-1 font-semibold">{post.title}</div>}
-        {text && <div className="mt-1 line-clamp-6 text-[14.5px] text-soft">{text}</div>}
-      </div>
-      {image && <img src={image.url} alt={image.alt ?? ''} loading="lazy" className="max-h-72 w-full border-t border-line object-cover" />}
-    </PostLink>
   )
 }
