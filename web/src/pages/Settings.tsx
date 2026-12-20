@@ -14,6 +14,7 @@ import { releasesURL, useViewer } from '../lib/viewer'
 import { passkeysSupported, registerPasskey } from '../lib/webauthn'
 import { DownloadProgress } from '../components/DownloadProgress'
 import { AudienceIcon } from '../components/Composer'
+import { UpdateDialog } from '../components/Update'
 import { Avatar, Button, Confirm, Dialog, ErrorNote, ExpBadge, Field, IconButton, Input, Loading, Menu, PageHeader, Section, Select, Textarea, useToast } from '../components/ui'
 
 export function SettingsPage() {
@@ -929,12 +930,20 @@ function PasskeysSection() {
 
 function VersionNote() {
   const { version, update } = useViewer()
+  const [updating, setUpdating] = useState(false)
   return (
     <p className="px-4 py-5 text-[13px] text-muted sm:px-6">
       Atoll {version}.{' '}
-      <a href={releasesURL} target="_blank" rel="noopener noreferrer" className={update ? 'font-medium text-accent hover:underline' : 'hover:text-ink hover:underline'}>
-        {update ? `Version ${update} is available` : 'What’s new'}
-      </a>
+      {update ? (
+        <button type="button" onClick={() => setUpdating(true)} className="font-medium text-accent hover:underline">
+          Version {update} is available
+        </button>
+      ) : (
+        <a href={releasesURL} target="_blank" rel="noopener noreferrer" className="hover:text-ink hover:underline">
+          What’s new
+        </a>
+      )}
+      <UpdateDialog open={updating} onClose={() => setUpdating(false)} />
     </p>
   )
 }

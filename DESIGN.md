@@ -145,7 +145,7 @@ The reader's agent can influence which items appear on the timeline and how they
 - An instance has no setup state of its own: the public site and the protocol work from the first start. Until the first passkey exists, only the owner's ways in (sign-in and the owner's pages) say how to set up, with a one-time link from the server.
 - An instance serves a single user. No complexity is added for multi-tenancy.
 - An instance ships as a single self-contained binary with the web interface embedded, plus one data directory. Docker is not required. The server is written in Go; the web interface uses a modern TypeScript stack, built ahead of time.
-- The owner is told in the interface when there is a newer release, which the instance learns from GitHub; what changed is described there.
+- The owner is told in the interface when there is a newer release, which the instance learns from GitHub; what changed is described there. Atoll does not update itself: that is the job of the package manager, Docker or the owner, whichever runs it. The notice says how to update it the way it was installed: the packages and the image tell Atoll which they are (`ATOLL_MANAGED_BY`, which names what manages this copy rather than how it was first installed).
 - The binary obtains its own HTTPS certificate, so no reverse proxy is needed. Domain identity depends on HTTPS.
 - All pages, public ones included, are rendered by the web frontend. The server only adds, to public pages, title and preview metadata and a plain static copy of the content, which outside sites and search engines read.
 

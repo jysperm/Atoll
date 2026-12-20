@@ -63,6 +63,7 @@ function App() {
     unread: data.unread ?? 0,
     version: data.version,
     update: data.update,
+    managedBy: data.managed_by,
   }
   return (
     <ViewerContext.Provider value={viewer}>

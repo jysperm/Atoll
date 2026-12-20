@@ -10,7 +10,7 @@ LABEL org.opencontainers.image.title="Atoll" \
 	org.opencontainers.image.source="https://github.com/jysperm/Atoll" \
 	org.opencontainers.image.version="${VERSION}"
 COPY --chmod=755 atoll-linux-${TARGETARCH} /usr/bin/atoll
-ENV ATOLL_DATA=/data
+ENV ATOLL_DATA=/data ATOLL_MANAGED_BY=docker
 VOLUME /data
 EXPOSE 80 443
 ENTRYPOINT ["/usr/bin/atoll"]

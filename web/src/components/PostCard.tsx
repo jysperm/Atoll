@@ -5,12 +5,13 @@ import { call, errorMessage, useRefresh } from '../lib/api'
 import { cx, displayName, fullTime, groupName, groupPath, hostOf, names, plainText, timeAgo } from '../lib/format'
 import { PostLink, useContentLinks, useOpenPost, useSidePost } from '../lib/side'
 import type { Post } from '../lib/types'
-import { releasesURL, useViewer } from '../lib/viewer'
+import { useViewer } from '../lib/viewer'
 import { Composer } from './Composer'
 import { MediaGrid } from './Media'
 import { PersonAnchor } from './PersonAnchor'
 import { QuoteList } from './QuoteCard'
 import { Reactions } from './Reactions'
+import { UpdateLink } from './Update'
 import { Avatar, Confirm, Dialog, Menu, Popover, useToast } from './ui'
 
 type MenuEntry = { label: string; icon?: ReactNode; onSelect: () => void; danger?: boolean } | false | null | undefined
@@ -485,9 +486,7 @@ function Body({ post, underParent, omitQuoteURL, focus }: { post: Post; underPar
           {viewer.owner ? (
             <>
               This is a new kind of post ({post.type}) that your version of Atoll does not support yet, so something may be missing.{' '}
-              <a href={releasesURL} target="_blank" rel="noopener noreferrer" className="font-medium text-accent hover:underline">
-                Update Atoll
-              </a>
+              <UpdateLink />
             </>
           ) : (
             <>

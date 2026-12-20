@@ -99,6 +99,8 @@ func main() {
 	flags.StringVar(&cfg.ProfilePath, "profile-path", os.Getenv("ATOLL_PROFILE_PATH"), "")
 	flags.BoolVar(&cfg.DebugLocalhost, "debug-localhost", os.Getenv("ATOLL_DEBUG_LOCALHOST") != "", "")
 	flags.BoolVar(&cfg.DebugNoAuth, "debug-no-auth", os.Getenv("ATOLL_DEBUG_NO_AUTH") != "", "")
+	// Set by the packages and the image, not by the owner, so not a flag.
+	cfg.ManagedBy = os.Getenv("ATOLL_MANAGED_BY")
 	seeds, seedsSet := os.LookupEnv("ATOLL_SEEDS")
 	flags.Func("seeds", "", func(v string) error { seeds, seedsSet = v, true; return nil })
 	flags.DurationVar(&cfg.PollInterval, "poll", 0, "")

@@ -3,8 +3,9 @@ import { Link, NavLink, Navigate, Outlet, useLocation } from 'react-router-dom'
 import { Bell, ChartColumn, CircleArrowUp, Compass, Ellipsis, Rows3, Settings, Users, UsersRound } from 'lucide-react'
 import { cx, displayName, inGroups } from '../lib/format'
 import { useSide } from '../lib/side'
-import { releasesURL, useViewer } from '../lib/viewer'
+import { useViewer } from '../lib/viewer'
 import { SideColumn } from './SideColumn'
+import { UpdateDialog } from './Update'
 import { Avatar, Button, Popover, Spinner } from './ui'
 
 // public/icon-*.png are scaled-down copies of Atoll.png at the repository root.
@@ -54,6 +55,7 @@ export function OwnerLayout() {
   const active = useActive()
   const { wide, enabled } = useSide()
   const split = wide && enabled
+  const [updating, setUpdating] = useState(false)
   useEffect(() => {
     window.scrollTo(0, 0)
   }, [location.pathname, location.search])
@@ -93,17 +95,17 @@ export function OwnerLayout() {
           })}
         </nav>
         {viewer.update && (
-          <a
-            href={releasesURL}
-            target="_blank"
-            rel="noopener noreferrer"
+          <button
+            type="button"
+            onClick={() => setUpdating(true)}
             title={`Atoll ${viewer.update} is available`}
             className="mt-0.5 flex h-11 items-center justify-center gap-3.5 rounded-full text-[14px] text-muted transition-colors hover:bg-sunken full:justify-start full:px-3.5"
           >
             <CircleArrowUp className="size-5 shrink-0 text-accent" strokeWidth={1.9} />
             <span className="hidden min-w-0 truncate full:inline">New version {viewer.update}</span>
-          </a>
+          </button>
         )}
+        <UpdateDialog open={updating} onClose={() => setUpdating(false)} />
       </aside>
 
       <main className={cx('min-h-dvh w-full min-w-0 border-line bg-surface pb-20 md:border-x md:pb-10', split ? 'flex-1 basis-0' : 'md:max-w-150')}>
@@ -142,6 +144,7 @@ function MoreNav() {
   const active = useActive()
   const button = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
+  const [updating, setUpdating] = useState(false)
   const close = useCallback(() => setOpen(false), [])
   return (
     <>
@@ -165,13 +168,21 @@ function MoreNav() {
             </NavLink>
           ))}
           {viewer.update && (
-            <a href={releasesURL} target="_blank" rel="noopener noreferrer" onClick={close} className="flex items-center gap-3 px-4 py-2.5 text-[15px] text-accent">
+            <button
+              type="button"
+              onClick={() => {
+                close()
+                setUpdating(true)
+              }}
+              className="flex w-full items-center gap-3 px-4 py-2.5 text-[15px] text-accent"
+            >
               <CircleArrowUp size={19} strokeWidth={1.9} />
               Version {viewer.update} is available
-            </a>
+            </button>
           )}
         </Popover>
       )}
+      <UpdateDialog open={updating} onClose={() => setUpdating(false)} />
     </>
   )
 }

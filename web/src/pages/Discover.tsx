@@ -5,10 +5,10 @@ import { Compass, Shuffle } from 'lucide-react'
 import { call, errorMessage } from '../lib/api'
 import { cx } from '../lib/format'
 import { useDiscovery } from '../lib/discovery'
-import { releasesURL } from '../lib/viewer'
 import type { DiscoveredPost, DiscoveryState, Post } from '../lib/types'
 import { PostCard } from '../components/PostCard'
 import { DownloadProgress } from '../components/DownloadProgress'
+import { UpdateLink } from '../components/Update'
 import { Button, Empty, ErrorNote, Input, Loading, PageHeader } from '../components/ui'
 
 export function DiscoverPage() {
@@ -40,9 +40,7 @@ export function DiscoverPage() {
           {state.data.instances === 0 && !!state.data.apart && (
             <p className="border-b border-line bg-sunken px-4 py-3 text-[14px] text-soft">
               Other instances use a different version of the index, so their posts cannot be found from here.{' '}
-              <a href={releasesURL} target="_blank" rel="noopener noreferrer" className="font-medium text-accent hover:underline">
-                Update Atoll
-              </a>
+              <UpdateLink />
             </p>
           )}
           {!query ? (

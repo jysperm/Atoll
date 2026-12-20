@@ -20,7 +20,8 @@ contents:
     dst: /usr/bin/atoll
     file_info:
       mode: 0755
-  - src: packaging/atoll.service
+  # packaging/atoll.service, with what manages Atoll filled in.
+  - src: ${SERVICE}
     dst: /usr/lib/systemd/system/atoll.service
     file_info:
       mode: 0644

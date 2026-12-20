@@ -300,6 +300,7 @@ export interface Session {
   version?: string
   // The version of a newer release, if there is one.
   update?: string
+  managed_by?: string
 }
 
 export interface Credential {

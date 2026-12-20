@@ -81,8 +81,10 @@ fi
 for arch in amd64 arm64; do
 	# nfpm expands variables in some fields only.
 	sed -e "s|\${ARCH}|$arch|g" -e "s|\${VERSION}|$version|g" -e "s|\${BINARIES}|$binaries|g" \
-		-e "s|\${RPM_KEY_FILE}|$tmp/key.asc|g" packaging/nfpm.yaml >"$tmp/nfpm.yaml"
+		-e "s|\${RPM_KEY_FILE}|$tmp/key.asc|g" -e "s|\${SERVICE}|$tmp/atoll.service|g" packaging/nfpm.yaml >"$tmp/nfpm.yaml"
+	sed "s|\${MANAGED_BY}|apt|" packaging/atoll.service >"$tmp/atoll.service"
 	$nfpm package --config "$tmp/nfpm.yaml" --packager deb --target "$out/apt/pool/main/a/atoll/"
+	sed "s|\${MANAGED_BY}|dnf|" packaging/atoll.service >"$tmp/atoll.service"
 	$nfpm package --config "$tmp/nfpm.yaml" --packager rpm --target "$out/rpm/packages/"
 done
 

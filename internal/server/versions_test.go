@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 
@@ -172,5 +173,24 @@ func TestUserAgentAndPoweredBy(t *testing.T) {
 		if got := seen[key]; got != wantImpl {
 			t.Errorf("%s saw User-Agent %q, want %q", key, got, wantImpl)
 		}
+	}
+}
+
+// The session tells the owner, and only the owner, what updates this copy of
+// Atoll, so the notice can say how.
+func TestManagedBy(t *testing.T) {
+	w := newWorld(t, "alice")
+	alice := w.get("alice")
+	alice.srv.cfg.ManagedBy = "apt"
+	var session struct {
+		ManagedBy string `json:"managed_by"`
+	}
+	_, body := alice.call(t, "GET", "/api/session", bearer(alice.token(t)), "")
+	check(t, json.Unmarshal([]byte(body), &session))
+	if session.ManagedBy != "apt" {
+		t.Errorf("the owner's session has managed_by %q, want apt", session.ManagedBy)
+	}
+	if _, body := alice.call(t, "GET", "/api/session", nil, ""); strings.Contains(body, "managed_by") {
+		t.Errorf("a visitor's session tells what manages the instance: %s", body)
 	}
 }

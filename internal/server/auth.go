@@ -123,6 +123,9 @@ func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
 		if update := s.app.Update(); update != "" {
 			out["update"] = update
 		}
+		if s.cfg.ManagedBy != "" {
+			out["managed_by"] = s.cfg.ManagedBy
+		}
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, out)

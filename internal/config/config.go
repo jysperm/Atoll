@@ -27,7 +27,11 @@ type Config struct {
 	DebugLocalhost bool
 	// DebugNoAuth lets anyone sign in as the owner without a passkey, for
 	// tests and trying things out.
-	DebugNoAuth  bool
+	DebugNoAuth bool
+	// ManagedBy names what updates this copy of Atoll, such as apt, dnf or
+	// docker, so that the update notice can say how. The packages and the
+	// image set it; empty means it is updated by hand.
+	ManagedBy    string
 	PollInterval time.Duration
 	// Seeds are instances to find others through when discovery is on, in
 	// addition to the people the owner knows.
@@ -63,6 +67,7 @@ func (c *Config) Validate() error {
 	if c.DebugNoAuth && !c.DebugLocalhost {
 		return errors.New("--debug-no-auth is allowed only with --debug-localhost")
 	}
+	c.ManagedBy = strings.ToLower(strings.TrimSpace(c.ManagedBy))
 	if err := c.validateProfilePath(); err != nil {
 		return err
 	}

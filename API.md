@@ -68,11 +68,12 @@ An instance has one user, its owner. A request acts as the owner when it carries
   "profile": { "domain": "alice.example", "name": "Alice", "summary": "Climber, cook." },
   "unread": 3,
   "version": "0.1.0",
-  "update": "0.2.0"
+  "update": "0.2.0",
+  "managed_by": "apt"
 }
 ```
 
-- `owner`: the request is signed in. Only then are the following present: `unread`, the number of unread notifications, `version`, that of the Atoll the instance runs, and `update`, the version of a newer release if there is one.
+- `owner`: the request is signed in. Only then are the following present: `unread`, the number of unread notifications, `version`, that of the Atoll the instance runs, `update`, the version of a newer release if there is one, and `managed_by`, what updates this copy of Atoll: `apt`, `dnf` or `docker`, from `ATOLL_MANAGED_BY`, which the packages and the image set; absent when the owner updates it by hand.
 - `profile_path`: where the owner's public profile page is served, `/` by default or another path such as `/profile` when configured on the command line.
 - `profile`: a `Profile`, see below.
 - `no_auth`: a test instance that lets anyone sign in with `POST /api/auth/debug-login`.

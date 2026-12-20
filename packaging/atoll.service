@@ -6,6 +6,8 @@ Wants=network-online.target
 
 [Service]
 Environment=ATOLL_DATA=/var/lib/atoll
+# So that the update notice says how to update: with apt, or with dnf.
+Environment=ATOLL_MANAGED_BY=${MANAGED_BY}
 EnvironmentFile=/etc/default/atoll
 ExecStart=/usr/lib/atoll/atoll
 DynamicUser=yes
