@@ -373,26 +373,6 @@ func (a *App) fetchQuoteTargets(urls []string) <-chan struct{} {
 	})
 }
 
-// fetchPreviews fetches pages in the background. A page that could not be
-// reached is asked again only after a while. The channel returned, nil when
-// nothing is fetched, is closed when it is done.
-func (a *App) fetchPreviews(links []string) <-chan struct{} {
-	var claimed []string
-	for _, link := range links {
-		if a.claim("preview "+link, previewRetry) {
-			claimed = append(claimed, link)
-		}
-	}
-	if len(claimed) == 0 {
-		return nil
-	}
-	return a.refreshInBackground(func(ctx context.Context) {
-		a.parallel(claimed, func(link string) {
-			a.storePreview(ctx, link)
-		})
-	})
-}
-
 func (a *App) storePreview(ctx context.Context, link string) {
 	p, _, err := a.fetchPreviewInfo(ctx, link)
 	if err != nil {
