@@ -1,0 +1,93 @@
+---
+// Instructions that differ with the way Atoll is installed, one <Tab> for each,
+// some shared by several ways. Every set on a page switches together. The
+// choice is in the address, as #apt and so on, so that it can be linked to, and
+// is remembered for the next visit. Without JavaScript the binary is shown.
+const ways = [
+  { id: 'binary', label: 'Binary' },
+  { id: 'apt', label: 'Debian, Ubuntu' },
+  { id: 'dnf', label: 'Fedora, RHEL' },
+  { id: 'docker', label: 'Docker' },
+]
+---
+
+<div class="tabs">
+  <script is:inline define:vars={{ ids: ways.map((way) => way.id) }}>
+    const root = document.documentElement
+    const linked = location.hash.slice(1)
+    root.dataset.way ||= ids.includes(linked) ? linked : localStorage.getItem('install-way') || 'binary'
+  </script>
+  <div class="list" role="tablist">
+    {ways.map((way) => <button type="button" role="tab" data-tab={way.id}>{way.label}</button>)}
+  </div>
+  <slot />
+</div>
+
+<script>
+  const ways = new Set(['binary', 'apt', 'dnf', 'docker'])
+  const select = (way: string) => {
+    document.documentElement.dataset.way = way
+    for (const tab of document.querySelectorAll<HTMLElement>('.tabs [role="tab"]')) {
+      tab.setAttribute('aria-selected', String(tab.dataset.tab === way))
+    }
+  }
+  // A link to one way opens at the first set of tabs, since no element has
+  // that id.
+  const linked = () => {
+    const way = location.hash.slice(1)
+    if (!ways.has(way)) return
+    select(way)
+    document.querySelector('.tabs')?.scrollIntoView()
+  }
+  select(document.documentElement.dataset.way ?? 'binary')
+  linked()
+  window.addEventListener('hashchange', linked)
+  document.addEventListener('click', (event) => {
+    const tab = (event.target as Element).closest<HTMLElement>('.tabs [role="tab"]')
+    if (!tab?.dataset.tab) return
+    // Sets above change height too; the one clicked stays where it was.
+    const top = tab.getBoundingClientRect().top
+    select(tab.dataset.tab)
+    history.replaceState(null, '', `#${tab.dataset.tab}`)
+    localStorage.setItem('install-way', tab.dataset.tab)
+    window.scrollBy(0, tab.getBoundingClientRect().top - top)
+  })
+</script>
+
+<style>
+  .tabs {
+    margin-block: 18px;
+    /* A link to a way shows the heading above the tabs too. */
+    scroll-margin-top: 96px;
+  }
+  .list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 24px;
+    border-bottom: 1px solid var(--line);
+  }
+  button {
+    margin-bottom: -1px;
+    padding: 6px 0 9px;
+    border: 0;
+    border-bottom: 2.5px solid transparent;
+    background: none;
+    color: var(--soft);
+    font: inherit;
+    font-size: 16px;
+    font-weight: 560;
+    cursor: pointer;
+  }
+  button:hover {
+    color: var(--ink);
+  }
+  :global(html:not([data-way])) [data-tab='binary'],
+  :global(html[data-way='binary']) [data-tab='binary'],
+  :global(html[data-way='apt']) [data-tab='apt'],
+  :global(html[data-way='dnf']) [data-tab='dnf'],
+  :global(html[data-way='docker']) [data-tab='docker'] {
+    border-bottom-color: var(--ink);
+    color: var(--ink);
+    font-weight: 640;
+  }
+</style>

@@ -5,6 +5,9 @@ description: Download, install and set up your own Atoll instance.
 tocDepth: 3
 ---
 
+import ProxyServers from '../../components/ProxyServers.mdx'
+import Tab from '../../components/Tab.astro'
+import Tabs from '../../components/Tabs.astro'
 import { releases, repo } from '../../lib/links'
 
 Your instance of Atoll is one program that runs on a server of yours. Setting it up takes a few minutes if you already have a domain name. To look around first, visit our two demo accounts: [Alice](https://alice.atoll.land/) and [小明](https://xiaoming.atoll.land/).
@@ -20,7 +23,12 @@ The domain is your identity on the network. Other people's instances know you by
 
 Point the domain's DNS at your server now, since it can take a while to take effect.
 
-### Download
+### Set it up
+
+<Tabs>
+<Tab for="binary">
+
+#### Download
 
 Download Atoll from the <a href={releases}>releases page</a>. On a typical Linux server, that is:
 
@@ -30,12 +38,10 @@ chmod +x atoll
 sudo mv atoll /usr/local/bin/
 ```
 
-There is nothing else to install.
-
 <details id="try-it-on-your-own-computer">
 <summary>No server yet? Try it on your own computer</summary>
 
-Download the file for your computer from the same page. These commands run two people's instances on one machine, with sign-in turned off:
+Download the file for your computer from the <a href={releases}>releases page</a>. These commands run two people's instances on one machine, with sign-in turned off:
 
 ```sh
 atoll --debug-localhost --debug-no-auth --data alice --domain localhost:8081 --listen 127.0.0.1:8081
@@ -46,7 +52,7 @@ Run each in its own terminal, open `http://localhost:8081/login`, and follow `lo
 
 </details>
 
-### Run it
+#### Run it
 
 On most Linux servers, systemd can start Atoll and keep it running. Save this as `/etc/systemd/system/atoll.service`, and replace `alice.example` with your own domain:
 
@@ -67,7 +73,7 @@ Restart=on-failure
 WantedBy=multi-user.target
 ```
 
-<details id="behind-a-reverse-proxy">
+<details>
 <summary>Already have a web server, such as Caddy or nginx?</summary>
 
 Let it handle HTTPS, and have Atoll serve plain HTTP on a local port. In the file above, add `--listen` to the `ExecStart` line:
@@ -76,23 +82,7 @@ Let it handle HTTPS, and have Atoll serve plain HTTP on a local port. In the fil
 ExecStart=/usr/local/bin/atoll --listen 127.0.0.1:8080 --domain alice.example --data /var/lib/atoll
 ```
 
-Then pass the domain on to that port. With Caddy:
-
-```
-alice.example {
-    reverse_proxy 127.0.0.1:8080
-}
-```
-
-With nginx, in the `server` block that handles HTTPS for the domain:
-
-```nginx
-location / {
-    proxy_pass http://127.0.0.1:8080;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    client_max_body_size 0;
-}
-```
+<ProxyServers />
 
 </details>
 
@@ -104,7 +94,7 @@ sudo systemctl enable --now atoll
 
 Unless a web server in front handles it, Atoll gets its own HTTPS certificate. Everything it stores goes into `/var/lib/atoll`.
 
-### Set it up
+#### Create your passkey
 
 On its first start, Atoll writes a one-time setup link to its log. To see it:
 
@@ -114,17 +104,166 @@ sudo journalctl -u atoll | grep setup
 
 The link looks like `https://alice.example/setup?token=kJ2v…`. Open it in your browser, enter your name and create a passkey. The passkey stays on your device and signs you in from then on. There is no password.
 
-The link works for seven days. To get a new one, run this on the server:
+The link works for seven days. To get a new one, or to get back in if you ever lose your passkey, run this on the server:
 
 ```sh
 sudo atoll setup-link --domain alice.example --data /var/lib/atoll
 ```
 
-That is also the way back in if you ever lose your passkey.
+</Tab>
+<Tab for="apt dnf">
+
+#### Install
+
+Add our repository and install Atoll from it.
+
+</Tab>
+<Tab for="apt">
+
+```sh
+sudo curl -fsSLo /etc/apt/keyrings/atoll.asc https://releases.atoll.land/atoll.asc
+echo "deb [signed-by=/etc/apt/keyrings/atoll.asc] https://releases.atoll.land/apt stable main" | sudo tee /etc/apt/sources.list.d/atoll.list
+sudo apt update && sudo apt install atoll
+```
+
+</Tab>
+<Tab for="dnf">
+
+```sh
+sudo curl -fsSLo /etc/yum.repos.d/atoll.repo https://releases.atoll.land/rpm/atoll.repo
+sudo dnf install atoll
+```
+
+When dnf asks, accept the key that signs our packages.
+
+</Tab>
+<Tab for="apt dnf">
+
+It installs Atoll as a system service, and later updates come through the package manager with the rest of the system.
+
+#### Run it
+
+Set your own domain in `/etc/default/atoll`:
+
+```ini strong="alice.example"
+ATOLL_DOMAIN=alice.example
+```
+
+<details>
+<summary>Already have a web server, such as Caddy or nginx?</summary>
+
+Let it handle HTTPS, and have Atoll serve plain HTTP on a local port. Add this line to `/etc/default/atoll`:
+
+```ini
+ATOLL_LISTEN=127.0.0.1:8080
+```
+
+<ProxyServers />
+
+</details>
+
+Then start it:
+
+```sh
+sudo systemctl enable --now atoll
+```
+
+Unless a web server in front handles it, Atoll gets its own HTTPS certificate. Everything it stores goes into `/var/lib/atoll`.
+
+#### Create your passkey
+
+On its first start, Atoll writes a one-time setup link to its log. To see it:
+
+```sh
+sudo journalctl -u atoll | grep setup
+```
+
+The link looks like `https://alice.example/setup?token=kJ2v…`. Open it in your browser, enter your name and create a passkey. The passkey stays on your device and signs you in from then on. There is no password.
+
+The link works for seven days. To get a new one, or to get back in if you ever lose your passkey, run this on the server:
+
+```sh
+sudo atoll setup-link
+```
+
+</Tab>
+<Tab for="docker">
+
+#### Run it
+
+Save this as `compose.yaml` in a folder of its own, and replace `alice.example` with your own domain:
+
+```yaml strong="alice.example"
+services:
+  atoll:
+    image: jysperm/atoll
+    restart: unless-stopped
+    ports:
+      - 80:80
+      - 443:443
+    volumes:
+      - atoll:/data
+    environment:
+      ATOLL_DOMAIN: alice.example
+
+volumes:
+  atoll:
+```
+
+<details>
+<summary>Already have a web server, such as Caddy or nginx?</summary>
+
+Let it handle HTTPS, and have Atoll serve plain HTTP on a local port. In `compose.yaml`, publish that port instead of 80 and 443, and add `ATOLL_LISTEN`:
+
+```yaml strong="127.0.0.1:8080:8080"
+    ports:
+      - 127.0.0.1:8080:8080
+    volumes:
+      - atoll:/data
+    environment:
+      ATOLL_DOMAIN: alice.example
+      ATOLL_LISTEN: 0.0.0.0:8080
+```
+
+<ProxyServers />
+
+</details>
+
+Then start it in that folder:
+
+```sh
+docker compose up -d
+```
+
+Unless a web server in front handles it, Atoll gets its own HTTPS certificate. Everything it stores goes into the volume `atoll`.
+
+#### Create your passkey
+
+On its first start, Atoll writes a one-time setup link to its log. To see it:
+
+```sh
+docker compose logs atoll | grep setup
+```
+
+The link looks like `https://alice.example/setup?token=kJ2v…`. Open it in your browser, enter your name and create a passkey. The passkey stays on your device and signs you in from then on. There is no password.
+
+The link works for seven days. To get a new one, or to get back in if you ever lose your passkey:
+
+```sh
+docker compose exec atoll atoll setup-link
+```
+
+</Tab>
+</Tabs>
 
 ## Update
 
-[Back up](#back-up) first. Then download the newer release the same way as before, and restart Atoll:
+[Back up](#back-up) first.
+
+<Tabs>
+<Tab for="binary">
+
+Download the newer release the same way as before, and restart Atoll:
 
 ```sh
 curl -L -o atoll https://github.com/jysperm/Atoll/releases/latest/download/atoll-linux-$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
@@ -132,6 +271,36 @@ chmod +x atoll
 sudo mv atoll /usr/local/bin/
 sudo systemctl restart atoll
 ```
+
+</Tab>
+<Tab for="apt">
+
+Atoll updates with the rest of the system, and restarts by itself:
+
+```sh
+sudo apt update && sudo apt upgrade
+```
+
+</Tab>
+<Tab for="dnf">
+
+Atoll updates with the rest of the system, and restarts by itself:
+
+```sh
+sudo dnf upgrade
+```
+
+</Tab>
+<Tab for="docker">
+
+In the folder with `compose.yaml`:
+
+```sh
+docker compose pull && docker compose up -d
+```
+
+</Tab>
+</Tabs>
 
 ## Use Atoll
 

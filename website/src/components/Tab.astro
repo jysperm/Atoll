@@ -1,0 +1,39 @@
+---
+// One panel of <Tabs>: `for` names the ways it is shown for, such as "apt dnf".
+interface Props {
+  for: string
+}
+const { for: ways } = Astro.props
+---
+
+<div class="panel" data-for={ways}><slot /></div>
+
+<style>
+  .panel {
+    margin-top: 16px;
+  }
+  .panel > :global(*) {
+    margin-block: 14px;
+  }
+  .panel > :global(details) {
+    margin-block: 20px;
+  }
+  .panel > :global(h4) {
+    margin: 30px 0 8px;
+    font-size: 18px;
+    letter-spacing: -0.01em;
+  }
+  .panel > :global(:first-child) {
+    margin-top: 0;
+  }
+  .panel > :global(:last-child) {
+    margin-bottom: 0;
+  }
+  :global(html:not([data-way])) .panel:not([data-for~='binary']),
+  :global(html[data-way='binary']) .panel:not([data-for~='binary']),
+  :global(html[data-way='apt']) .panel:not([data-for~='apt']),
+  :global(html[data-way='dnf']) .panel:not([data-for~='dnf']),
+  :global(html[data-way='docker']) .panel:not([data-for~='docker']) {
+    display: none;
+  }
+</style>
