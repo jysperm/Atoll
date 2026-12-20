@@ -593,8 +593,7 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
               align="start"
               className="text-accent"
               items={[
-                replyTo && { label: 'Quote a link…', icon: <QuoteIcon />, onSelect: () => setAddingQuote(true) },
-                { label: 'Assisted by AI or a bot', icon: <Bot />, checked: assisted !== null, onSelect: () => setMarkingAssisted(true) },
+                { label: 'Assisted by AI or automation', icon: <Bot />, checked: assisted !== null, onSelect: () => setMarkingAssisted(true) },
               ]}
             >
               <Ellipsis className="size-4.5" />
@@ -794,7 +793,7 @@ function AssistedDialog({ value, onClose, onSave }: { value: string | null; onCl
   const [name, setName] = useState(value ?? localStorage.getItem(assistedByKey) ?? '')
   const save = () => onSave(name.trim().replace(/\s+/g, ' '))
   return (
-    <Dialog open onClose={onClose} title="Assisted by AI or a bot">
+    <Dialog open onClose={onClose} title="Assisted by AI or automation">
       <p className="mb-4 text-sm text-soft">Readers see a mark beside the post that says AI or automation helped publish it.</p>
       <Field label="Tool or model" hint="Optional.">
         <Input
