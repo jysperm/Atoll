@@ -1,0 +1,8 @@
+# Settings of the atoll service. Every flag in `atoll help` can be set here
+# through its variable. After a change: sudo systemctl restart atoll
+
+# The domain of this instance, such as alice.example.
+ATOLL_DOMAIN=
+
+# Serve plain HTTP on this address, behind a reverse proxy that handles HTTPS.
+#ATOLL_LISTEN=127.0.0.1:8080

@@ -1,0 +1,16 @@
+# The image of a release, built by scripts/image.sh with bin/release as its
+# context: the same binaries as in the packages. It runs as root, so that a data
+# directory bind-mounted from the host works whoever owns it, as on most NAS.
+FROM gcr.io/distroless/static-debian13
+ARG TARGETARCH
+ARG VERSION
+LABEL org.opencontainers.image.title="Atoll" \
+	org.opencontainers.image.description="Your own instance of Atoll, a decentralized social network." \
+	org.opencontainers.image.url="https://atoll.land" \
+	org.opencontainers.image.source="https://github.com/jysperm/Atoll" \
+	org.opencontainers.image.version="${VERSION}"
+COPY --chmod=755 atoll-linux-${TARGETARCH} /usr/bin/atoll
+ENV ATOLL_DATA=/data
+VOLUME /data
+EXPOSE 80 443
+ENTRYPOINT ["/usr/bin/atoll"]
