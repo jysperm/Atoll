@@ -44,6 +44,6 @@ docker compose pull && docker compose up -d
 
 ## Tags
 
-`latest` is the latest release, `0.3` the latest release of 0.3, and `0.3.0` that release alone. Each is built for amd64 and arm64.
+`latest` is the latest release. Each release is also tagged with its version, such as `1.2.3`, and with its minor version, such as `1.2`, which always points to the latest release of it. Each is built for amd64 and arm64.
 
 [Getting started](https://atoll.land/docs/getting-started#docker) · [Source on GitHub](https://github.com/jysperm/Atoll)
