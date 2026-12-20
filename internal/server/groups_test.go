@@ -2,9 +2,11 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -384,5 +386,167 @@ func TestPrivateGroupsAreByInvitationOnly(t *testing.T) {
 	}
 	if _, err := alice.app.UpdateGroup(ctx, app.GroupUpdate{URL: group.URL, JoinMode: &request}); err == nil {
 		t.Error("a private group was set to take requests")
+	}
+}
+
+func TestInvitationRequiresAcceptance(t *testing.T) {
+	w := newWorld(t, "alice", "bob")
+	alice, bob := w.get("alice"), w.get("bob")
+
+	group := must[*app.Group](t)(alice.app.CreateGroup(ctx, app.GroupInput{Slug: "reef-divers", Name: "Reef Divers"}))
+	check(t, alice.app.InviteToGroup(ctx, group.URL, "bob.test"))
+	must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "secret note", Group: group.URL}))
+	w.settle()
+
+	// A group owner listing an invited person before they accept must not turn
+	// them into an active member or start pulling the group's feeds.
+	orig := w.hosts["alice.test"]
+	w.hosts["alice.test"] = http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/groups/reef-divers.json" {
+			rec := httptest.NewRecorder()
+			orig.ServeHTTP(rec, r)
+			var doc wire.Group
+			if err := json.Unmarshal(rec.Body.Bytes(), &doc); err == nil {
+				doc.Members = []string{"alice.test", "bob.test"}
+				rw.Header().Set("Content-Type", "application/json")
+				json.NewEncoder(rw).Encode(doc)
+				return
+			}
+		}
+		orig.ServeHTTP(rw, r)
+	})
+	w.advance(2 * time.Hour)
+	w.settle()
+
+	if g := must[*app.Group](t)(bob.app.GroupDetail(ctx, group.URL)); g.Status != "invited" {
+		t.Fatalf("bob's status without accepting = %q, want invited", g.Status)
+	}
+	notes := must[*app.NotificationList](t)(bob.app.Notifications(ctx, "", 0))
+	for _, n := range notes.Notifications {
+		if n.Kind == "group_joined" {
+			t.Errorf("bob got group_joined without accepting: %+v", n)
+		}
+	}
+	wantTexts(t, timelineTexts(t, bob, app.TimelineQuery{Group: group.URL}), nil, []string{"secret note"})
+	if _, err := bob.app.CreatePost(ctx, app.PostInput{Content: "not a member", Group: group.URL}); err == nil {
+		t.Error("bob could post in a group before accepting")
+	}
+
+	// Once Bob explicitly accepts, he becomes active and receives the group.
+	w.hosts["alice.test"] = orig
+	must[*app.Group](t)(bob.app.JoinGroup(ctx, group.URL))
+	w.settle()
+	if g := must[*app.Group](t)(bob.app.GroupDetail(ctx, group.URL)); g.Status != "active" {
+		t.Fatalf("bob's status after accepting = %q, want active", g.Status)
+	}
+	wantTexts(t, timelineTexts(t, bob, app.TimelineQuery{Group: group.URL}), []string{"secret note"}, nil)
+}
+
+func TestInviteDeclineAndStaleJoinReplay(t *testing.T) {
+	w := newWorld(t, "alice", "bob")
+	alice, bob := w.get("alice"), w.get("bob")
+
+	group := must[*app.Group](t)(alice.app.CreateGroup(ctx, app.GroupInput{Slug: "reef-divers", Name: "Reef Divers"}))
+	check(t, alice.app.InviteToGroup(ctx, group.URL, "bob.test"))
+	w.settle()
+	must[*app.Group](t)(bob.app.JoinGroup(ctx, group.URL))
+	w.settle()
+
+	// Find Bob's first join item URL to replay it later.
+	feed := must[*wire.Feed](t)(bob.app.Feed(ctx, app.FeedQuery{Requester: "alice.test", Since: "2020-01-01T00:00:00Z"}))
+	var oldJoinURL string
+	for _, item := range feed.Items {
+		for _, ref := range item.Meta().Refs {
+			if ref.Rel == wire.RelJoin && ref.URL == group.URL {
+				oldJoinURL = item.URL
+			}
+		}
+	}
+	if oldJoinURL == "" {
+		t.Fatal("could not find bob's join item")
+	}
+
+	w.advance(time.Minute)
+	check(t, bob.app.LeaveGroup(ctx, group.URL))
+	w.settle()
+	if err := bob.app.LeaveGroup(ctx, group.URL); err == nil {
+		t.Error("leaving a group already left succeeded")
+	}
+
+	// Alice re-invites Bob. Replaying the join from before he left must not
+	// accept the new invitation.
+	w.advance(time.Minute)
+	check(t, alice.app.InviteToGroup(ctx, group.URL, "bob.test"))
+	w.settle()
+	check(t, alice.app.ReceiveWebmention(ctx, "bob.test", oldJoinURL, group.URL))
+	w.settle()
+
+	detail := must[*app.Group](t)(alice.app.GroupDetail(ctx, group.URL))
+	if got := memberStatus(detail, "bob.test"); got != "invited" {
+		t.Fatalf("bob's status after replaying old join = %q, want invited", got)
+	}
+
+	// Declining the invitation removes it on both sides and revokes access.
+	w.advance(time.Minute)
+	check(t, bob.app.LeaveGroup(ctx, group.URL))
+	w.settle()
+	detail = must[*app.Group](t)(alice.app.GroupDetail(ctx, group.URL))
+	if got := memberStatus(detail, "bob.test"); got != "" {
+		t.Fatalf("bob is still listed after declining: %q", got)
+	}
+	if _, err := alice.app.GroupDocument(ctx, group.URL, "bob.test"); !errors.Is(err, app.ErrNotFound) {
+		t.Errorf("bob can still fetch private group after declining: %v", err)
+	}
+}
+
+func TestApproveRaceWithWithdrawalAndLateInvite(t *testing.T) {
+	w := newWorld(t, "alice", "bob", "carol")
+	alice, bob, carol := w.get("alice"), w.get("bob"), w.get("carol")
+
+	group := must[*app.Group](t)(alice.app.CreateGroup(ctx, app.GroupInput{
+		Slug: "tide-tables", Name: "Tide Tables", Visibility: "public", JoinMode: "request", MembersPublic: true}))
+
+	// Bob requests to join, then withdraws before Alice approves. Even though
+	// Alice's approval happens after Bob's withdrawal timestamp, the leave
+	// must still take effect when its Webmention arrives.
+	must[*app.Group](t)(bob.app.JoinGroup(ctx, group.URL))
+	w.settle()
+	w.advance(time.Minute)
+	check(t, bob.app.LeaveGroup(ctx, group.URL))
+	w.advance(time.Minute)
+	check(t, alice.app.SetMember(ctx, group.URL, "bob.test", "approve"))
+	w.settle()
+
+	detail := must[*app.Group](t)(alice.app.GroupDetail(ctx, group.URL))
+	if got := memberStatus(detail, "bob.test"); got != "" {
+		t.Fatalf("bob stayed %q after withdrawing before approval", got)
+	}
+
+	// A late invitation arriving after Carol's pending request was already
+	// admitted must not roll Carol's status back to invited.
+	check(t, alice.app.InviteToGroup(ctx, group.URL, "carol.test"))
+	feed := must[*wire.Feed](t)(alice.app.Feed(ctx, app.FeedQuery{Requester: "carol.test", Since: "2020-01-01T00:00:00Z"}))
+	var inviteURL string
+	for _, item := range feed.Items {
+		for _, ref := range item.Meta().Refs {
+			if ref.Rel == wire.RelInvite && ref.URL == group.URL {
+				inviteURL = item.URL
+			}
+		}
+	}
+	if inviteURL == "" {
+		t.Fatal("could not find alice's invite item")
+	}
+	// Carol requests independently and Alice admits her before the invite arrives.
+	must[*app.Group](t)(carol.app.JoinGroup(ctx, group.URL))
+	carol.app.ProcessOutbox(ctx)
+	alice.app.ProcessInbox(ctx)
+	if g := must[*app.Group](t)(carol.app.GroupDetail(ctx, group.URL)); g.Status != "requested" {
+		t.Fatalf("carol's status before late invite = %q, want requested", g.Status)
+	}
+	check(t, carol.app.ReceiveWebmention(ctx, "alice.test", inviteURL, "https://carol.test/"))
+	carol.app.ProcessInbox(ctx)
+	if g := must[*app.Group](t)(carol.app.GroupDetail(ctx, group.URL)); g.Status != "active" {
+		t.Fatalf("carol's status after late invite = %q, want active", g.Status)
 	}
 }

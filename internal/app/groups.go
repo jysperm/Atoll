@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -490,9 +491,10 @@ func (a *App) refreshGroup(ctx context.Context, groupURL string, minAge time.Dur
 	}
 	status := g.Status
 	switch {
-	case amMember:
+	case amMember && g.Status == statusRequested:
+		// Only someone who accepted an invitation or asked to join becomes a member.
 		status = statusActive
-	case g.Status == statusActive:
+	case !amMember && g.Status == statusActive:
 		// Dropped from the list, or the list is no longer shown to us: either
 		// way we are not a member any more.
 		status = statusRemoved
@@ -599,16 +601,18 @@ func (a *App) InviteToGroup(ctx context.Context, groupURL, domain string) error 
 			return invalid("%s is already a member", domain)
 		case statusRequested:
 			// They asked first; inviting them is the same as approving.
-			if _, err := tx.ExecContext(ctx, `UPDATE group_members SET status = 'active', event_at = ?1, active_since = ?1 WHERE group_url = ? AND domain = ?`,
+			if _, err := tx.ExecContext(ctx, `UPDATE group_members SET status = 'active', active_since = ? WHERE group_url = ? AND domain = ?`,
 				a.nowMs(), g.URL, domain); err != nil {
 				return err
 			}
 			return a.syncGroupSources(ctx, tx, g.URL)
 		}
+		// Keep event_at on the member's own timeline: 0 until they act, or
+		// their last leave when re-invited, so older joins cannot replay.
 		_, err := tx.ExecContext(ctx, `
-			INSERT INTO group_members (group_url, domain, status, event_at) VALUES (?, ?, 'invited', ?)
-			ON CONFLICT (group_url, domain) DO UPDATE SET status = 'invited', event_at = excluded.event_at`,
-			g.URL, domain, a.nowMs())
+			INSERT INTO group_members (group_url, domain, status, event_at) VALUES (?, ?, 'invited', 0)
+			ON CONFLICT (group_url, domain) DO UPDATE SET status = 'invited'`,
+			g.URL, domain)
 		if err != nil {
 			return err
 		}
@@ -648,7 +652,7 @@ func (a *App) SetMember(ctx context.Context, groupURL, domain, action string) er
 			if status != statusRequested {
 				return invalid("%s has not asked to join", domain)
 			}
-			_, err = tx.ExecContext(ctx, `UPDATE group_members SET status = 'active', event_at = ?1, active_since = ?1 WHERE group_url = ? AND domain = ?`,
+			_, err = tx.ExecContext(ctx, `UPDATE group_members SET status = 'active', active_since = ? WHERE group_url = ? AND domain = ?`,
 				a.nowMs(), g.URL, domain)
 		case "reject", "remove":
 			_, err = tx.ExecContext(ctx, `DELETE FROM group_members WHERE group_url = ? AND domain = ?`, g.URL, domain)
@@ -684,8 +688,7 @@ func (a *App) memberEvent(ctx context.Context, groupURL, domain, rel string, eve
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
-		// An invitation is the owner's own act, so a join always counts against it.
-		if eventAt < last && status != statusInvited {
+		if eventAt < last {
 			return nil
 		}
 		next := ""
@@ -733,18 +736,26 @@ func (a *App) invited(ctx context.Context, groupURL, from string) error {
 	if a.hostOf(groupURL) != from {
 		return nil // only a group's own domain can invite to it
 	}
-	if g, err := a.group(ctx, groupURL); err == nil && (g.Status == statusActive || g.Status == statusInvited) {
+	existing, err := a.group(ctx, groupURL)
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		return err
+	}
+	if existing != nil && (existing.Status == statusActive || existing.Status == statusInvited) {
 		return nil
 	}
 	doc, err := a.fetchGroupDoc(ctx, groupURL)
 	if err != nil {
 		return err
 	}
+	if existing != nil && existing.Status == statusRequested && slices.ContainsFunc(doc.Members, a.isSelf) {
+		// Our pending request was already admitted; a late invitation must not roll it back.
+		return a.refreshGroup(ctx, groupURL, 0)
+	}
 	_, err = a.db.ExecContext(ctx, `
 		INSERT INTO groups (url, owner, name, summary, icon, visibility, join_mode, status, fetched_at, created_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, 'invited', ?, ?)
 		ON CONFLICT (url) DO UPDATE SET status = 'invited', name = excluded.name, summary = excluded.summary,
-			icon = excluded.icon, visibility = excluded.visibility, join_mode = excluded.join_mode`,
+			icon = excluded.icon, visibility = excluded.visibility, join_mode = excluded.join_mode, fetched_at = excluded.fetched_at`,
 		groupURL, from, doc.Name, doc.Summary, doc.Icon, doc.Visibility, doc.Join, a.nowMs(), a.nowMs())
 	if err != nil {
 		return err
@@ -781,7 +792,8 @@ func (a *App) JoinGroup(ctx context.Context, groupURL string) (*Group, error) {
 		_, err := tx.ExecContext(ctx, `
 			INSERT INTO groups (url, owner, name, summary, icon, visibility, join_mode, status, created_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?, 'requested', ?)
-			ON CONFLICT (url) DO UPDATE SET status = 'requested', fetched_at = 0`,
+			ON CONFLICT (url) DO UPDATE SET status = 'requested', name = excluded.name, summary = excluded.summary,
+				icon = excluded.icon, visibility = excluded.visibility, join_mode = excluded.join_mode, fetched_at = 0`,
 			groupURL, owner, doc.Name, doc.Summary, doc.Icon, doc.Visibility, doc.Join, a.nowMs())
 		if err != nil {
 			return err
@@ -819,12 +831,15 @@ func (a *App) awaitMembership(ctx context.Context, groupURL string) {
 
 // LeaveGroup leaves a group, declines an invitation or withdraws a request.
 func (a *App) LeaveGroup(ctx context.Context, groupURL string) error {
-	g, err := a.group(ctx, groupURL)
+	g, err := a.group(ctx, strings.TrimSpace(groupURL))
 	if err != nil {
 		return err
 	}
 	if g.Mine {
 		return invalid("the owner cannot leave their own group; delete the group instead")
+	}
+	if g.Status != statusActive && g.Status != statusInvited && g.Status != statusRequested {
+		return invalid("you are not in this group")
 	}
 	err = a.tx(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `UPDATE groups SET status = 'left' WHERE url = ?`, g.URL); err != nil {
