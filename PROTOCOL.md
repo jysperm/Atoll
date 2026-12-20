@@ -2,7 +2,7 @@
 
 This document specifies how Atoll instances talk to each other. It is what a third-party implementation needs to interoperate. The API between an instance and its owner's clients (web, MCP) is not part of it; see `API.md`.
 
-This is version **2** of the protocol. The design it builds on is in `DESIGN.md`.
+This is version **3** of the protocol. The design it builds on is in `DESIGN.md`.
 
 ## Overview
 
@@ -30,7 +30,7 @@ An identity is a host name, such as `alice.example`. Subdomains are identities o
 
 ```json
 {
-  "atoll": 2,
+  "atoll": 3,
   "powered_by": "Atoll (jysperm/Atoll)",
   "domain": "alice.example",
   "name": "Alice",
@@ -52,7 +52,7 @@ A domain can point to another one in two independent ways.
 
 **`redirect_to`**: use the other domain instead of this one. It applies at the moment a person looks up or adds a domain, for example to follow it or to invite it to a group. The client then continues with the other domain as if that had been entered, and the redirecting domain is not recorded anywhere.
 
-- A domain that does nothing else needs no instance. A static file is enough, and it may leave out `domain`: `{ "atoll": 2, "redirect_to": "alice.example" }`
+- A domain that does nothing else needs no instance. A static file is enough, and it may leave out `domain`: `{ "atoll": 3, "redirect_to": "alice.example" }`
 - Redirects can be chained. A client gives up after a few (Atoll follows five).
 - It does not affect those who already follow the redirecting domain, nor signatures, item ids or group membership.
 
@@ -61,8 +61,8 @@ A domain can point to another one in two independent ways.
 The new domain confirms the move by listing the old one in `moved_from` of its own instance document:
 
 ```json
-{ "atoll": 2, "domain": "old.example", "name": "Alice", "moved_to": "alice.example" }
-{ "atoll": 2, "domain": "alice.example", "name": "Alice", "moved_from": ["old.example"] }
+{ "atoll": 3, "domain": "old.example", "name": "Alice", "moved_to": "alice.example" }
+{ "atoll": 3, "domain": "alice.example", "name": "Alice", "moved_from": ["old.example"] }
 ```
 
 - A move that is not confirmed is ignored. Otherwise a domain could send its followers to someone who has nothing to do with it.
@@ -131,7 +131,7 @@ A request with an invalid signature is rejected with `401`. A request with no si
 Requests to Atoll protocol endpoints carry the implementation's name (as in `powered_by`) and `protocol/{version}` in `User-Agent`:
 
 ```
-User-Agent: Atoll (jysperm/Atoll) protocol/2
+User-Agent: Atoll (jysperm/Atoll) protocol/3
 ```
 
 ## Content
@@ -405,7 +405,7 @@ A group is identified by its URL on its owner's domain, `https://{owner}/groups/
 
 ```json
 {
-  "atoll": 2,
+  "atoll": 3,
   "id": "https://carol.example/groups/climbing",
   "name": "Climbing",
   "summary": "Weekend trips around the bay.",

@@ -10,7 +10,7 @@ import (
 const (
 	// Version is that of the protocol, not of the program. It goes up whenever
 	// older versions could not fully show or handle what this one sends.
-	Version         = 2
+	Version         = 3
 	JSONFeedVersion = "https://jsonfeed.org/version/1.1"
 
 	FeedContentType = "application/feed+json"

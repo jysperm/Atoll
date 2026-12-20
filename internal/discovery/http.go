@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	protocolVersion = 1
+	protocolVersion = 2
 	poweredBy       = "Atoll (jysperm/Atoll)"
 
 	postsPerPage    = 500

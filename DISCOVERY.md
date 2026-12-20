@@ -2,7 +2,7 @@
 
 This document specifies how Atoll instances keep an index of public items together, and find items in it by what they are about.
 
-This is version **1** of the protocol.
+This is version **2** of the protocol.
 
 It is optional, and independent of the Atoll protocol in `PROTOCOL.md`, from which it takes only the idea of an instance, known by its domain, and the form and addresses of items. It uses no signatures. An instance that does not take part answers `404` under `/discovery/`.
 
@@ -32,7 +32,7 @@ Domains and cells have keys in one space: the SHA-256 of `node:` and the domain,
 
 ```json
 {
-  "discovery": 1,
+  "discovery": 2,
   "powered_by": "Atoll (jysperm/Atoll)",
   "networks": ["2c896d11b23cb7be"],
   "nodes": [{ "domain": "bob.example", "networks": ["2c896d11b23cb7be"] }]
@@ -87,7 +87,7 @@ The instances a search asks learn what is searched for, roughly, and from which 
 Requests to `/discovery/` endpoints carry the implementation's name (as in `PROTOCOL.md`) and `discovery/{version}` in `User-Agent`:
 
 ```
-User-Agent: Atoll (jysperm/Atoll) discovery/1
+User-Agent: Atoll (jysperm/Atoll) discovery/2
 ```
 
 ## Versions
