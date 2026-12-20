@@ -360,9 +360,15 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
       {!compact && !edit && <Avatar person={viewer.profile} size={replyTo ? 32 : 40} />}
       <div className="min-w-0 flex-1">
         {replyTo && asQuote && (
-          <div className="mb-1 flex items-center gap-1.5 text-[13px] text-muted">
-            <QuoteIcon className="size-3.5 shrink-0" />
-            <span>Quoting on your timeline instead of replying</span>
+          <div className="mb-1 flex items-start gap-1.5 text-[13px] text-muted">
+            <QuoteIcon className="mt-[3px] size-3.5 shrink-0" />
+            <span>
+              {replyTo.visibility === 'restricted'
+                ? !replyTo.group && !replyTo.mine
+                  ? 'Restricted post — only visible to its author by default'
+                  : 'Restricted post — kept to the same audience by default'
+                : 'Quoting on your timeline instead of replying'}
+            </span>
           </div>
         )}
         {withTitle && (

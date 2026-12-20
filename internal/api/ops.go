@@ -47,7 +47,7 @@ func New(a *app.App) *Registry {
 
 	add(r, "post_create", `Publish new content as the owner. Everything the owner publishes is a post: a short note, a long article, a photo, a reply to or comment on something.
 
-To reply to or comment on something, add a ref with rel "reply" and its URL (an Atoll post or any web page). A reply with no audience of its own goes to the same circle as what it replies to: the same group, or only the author when the original was restricted.
+To reply to or comment on something, add a ref with rel "reply" and its URL (an Atoll post or any web page). A reply with no audience of its own goes to the same circle as what it replies to: the same group, or only the author when the original was restricted. To quote a post or share a web page as a card on the owner's timeline instead, use rel "quote" (ordinary links in content stay plain links; the first quote is shown as a full card).
 
 To import history from elsewhere, set published_at to when it was originally written.`,
 		func(ctx context.Context, in app.PostInput) (*app.Post, error) {
@@ -324,7 +324,7 @@ To follow a topic, ask again from time to time with since. To look around withou
 		Before string `json:"before,omitempty" jsonschema:"the 'next' value of the previous page"`
 		Limit  int    `json:"limit,omitempty"`
 	}
-	add(r, "notifications_list", "List what others have done that concerns the owner: replies, reactions, mentions, new followers, group invitations and requests.",
+	add(r, "notifications_list", "List what others have done that concerns the owner: replies, quotes, reactions, mentions, new followers, group invitations and requests.",
 		func(ctx context.Context, in notificationsInput) (*app.NotificationList, error) {
 			return a.Notifications(ctx, in.Before, in.Limit)
 		}, readOnly())

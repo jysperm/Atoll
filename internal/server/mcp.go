@@ -15,7 +15,7 @@ const instructions = `Atoll is a decentralized social network. This server is on
 How it works
 - People are identified by domain, like alice.example. Everyone publishes on their own instance and others pull it. Following someone means pulling their feed; it is public and they are told, unless it is done silently.
 - Everything a person publishes is a post: notes, articles, photos, replies. A post is identified by its URL.
-- A reply is a new post on the replier's own instance that refers to the original. The owner's posts carry counts and, through post_get, the replies to them.
+- A reply is a new post on the replier's own instance that refers to the original. A quote is a standalone post on the owner's timeline that shows the quoted Atoll post or web page as a card; ordinary links in text stay plain links. The owner's posts carry counts and, through post_get, the replies and quotes to them.
 - Anyone can react to someone else's post with one emoji. Only its author learns who did, unless the person makes the reaction public; then it also brings the post to their followers.
 - Posts are public, or restricted to the people the owner follows, to named people, or to a group's members.
 - A group belongs to one person, who decides who is a member. Members post in it from their own instances.
@@ -117,7 +117,7 @@ func addPrompts(server *mcp.Server) {
 	prompt("catch_up", "Catch me up", "Tell me what happened since I last looked.",
 		`Catch me up on Atoll.
 
-Call timeline_refresh, then read my notifications (notifications_list) and what is new on my timeline (timeline_get). Tell me, briefly and in this order: who replied to me or mentioned me and what they said; group invitations or requests waiting for me; then what the people I follow have been posting, grouped by topic, naming who said what. Quote people instead of paraphrasing when it is short. Do not publish or change anything.`)
+Call timeline_refresh, then read my notifications (notifications_list) and what is new on my timeline (timeline_get). Tell me, briefly and in this order: who replied to me, quoted me or mentioned me and what they said; group invitations or requests waiting for me; then what the people I follow have been posting, grouped by topic, naming who said what. Quote people instead of paraphrasing when it is short. Do not publish or change anything.`)
 
 	prompt("import_history", "Import my history", "Bring my posts from another platform, or my own notes, into Atoll.",
 		`Help me import my earlier writing into Atoll.

@@ -51,7 +51,7 @@ type PostInput struct {
 	To            []string   `json:"to,omitempty" jsonschema:"domains that may see it, when audience is direct"`
 	AudienceGroup string     `json:"audience_group,omitempty" jsonschema:"URL of the group whose members may see it, when audience is group. The post still appears on the owner's own timeline, not in the group."`
 	Group         string     `json:"group,omitempty" jsonschema:"URL of a group to post in. The post then appears in the group and is visible to whoever may read the group."`
-	Refs          []wire.Ref `json:"refs,omitempty" jsonschema:"what this content refers to. rel is reply (a reply to or comment on the URL), quote or mention; url is an Atoll post or any web page."`
+	Refs          []wire.Ref `json:"refs,omitempty" jsonschema:"what this content refers to. rel is reply (a reply to or comment on the URL), quote (shown as a card under the post; first full, others compact) or mention; url is an Atoll post or any web page."`
 	Media         []string   `json:"media,omitempty" jsonschema:"ids of uploaded media to attach, in order"`
 	PublishedAt   string     `json:"published_at,omitempty" jsonschema:"RFC 3339 time the content was originally written, for imported history. Posts older than a day do not notify the people they refer to."`
 	Assisted      bool       `json:"assisted,omitempty" jsonschema:"mark the post as published with the help of AI or automation. Readers see the mark beside the post."`
