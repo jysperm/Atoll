@@ -6,12 +6,7 @@
 *.db-shm
 *.db-wal
 .DS_Store
-*.memory.md
 /website/node_modules/
 /website/dist/
 /website/.astro/
 .wrangler/
-
-# Trains the cells of a new discovery network. Kept on the machine it is used on,
-# together with the texts.
-/cmd/discovery/

@@ -129,6 +129,7 @@ type request struct {
 	body        []byte
 	contentType string
 	accept      string
+	userAgent   string
 	signed      bool
 	protocol    bool
 }
@@ -150,7 +151,9 @@ func (a *App) do(ctx context.Context, r request) (*http.Response, error) {
 		return nil, err
 	}
 	ua := userAgent
-	if r.protocol {
+	if r.userAgent != "" {
+		ua = r.userAgent
+	} else if r.protocol {
 		ua = protocolUserAgent
 	}
 	req.Header.Set("User-Agent", ua)

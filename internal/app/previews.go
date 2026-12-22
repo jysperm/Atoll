@@ -35,6 +35,10 @@ const (
 
 	// How long quote_preview waits for an uncached target while writing.
 	previewWait = 5 * time.Second
+
+	// X only serves Open Graph metadata to a fixed list of preview crawlers and
+	// returns a bare app shell to other User-Agents.
+	xPreviewUserAgent = "TelegramBot (like TwitterBot)"
 )
 
 // LinkPreview is what the page behind a quoted link says of itself.
@@ -393,13 +397,25 @@ func (a *App) savePreview(ctx context.Context, link string, p *LinkPreview) {
 		link, found, p.Title, p.Description, p.Image, p.Site, a.nowMs())
 }
 
+func previewUserAgent(rawURL string) string {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return ""
+	}
+	switch strings.ToLower(u.Hostname()) {
+	case "x.com", "www.x.com", "mobile.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com":
+		return xPreviewUserAgent
+	}
+	return ""
+}
+
 // fetchPreviewInfo reads what a page says of itself along with its HTTP status.
 // It returns a nil preview and nil error when the page gave nothing usable, and
 // a non-nil error when it should be asked again soon.
 func (a *App) fetchPreviewInfo(ctx context.Context, link string) (*LinkPreview, int, error) {
 	ctx, cancel := context.WithTimeout(ctx, previewTimeout)
 	defer cancel()
-	res, err := a.do(withRedirects(ctx), request{url: link, accept: "text/html"})
+	res, err := a.do(withRedirects(ctx), request{url: link, accept: "text/html", userAgent: previewUserAgent(link)})
 	if err != nil {
 		return nil, 0, err
 	}

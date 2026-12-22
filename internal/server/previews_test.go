@@ -275,3 +275,50 @@ func TestPublicQuoteVisibility(t *testing.T) {
 		t.Errorf("PublicTimeline dropped a public quote: %+v", listed.Quotes)
 	}
 }
+
+func TestXPreviewUserAgent(t *testing.T) {
+	w := newWorld(t, "alice")
+	alice := w.get("alice")
+	seen := map[string]string{}
+	xHandler := http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		seen[r.Host] = r.Header.Get("User-Agent")
+		rw.Header().Set("Content-Type", "text/html; charset=utf-8")
+		if r.Header.Get("User-Agent") == "TelegramBot (like TwitterBot)" {
+			io.WriteString(rw, `<html><head>
+				<meta property="og:site_name" content="X (formerly Twitter)">
+				<meta property="og:title" content="someone (@someone) on X">
+				<meta property="og:description" content="Post text">
+				<meta property="og:image" content="https://pbs.twimg.com/avatar.jpg"></head></html>`)
+			return
+		}
+		io.WriteString(rw, `<html><head><title>X</title></head></html>`)
+	})
+	w.hosts["x.com"] = xHandler
+	w.hosts["twitter.com"] = xHandler
+	w.hosts["example.test"] = http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		seen[r.Host] = r.Header.Get("User-Agent")
+		rw.Header().Set("Content-Type", "text/html; charset=utf-8")
+		io.WriteString(rw, `<html><head><meta property="og:title" content="Example"></head></html>`)
+	})
+
+	qx := must[*app.Quote](t)(alice.app.PreviewQuote(ctx, "https://x.com/someone/status/123"))
+	if qx.Preview == nil || qx.Preview.Title != "someone (@someone) on X" || qx.Preview.Description != "Post text" {
+		t.Errorf("x.com preview = %+v", qx.Preview)
+	}
+	qt := must[*app.Quote](t)(alice.app.PreviewQuote(ctx, "https://twitter.com/someone/status/123"))
+	if qt.Preview == nil || qt.Preview.Description != "Post text" {
+		t.Errorf("twitter.com preview = %+v", qt.Preview)
+	}
+	qe := must[*app.Quote](t)(alice.app.PreviewQuote(ctx, "https://example.test/page"))
+	if qe.Preview == nil || qe.Preview.Title != "Example" {
+		t.Errorf("example.test preview = %+v", qe.Preview)
+	}
+
+	const wantX = "TelegramBot (like TwitterBot)"
+	if seen["x.com"] != wantX || seen["twitter.com"] != wantX {
+		t.Errorf("X User-Agents = x.com:%q twitter.com:%q, want %q", seen["x.com"], seen["twitter.com"], wantX)
+	}
+	if seen["example.test"] != "Atoll (jysperm/Atoll)" {
+		t.Errorf("example.test User-Agent = %q, want Atoll (jysperm/Atoll)", seen["example.test"])
+	}
+}
