@@ -6,23 +6,35 @@ import { Dialog, IconButton } from './ui'
 // How to update, by what manages this copy of Atoll (ATOLL_MANAGED_BY, set by
 // the packages and the image). Atoll never updates itself: on a server that is
 // the package manager's job, or the owner's.
-const ways: Record<string, { text: string; command: string }> = {
-  apt: { text: 'Atoll was installed with apt. To update it, run this on the server:', command: 'sudo apt update && sudo apt upgrade' },
-  dnf: { text: 'Atoll was installed with dnf. To update it, run this on the server:', command: 'sudo dnf upgrade' },
-  docker: { text: 'Atoll runs in Docker. With Docker Compose, run this where its compose.yaml is:', command: 'docker compose pull && docker compose up -d' },
+function updateWay(managedBy: string | undefined, update: string | undefined): { text: string; command?: string } | undefined {
+  switch (managedBy) {
+    case 'apt':
+      return { text: 'Atoll was installed with apt. To update it, run this on the server:', command: 'sudo apt update && sudo apt upgrade' }
+    case 'dnf':
+      return { text: 'Atoll was installed with dnf. To update it, run this on the server:', command: 'sudo dnf upgrade' }
+    case 'docker':
+      return { text: 'Atoll runs in Docker. With Docker Compose, run this where its compose.yaml is:', command: 'docker compose pull && docker compose up -d' }
+    case 'railway':
+      return { text: 'Atoll runs on Railway. Open your service in Railway and click Redeploy to pull the latest image.' }
+    case 'fly':
+      return {
+        text: 'Atoll runs on Fly.io. To update it, run this where its fly.toml is:',
+        command: `fly deploy --image jysperm/atoll:${update || 'latest'}`,
+      }
+  }
 }
 
 const link = 'text-[14px] font-medium text-accent hover:underline'
 
 export function UpdateDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { update, managedBy } = useViewer()
-  const way = managedBy ? ways[managedBy] : undefined
+  const way = updateWay(managedBy, update)
   return (
     <Dialog open={open} onClose={onClose} title={update ? `Atoll ${update} is available` : 'Update Atoll'}>
       {way ? (
         <>
           <p className="text-[14px] text-soft">{way.text}</p>
-          <Command value={way.command} />
+          {way.command && <Command value={way.command} />}
         </>
       ) : (
         <p className="text-[14px] text-soft">Replace the binary with the one from the new release and restart Atoll.</p>

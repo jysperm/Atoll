@@ -33,7 +33,9 @@ const { for: ways } = Astro.props
   :global(html[data-way='binary']) .panel:not([data-for~='binary']),
   :global(html[data-way='apt']) .panel:not([data-for~='apt']),
   :global(html[data-way='dnf']) .panel:not([data-for~='dnf']),
-  :global(html[data-way='docker']) .panel:not([data-for~='docker']) {
+  :global(html[data-way='docker']) .panel:not([data-for~='docker']),
+  :global(html[data-way='railway']) .panel:not([data-for~='railway']),
+  :global(html[data-way='fly']) .panel:not([data-for~='fly']) {
     display: none;
   }
 </style>

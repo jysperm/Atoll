@@ -8,6 +8,8 @@ const ways = [
   { id: 'apt', label: 'Debian, Ubuntu' },
   { id: 'dnf', label: 'Fedora, RHEL' },
   { id: 'docker', label: 'Docker' },
+  { id: 'railway', label: 'Railway' },
+  { id: 'fly', label: 'Fly.io' },
 ]
 ---
 
@@ -24,7 +26,7 @@ const ways = [
 </div>
 
 <script>
-  const ways = new Set(['binary', 'apt', 'dnf', 'docker'])
+  const ways = new Set(['binary', 'apt', 'dnf', 'docker', 'railway', 'fly'])
   const select = (way: string) => {
     document.documentElement.dataset.way = way
     for (const tab of document.querySelectorAll<HTMLElement>('.tabs [role="tab"]')) {
@@ -85,7 +87,9 @@ const ways = [
   :global(html[data-way='binary']) [data-tab='binary'],
   :global(html[data-way='apt']) [data-tab='apt'],
   :global(html[data-way='dnf']) [data-tab='dnf'],
-  :global(html[data-way='docker']) [data-tab='docker'] {
+  :global(html[data-way='docker']) [data-tab='docker'],
+  :global(html[data-way='railway']) [data-tab='railway'],
+  :global(html[data-way='fly']) [data-tab='fly'] {
     border-bottom-color: var(--ink);
     color: var(--ink);
     font-weight: 640;

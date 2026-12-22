@@ -8,7 +8,7 @@ tocDepth: 3
 import ProxyServers from '../../components/ProxyServers.mdx'
 import Tab from '../../components/Tab.astro'
 import Tabs from '../../components/Tabs.astro'
-import { releases, repo } from '../../lib/links'
+import { railwayTemplate, releases, repo } from '../../lib/links'
 
 Your instance of Atoll is one program that runs on a server of yours. Setting it up takes a few minutes if you already have a domain name. To look around first, visit our two demo accounts: [Alice](https://alice.atoll.land/) and [小明](https://xiaoming.atoll.land/).
 
@@ -17,11 +17,11 @@ Your instance of Atoll is one program that runs on a server of yours. Setting it
 ### What you need
 
 - **A domain name.** A subdomain works too. In this guide, `alice.example` stands for yours.
-- **A server** that is always on and reachable from the internet, with ports 80 and 443 available. The smallest Linux server you can rent is enough.
+- **Somewhere to run it:** a small Linux server of your own (always on, with ports 80 and 443 available), or a hosting service such as Railway or Fly.io.
 
 The domain is your identity on the network. Other people's instances know you by it, so pick one you plan to keep. Atoll uses the whole domain, so if you already have a website there, [choose a subdomain](/docs/faq#can-i-use-a-domain-that-already-has-a-website).
 
-Point the domain's DNS at your server now, since it can take a while to take effect.
+If you are using your own server, point the domain's DNS at it now, since it can take a while to take effect.
 
 ### Set it up
 
@@ -254,6 +254,97 @@ docker compose exec atoll atoll setup-link
 ```
 
 </Tab>
+<Tab for="railway">
+
+#### Run it
+
+Deploy Atoll from our <a href={railwayTemplate}>Railway template</a>, and enter your own domain as `ATOLL_DOMAIN` when asked. The template sets up the volume and port for you.
+
+Once the service is running, open its **Settings** under **Networking**, add your domain as a custom domain, and add the CNAME record Railway gives you at your DNS provider. Railway handles HTTPS.
+
+#### Create your passkey
+
+On its first start, Atoll writes a one-time setup link to its log. Open **Deploy Logs** in Railway and find the line with `setup`.
+
+The link looks like `https://alice.example/setup?token=kJ2v…`. Open it in your browser, enter your name and create a passkey. The passkey stays on your device and signs you in from then on. There is no password.
+
+The link works for seven days. To get a new one, or to get back in if you ever lose your passkey, run this with the Railway CLI:
+
+```sh
+railway ssh -- atoll setup-link
+```
+
+</Tab>
+<Tab for="fly">
+
+#### Run it
+
+Install the Fly CLI and sign in with `fly auth login`. Save this as `fly.toml` in a folder of its own, and replace `atoll-alice`, the region and `alice.example` with your own:
+
+```toml strong="alice.example"
+app = "atoll-alice"
+primary_region = "sin"
+kill_timeout = "10s"
+
+[build]
+  image = "jysperm/atoll:latest"
+
+[env]
+  ATOLL_DOMAIN = "alice.example"
+  ATOLL_LISTEN = "0.0.0.0:8080"
+  ATOLL_MANAGED_BY = "fly"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "off"
+  auto_start_machines = false
+  min_machines_running = 1
+
+[[http_service.checks]]
+  method = "GET"
+  path = "/.well-known/atoll"
+  interval = "30s"
+  timeout = "5s"
+
+[mounts]
+  source = "atoll"
+  destination = "/data"
+  initial_size = "1gb"
+
+[[vm]]
+  memory = "512mb"
+  cpu_kind = "shared"
+  cpus = 1
+```
+
+Then create the app, deploy it on a single machine, and add your domain:
+
+```sh strong="atoll-alice"
+fly apps create atoll-alice
+fly deploy --ha=false
+fly certs add alice.example
+```
+
+Follow the DNS instructions that `fly certs add` prints. Fly.io handles HTTPS and assigns a shared IPv4 address at no extra cost. Everything Atoll stores goes into the volume `atoll`.
+
+#### Create your passkey
+
+On its first start, Atoll writes a one-time setup link to its log. To see it:
+
+```sh
+fly logs --no-tail | grep setup
+```
+
+The link looks like `https://alice.example/setup?token=kJ2v…`. Open it in your browser, enter your name and create a passkey. The passkey stays on your device and signs you in from then on. There is no password.
+
+The link works for seven days. To get a new one, or to get back in if you ever lose your passkey:
+
+```sh
+fly ssh console -C "atoll setup-link"
+```
+
+</Tab>
 </Tabs>
 
 ## Update
@@ -297,6 +388,20 @@ In the folder with `compose.yaml`:
 
 ```sh
 docker compose pull && docker compose up -d
+```
+
+</Tab>
+<Tab for="railway">
+
+Open your service in Railway and click **Redeploy** to pull the latest image.
+
+</Tab>
+<Tab for="fly">
+
+In the folder with `fly.toml`:
+
+```sh
+fly deploy --image jysperm/atoll:latest
 ```
 
 </Tab>
