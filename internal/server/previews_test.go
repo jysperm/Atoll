@@ -283,7 +283,7 @@ func TestXPreviewUserAgent(t *testing.T) {
 	xHandler := http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		seen[r.Host] = r.Header.Get("User-Agent")
 		rw.Header().Set("Content-Type", "text/html; charset=utf-8")
-		if r.Header.Get("User-Agent") == "TelegramBot (like TwitterBot)" {
+		if strings.Contains(r.Header.Get("User-Agent"), "Discordbot/2.0") {
 			io.WriteString(rw, `<html><head>
 				<meta property="og:site_name" content="X (formerly Twitter)">
 				<meta property="og:title" content="someone (@someone) on X">
@@ -314,7 +314,7 @@ func TestXPreviewUserAgent(t *testing.T) {
 		t.Errorf("example.test preview = %+v", qe.Preview)
 	}
 
-	const wantX = "TelegramBot (like TwitterBot)"
+	const wantX = "Atoll (jysperm/Atoll; like Discordbot/2.0)"
 	if seen["x.com"] != wantX || seen["twitter.com"] != wantX {
 		t.Errorf("X User-Agents = x.com:%q twitter.com:%q, want %q", seen["x.com"], seen["twitter.com"], wantX)
 	}

@@ -37,8 +37,9 @@ const (
 	previewWait = 5 * time.Second
 
 	// X only serves Open Graph metadata to a fixed list of preview crawlers and
-	// returns a bare app shell to other User-Agents.
-	xPreviewUserAgent = "TelegramBot (like TwitterBot)"
+	// returns a bare app shell to other User-Agents. Discordbot/2.0 is matched
+	// as a substring by X, allowing Atoll to keep identifying itself first.
+	xPreviewUserAgent = "Atoll (jysperm/Atoll; like Discordbot/2.0)"
 )
 
 // LinkPreview is what the page behind a quoted link says of itself.
