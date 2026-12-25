@@ -2,11 +2,13 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"html"
 	"image"
 	"image/png"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -412,6 +414,27 @@ func TestShareCards(t *testing.T) {
 		if image, card := tag(c.path, "og:image"), tag(c.path, "twitter:card"); image != c.image || card != c.card {
 			t.Errorf("%s is shared as %s with %q, want %s with %q", c.path, card, image, c.card, c.image)
 		}
+	}
+}
+
+// A visitor who leaves before the answer is no failure of the server.
+func TestVisitorWhoLeavesIsNotLogged(t *testing.T) {
+	w := newWorld(t, "alice")
+	alice := w.get("alice")
+	post := must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "hello"}))
+	var log bytes.Buffer
+	alice.srv.log = slog.New(slog.NewTextHandler(&log, nil))
+	left, leave := context.WithCancel(ctx)
+	leave()
+	req := httptest.NewRequest("POST", "https://alice.test/api/public_thread", strings.NewReader(`{"url":"`+post.URL+`"}`)).WithContext(left)
+	req.Header.Set("Content-Type", "application/json")
+	alice.handler.ServeHTTP(httptest.NewRecorder(), req)
+	if log.Len() > 0 {
+		t.Errorf("logged %s", log.String())
+	}
+	alice.srv.fail(httptest.NewRecorder(), httptest.NewRequest("GET", "/", nil), context.Canceled)
+	if log.Len() == 0 {
+		t.Error("a request cancelled by the server itself is not logged")
 	}
 }
 

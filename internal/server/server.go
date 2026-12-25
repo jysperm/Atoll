@@ -4,6 +4,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -191,6 +192,8 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, appErr.Status, appErr.Message)
 	case api.IsInputError(err):
 		writeError(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, context.Canceled) && r.Context().Err() != nil:
+		// The client left; there is nobody to answer.
 	default:
 		s.log.Error("request failed", "path", r.URL.Path, "error", err)
 		writeError(w, http.StatusInternalServerError, "internal error")
