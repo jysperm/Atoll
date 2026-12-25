@@ -238,12 +238,14 @@ func TestReactionIsOneEmoji(t *testing.T) {
 	w := newWorld(t, "alice", "bob")
 	alice, bob := w.get("alice"), w.get("bob")
 	post := must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "hello"}))
-	for _, bad := range []string{"nice", "👍👍", "1", "👍 ok", "\u200d"} {
+	for _, bad := range []string{"nice", "👍👍", "1", "👍 ok", "\u200d",
+		"1\ufe0f", "a\u20e3", "1️⃣2️⃣", "‼️‼️", "ab‼", "👍1️⃣", "🏴\U000e0068\U000e0069\U000e007f", "👍\U000e0067\U000e007f"} {
 		if _, err := bob.app.React(ctx, app.ReactInput{URL: post.URL, Emoji: bad}); err == nil {
 			t.Errorf("%q was accepted", bad)
 		}
 	}
-	for _, good := range []string{"❤️", "👍🏽", "👩‍💻", "🇵🇹"} {
+	for _, good := range []string{"❤️", "👍🏽", "👩‍💻", "🇵🇹",
+		"1️⃣", "#️⃣", "‼️", "⁉️", "〰️", "〽️", "ℹ️", "↔️", "⤴️", "◾", "🙂‍↔️", "🏴‍☠️"} {
 		react(t, bob, post.URL, good, false)
 	}
 }

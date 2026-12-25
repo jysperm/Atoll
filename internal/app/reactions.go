@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -51,11 +52,14 @@ func isEmoji(s string) bool {
 	if len(s) > 60 {
 		return false
 	}
+	if keycapPattern.MatchString(s) {
+		return true
+	}
 	var first, prev rune
 	symbols := 0
 	for _, r := range s {
 		switch {
-		case unicode.Is(unicode.So, r):
+		case isEmojiBase(r):
 			flag := symbols == 1 && regionalIndicator(prev) && regionalIndicator(r)
 			if symbols > 0 && prev != '‍' && !flag {
 				return false
@@ -70,7 +74,17 @@ func isEmoji(s string) bool {
 		}
 		prev = r
 	}
-	return symbols > 0 && unicode.Is(unicode.So, first)
+	return symbols > 0 && isEmojiBase(first)
+}
+
+var keycapPattern = regexp.MustCompile(`^[0-9#*]\x{FE0F}?\x{20E3}$`)
+
+// isEmojiBase is loose, since the emoji are not a category of their own: it
+// takes all symbols of the category that has most of them, and the few emoji
+// outside it. Left out for simplicity: the flags spelled with invisible tags
+// (England, Scotland, Wales) and emoji newer than Go's Unicode tables.
+func isEmojiBase(r rune) bool {
+	return unicode.Is(unicode.So, r) || strings.ContainsRune("‼⁉ℹ↔◻◼◽◾⤴⤵〰〽", r)
 }
 
 func regionalIndicator(r rune) bool { return r >= 0x1F1E6 && r <= 0x1F1FF }
