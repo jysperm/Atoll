@@ -130,6 +130,22 @@ type Attachment struct {
 	MimeType string `json:"mime_type"`
 	Title    string `json:"title,omitempty"`
 	Size     int64  `json:"size_in_bytes,omitempty"`
+
+	Atoll *AttachmentMeta `json:"_atoll,omitempty"`
+}
+
+type AttachmentMeta struct {
+	// In pixels, the way the image is shown.
+	Width  int `json:"width,omitempty"`
+	Height int `json:"height,omitempty"`
+	// Smaller copies of a large image.
+	Thumbnails []Thumbnail `json:"thumbnails,omitempty"`
+}
+
+type Thumbnail struct {
+	URL string `json:"url"`
+	// Of the longer side, in pixels.
+	Size int `json:"size"`
 }
 
 type ItemMeta struct {

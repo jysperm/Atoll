@@ -195,6 +195,8 @@ export const ja: Messages = {
     video: '動画',
     audio: '音声',
     imageNumber: (n) => `画像${n}`,
+    previousImage: '前の画像',
+    nextImage: '次の画像',
     openAsPage: '別ページで開く',
   },
 

@@ -333,7 +333,16 @@ func (a *App) storeRemoteItem(ctx context.Context, domain string, item *wire.Ite
 		if wire.HostOf(at.URL) == "" || len(attachments) >= 20 {
 			continue
 		}
-		attachments = append(attachments, wire.Attachment{URL: at.URL, MimeType: clip(at.MimeType, 100), Title: clip(at.Title, 1000)})
+		kept := wire.Attachment{URL: at.URL, MimeType: clip(at.MimeType, 100), Title: clip(at.Title, 1000)}
+		if meta := at.Atoll; meta != nil && meta.Width > 0 && meta.Height > 0 {
+			kept.Atoll = &wire.AttachmentMeta{Width: meta.Width, Height: meta.Height}
+			for _, t := range meta.Thumbnails {
+				if wire.HostOf(t.URL) != "" && len(t.URL) <= 2000 && t.Size > 0 && len(kept.Atoll.Thumbnails) < maxThumbnails {
+					kept.Atoll.Thumbnails = append(kept.Atoll.Thumbnails, t)
+				}
+			}
+		}
+		attachments = append(attachments, kept)
 	}
 	var refs []wire.Ref
 	listed := meta.Type != typeReaction

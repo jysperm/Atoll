@@ -196,6 +196,8 @@ export const th: Messages = {
     video: 'วิดีโอ',
     audio: 'เสียง',
     imageNumber: (n) => `รูปภาพที่ ${n}`,
+    previousImage: 'ภาพก่อนหน้า',
+    nextImage: 'ภาพถัดไป',
     openAsPage: 'เปิดเป็นหน้าแยก',
   },
 

@@ -193,7 +193,14 @@ func (a *App) wireItem(ctx context.Context, p *Post) wire.Item {
 	item.ContentHTML += mediaHTML(p) + quoteHTML(p)
 	item.DatePublished = p.PublishedAt
 	for _, m := range p.Media {
-		item.Attachments = append(item.Attachments, wire.Attachment{URL: m.URL, MimeType: m.Mime, Title: m.Alt})
+		at := wire.Attachment{URL: m.URL, MimeType: m.Mime, Title: m.Alt}
+		if m.Width > 0 && m.Height > 0 {
+			at.Atoll = &wire.AttachmentMeta{Width: m.Width, Height: m.Height}
+			if m.Thumbnail != "" {
+				at.Atoll.Thumbnails = []wire.Thumbnail{{URL: m.Thumbnail, Size: thumbnailSize}}
+			}
+		}
+		item.Attachments = append(item.Attachments, at)
 		if item.Image == "" && strings.HasPrefix(m.Mime, "image/") {
 			item.Image = m.URL
 		}

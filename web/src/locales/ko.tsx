@@ -196,6 +196,8 @@ export const ko: Messages = {
     video: '동영상',
     audio: '오디오',
     imageNumber: (n) => `이미지 ${n}`,
+    previousImage: '이전 이미지',
+    nextImage: '다음 이미지',
     openAsPage: '별도 페이지에서 열기',
   },
 

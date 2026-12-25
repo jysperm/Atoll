@@ -44,6 +44,8 @@ export interface Media {
   width?: number
   height?: number
   alt?: string
+  // A smaller copy, when the image is large.
+  thumbnail?: string
 }
 
 // A card for a quoted web page, from what its page says of itself.

@@ -65,7 +65,7 @@ export function QuoteCard({
           {post.title && <div className="mt-1 font-semibold">{post.title}</div>}
           {text && <div className="mt-1 line-clamp-6 text-[14.5px] text-soft">{text}</div>}
         </div>
-        {image && <img src={image.url} alt={image.alt ?? ''} loading="lazy" className="max-h-72 w-full border-t border-line object-cover" />}
+        {image && <img src={image.thumbnail ?? image.url} alt={image.alt ?? ''} loading="lazy" className="max-h-72 w-full border-t border-line object-cover" />}
       </>
     )
     const className = cx('block overflow-hidden rounded-2xl border border-line', interactive && 'transition-colors hover:bg-sunken/60')

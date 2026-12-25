@@ -58,6 +58,10 @@ type App struct {
 	discoveryNetworks []*discovery.Network
 	discoveryModel    discovery.Embedder
 
+	// thumbnailMu lets one thumbnail be made at a time: a photo takes up a
+	// lot of memory once decoded.
+	thumbnailMu sync.Mutex
+
 	version string
 	// latest is the version of the latest release, once known.
 	latest atomic.Value

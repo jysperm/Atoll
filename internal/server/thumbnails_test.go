@@ -1,0 +1,84 @@
+package server
+
+import (
+	"bytes"
+	"encoding/binary"
+	"image"
+	"image/color"
+	"image/jpeg"
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/jysperm/Atoll/internal/app"
+	"github.com/jysperm/Atoll/internal/wire"
+)
+
+// photo is a JPEG whose left half is red and right half blue as stored, with
+// an EXIF orientation.
+func photo(t *testing.T, w, h, orientation int) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	for y := range h {
+		for x := range w {
+			c := color.RGBA{200, 0, 0, 255}
+			if x >= w/2 {
+				c = color.RGBA{0, 0, 200, 255}
+			}
+			img.SetRGBA(x, y, c)
+		}
+	}
+	var b bytes.Buffer
+	check(t, jpeg.Encode(&b, img, nil))
+	exif := []byte("Exif\x00\x00MM\x00\x2a\x00\x00\x00\x08\x00\x01\x01\x12\x00\x03\x00\x00\x00\x01\x00")
+	exif = append(exif, byte(orientation), 0, 0, 0, 0, 0, 0)
+	segment := binary.BigEndian.AppendUint16([]byte{0xFF, 0xE1}, uint16(len(exif)+2))
+	return append(append(append([]byte{0xFF, 0xD8}, segment...), exif...), b.Bytes()[2:]...)
+}
+
+func TestThumbnails(t *testing.T) {
+	w := newWorld(t, "alice", "bob")
+	alice, bob := w.get("alice"), w.get("bob")
+	small := must[*app.Media](t)(alice.app.SaveMedia(ctx, bytes.NewReader(photo(t, 400, 300, 1)), ""))
+	if small.Thumbnail != "" {
+		t.Errorf("a small image has the thumbnail %s", small.Thumbnail)
+	}
+	if res := w.fetch("GET", strings.TrimSuffix(small.URL, ".jpg")+".1200.jpg", "", ""); res.StatusCode != http.StatusNotFound {
+		t.Errorf("the thumbnail of a small image answered %d", res.StatusCode)
+	}
+
+	// Taken with the camera turned: shown upright, what is stored on the left is on top.
+	large := must[*app.Media](t)(alice.app.SaveMedia(ctx, bytes.NewReader(photo(t, 3200, 1600, 6)), ""))
+	if large.Width != 1600 || large.Height != 3200 || large.Thumbnail == "" {
+		t.Fatalf("stored %+v", large)
+	}
+	if res := w.fetch("GET", large.Thumbnail, "", ""); res.StatusCode != http.StatusNotFound {
+		t.Errorf("the thumbnail of an unused upload answered %d", res.StatusCode)
+	}
+	post := must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Media: []string{large.ID, small.ID}})).URL
+	res := w.fetch("GET", large.Thumbnail, "", "")
+	img, err := jpeg.Decode(res.Body)
+	check(t, err)
+	if b := img.Bounds(); b.Dx() != 600 || b.Dy() != 1200 {
+		t.Errorf("the thumbnail is %v", b)
+	}
+	if r, _, b, _ := img.At(300, 100).RGBA(); r < b {
+		t.Error("the thumbnail is not turned the right way")
+	}
+
+	at := readJSON[wire.Item](t, w.fetch("GET", post+".json", "", "")).Attachments
+	if got := at[0].Atoll.Thumbnails; len(got) != 1 || got[0] != (wire.Thumbnail{URL: large.Thumbnail, Size: 1200}) || at[1].Atoll.Thumbnails != nil {
+		t.Errorf("the item offers %+v", at)
+	}
+	for _, page := range []string{post, "https://alice.test/"} {
+		static, _ := io.ReadAll(w.fetch("GET", page, "", "").Body)
+		if !strings.Contains(string(static), large.Thumbnail) || strings.Contains(string(static), large.URL) {
+			t.Errorf("the static page %s has the original image", page)
+		}
+	}
+	read := must[*app.Thread](t)(bob.app.Thread(ctx, post))
+	if m := read.Post.Media[0]; m.Thumbnail != large.Thumbnail || m.Width != 1600 || m.Height != 3200 {
+		t.Errorf("bob gets %+v", m)
+	}
+}

@@ -198,6 +198,8 @@ export const fr: Messages = {
     video: 'Vidéo',
     audio: 'Audio',
     imageNumber: (n) => `Image ${n}`,
+    previousImage: 'Image précédente',
+    nextImage: 'Image suivante',
     openAsPage: 'Ouvrir sur sa propre page',
   },
 

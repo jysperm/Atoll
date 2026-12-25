@@ -195,6 +195,8 @@ export const de: Messages = {
     video: 'Video',
     audio: 'Audio',
     imageNumber: (n) => `Bild ${n}`,
+    previousImage: 'Vorheriges Bild',
+    nextImage: 'Nächstes Bild',
     openAsPage: 'Auf eigener Seite öffnen',
   },
 

@@ -196,6 +196,8 @@ export const it: Messages = {
     video: 'Video',
     audio: 'Audio',
     imageNumber: (n) => `Immagine ${n}`,
+    previousImage: 'Immagine precedente',
+    nextImage: 'Immagine successiva',
     openAsPage: 'Apri in una pagina a parte',
   },
 

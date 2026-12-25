@@ -123,7 +123,7 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
   const [title, setTitle] = useState(edit?.title ?? '')
   const [withTitle, setWithTitle] = useState(!!edit?.title)
   const [attached, setAttached] = useState<Attached[]>(() =>
-    (edit?.media ?? []).map((media, i) => ({ key: -1 - i, media, preview: media.url, alt: media.alt ?? '', uploading: false })),
+    (edit?.media ?? []).map((media, i) => ({ key: -1 - i, media, preview: media.thumbnail ?? media.url, alt: media.alt ?? '', uploading: false })),
   )
   const [quotes, setQuotes] = useState<string[]>(() =>
     edit ? (edit.quotes?.map((q) => q.url) ?? edit.refs?.filter((r) => r.rel === 'quote').map((r) => r.url) ?? []) : [],

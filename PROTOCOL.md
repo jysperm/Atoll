@@ -154,7 +154,15 @@ The domain of an item is the one it was fetched from. A receiver builds the URL 
   "date_published": "2026-12-12T09:30:00Z",
   "date_modified": "2026-12-12T09:41:00Z",
   "attachments": [
-    { "url": "https://alice.example/media/7f3a.jpg", "mime_type": "image/jpeg" }
+    {
+      "url": "https://alice.example/media/7f3a.jpg",
+      "mime_type": "image/jpeg",
+      "_atoll": {
+        "width": 4032,
+        "height": 3024,
+        "thumbnails": [{ "url": "https://alice.example/media/7f3a.1200.jpg", "size": 1200 }]
+      }
+    }
   ],
   "_atoll": {
     "type": "note",
@@ -171,7 +179,9 @@ Times are RFC 3339 and may carry fractional seconds. The standard JSON Feed fiel
 
 `content_text` is the content, in Markdown (CommonMark with the GitHub Flavored Markdown extensions). `@domain` in it mentions a person. Instances keep and pass on the Markdown and render it only to show it; raw HTML in it is untrusted, so the rendering must be sanitized. `content_html` is a rendering for feed readers that do not know Atoll; Atoll receivers ignore it.
 
-Members of `_atoll`, all optional:
+`_atoll` of an attachment is optional, as are its members: `width` and `height` in pixels, as the image is shown, and `thumbnails`, smaller copies of a large image in any number of sizes, where `size` is the longer side in pixels. The author's instance makes them, and readers choose by size.
+
+Members of an item's `_atoll`, all optional:
 
 - `type`: a hint for rendering. Defined values are `note` (the default), `article` (long form, has a `title`), `reaction` and `follow`. An item of an unknown type is shown as far as possible, like a `note`, and the reader is told that the type is not supported. Types that start with `x-`, such as `x-recipe`, are free for anyone to use and will never be defined here. They are shown like a `note`, without such a hint.
 - `visibility`: `public` (the default) or `restricted`. It tells the reader whether the item was served to them because of who they are. It does not say who else can see the item. Any other value is treated as `restricted`.

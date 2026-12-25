@@ -185,6 +185,7 @@ interface Media {
   width?: number
   height?: number
   alt?: string
+  thumbnail?: string      // a smaller copy, about 1200 pixels, when the image is larger
 }
 
 interface Quote {

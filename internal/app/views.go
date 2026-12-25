@@ -180,6 +180,7 @@ func (a *App) loadOwn(ctx context.Context, tail string, args ...any) ([]*Post, e
 			return err
 		}
 		m.URL = a.mediaURL(m.ID, ext)
+		m.Thumbnail = a.thumbnailURL(&m)
 		if !byLocal[id].Deleted {
 			byLocal[id].Media = append(byLocal[id].Media, m)
 		}
@@ -228,7 +229,11 @@ func (a *App) loadRemote(ctx context.Context, tail string, args ...any) ([]*Post
 		var files []wire.Attachment
 		json.Unmarshal([]byte(attachments), &files)
 		for _, f := range files {
-			p.Media = append(p.Media, Media{URL: f.URL, Mime: f.MimeType, Alt: f.Title})
+			m := Media{URL: f.URL, Mime: f.MimeType, Alt: f.Title}
+			if f.Atoll != nil {
+				m.Width, m.Height, m.Thumbnail = f.Atoll.Width, f.Atoll.Height, pickThumbnail(f.Atoll.Thumbnails)
+			}
+			p.Media = append(p.Media, m)
 		}
 		if groupURL != "" {
 			p.Group = &GroupRef{URL: groupURL}

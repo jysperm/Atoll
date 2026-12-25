@@ -196,6 +196,8 @@ export const ru: Messages = {
     video: 'Видео',
     audio: 'Аудио',
     imageNumber: (n) => `Изображение ${n}`,
+    previousImage: 'Предыдущее изображение',
+    nextImage: 'Следующее изображение',
     openAsPage: 'Открыть на отдельной странице',
   },
 

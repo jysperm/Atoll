@@ -41,6 +41,8 @@ type Media struct {
 	Width  int    `json:"width,omitempty"`
 	Height int    `json:"height,omitempty"`
 	Alt    string `json:"alt,omitempty"`
+
+	Thumbnail string `json:"thumbnail,omitempty" jsonschema:"a smaller copy, when the image is large"`
 }
 
 // SaveMedia stores an upload and returns its id. The type is taken from the
@@ -67,7 +69,7 @@ func (a *App) SaveMedia(ctx context.Context, r io.Reader, alt string) (*Media, e
 	m := &Media{ID: NewID(16), Mime: mime, Alt: clip(strings.TrimSpace(alt), 1000)}
 	if strings.HasPrefix(mime, "image/") {
 		if cfg, _, err := image.DecodeConfig(bytes.NewReader(data)); err == nil {
-			m.Width, m.Height = cfg.Width, cfg.Height
+			m.Width, m.Height = shownSize(data, cfg.Width, cfg.Height)
 		}
 	}
 	path := filepath.Join(a.cfg.DataDir, "media", m.ID+"."+ext)
@@ -82,6 +84,7 @@ func (a *App) SaveMedia(ctx context.Context, r io.Reader, alt string) (*Media, e
 		return nil, err
 	}
 	m.URL = a.mediaURL(m.ID, ext)
+	m.Thumbnail = a.thumbnailURL(m)
 	return m, nil
 }
 
@@ -114,19 +117,34 @@ func (a *App) OpenMedia(ctx context.Context, name string, owner bool) (*MediaFil
 	if !ok || strings.ContainsAny(name, "/\\") {
 		return nil, ErrNotFound
 	}
+	thumbnail := ext == thumbnailExt
 	var mime, storedExt string
+	var width, height int
 	var inUse bool
 	err := a.db.QueryRowContext(ctx, `
-		SELECT mime, ext, public OR EXISTS (
+		SELECT mime, ext, width, height, public OR EXISTS (
 			SELECT 1 FROM item_media im JOIN items i ON i.id = im.item_id WHERE im.media_id = media.id AND i.deleted_at IS NULL)
-		FROM media WHERE id = ?`, id).Scan(&mime, &storedExt, &inUse)
-	if errors.Is(err, sql.ErrNoRows) || (err == nil && (storedExt != ext || (!inUse && !owner))) {
+		FROM media WHERE id = ?`, id).Scan(&mime, &storedExt, &width, &height, &inUse)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && ((storedExt != ext && !thumbnail) || (!inUse && !owner))) {
 		return nil, ErrNotFound
 	}
 	if err != nil {
 		return nil, err
 	}
-	return &MediaFile{Path: filepath.Join(a.cfg.DataDir, "media", id+"."+ext), Mime: mime, Private: !inUse}, nil
+	file := &MediaFile{Path: filepath.Join(a.cfg.DataDir, "media", id+"."+storedExt), Mime: mime, Private: !inUse}
+	if thumbnail {
+		if a.thumbnailURL(&Media{ID: id, Mime: mime, Width: width, Height: height}) == "" {
+			return nil, ErrNotFound
+		}
+		path, err := a.makeThumbnail(ctx, id, file)
+		if err != nil {
+			// The original serves as well, only slower.
+			a.log.Warn("making a thumbnail", "media", id, "error", err)
+			return file, nil
+		}
+		file.Path, file.Mime = path, "image/jpeg"
+	}
+	return file, nil
 }
 
 // visibleTo returns a SQL condition, on the items table aliased i, that holds

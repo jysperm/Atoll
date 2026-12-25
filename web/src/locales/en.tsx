@@ -201,6 +201,8 @@ export const en = {
     video: 'Video',
     audio: 'Audio',
     imageNumber: (n: number) => `Image ${n}`,
+    previousImage: 'Previous image',
+    nextImage: 'Next image',
     openAsPage: 'Open as a page',
   },
 

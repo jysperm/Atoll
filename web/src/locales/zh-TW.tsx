@@ -202,6 +202,8 @@ export const zhTW: Messages = {
     video: '影片',
     audio: '音訊',
     imageNumber: (n) => `第 ${n} 張圖片`,
+    previousImage: '上一張',
+    nextImage: '下一張',
     openAsPage: '在獨立頁面開啟',
   },
 

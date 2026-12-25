@@ -201,6 +201,8 @@ export const zh: Messages = {
     video: '视频',
     audio: '音频',
     imageNumber: (n) => `第 ${n} 张图片`,
+    previousImage: '上一张',
+    nextImage: '下一张',
     openAsPage: '在独立页面打开',
   },
 

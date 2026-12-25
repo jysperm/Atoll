@@ -228,7 +228,7 @@ func (s *Server) pageContent(ctx context.Context, urlPath string, query url.Valu
 		meta.url = p.URL
 		for _, m := range p.Media {
 			if strings.HasPrefix(m.Mime, "image/") {
-				meta.image = m.URL
+				meta.image = shownImage(m)
 				meta.kind = "article"
 				break
 			}
@@ -395,6 +395,16 @@ type entry struct {
 	inner   string // what goes inside the post's entry, such as its replies
 }
 
+// shownImage is the address of the copy that the interface shows. The browser
+// starts on the images of the static copy before the interface takes its
+// place, and should not load two of each.
+func shownImage(m app.Media) string {
+	if m.Thumbnail != "" {
+		return m.Thumbnail
+	}
+	return m.URL
+}
+
 func staticPost(p *app.Post, at entry) string {
 	e := html.EscapeString
 	var b strings.Builder
@@ -448,7 +458,7 @@ func staticPost(p *app.Post, at entry) string {
 	b.WriteString(`<div class="e-content">` + p.HTML + `</div>`)
 	for _, m := range p.Media {
 		if strings.HasPrefix(m.Mime, "image/") {
-			b.WriteString(`<img class="u-photo" src="` + e(m.URL) + `" alt="` + e(m.Alt) + `">`)
+			b.WriteString(`<img class="u-photo" loading="lazy" src="` + e(shownImage(m)) + `" alt="` + e(m.Alt) + `">`)
 		}
 	}
 	b.WriteString(at.inner + `</article>`)
