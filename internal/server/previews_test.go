@@ -1,9 +1,11 @@
 package server
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -276,7 +278,7 @@ func TestPublicQuoteVisibility(t *testing.T) {
 	}
 }
 
-func TestXPreviewUserAgent(t *testing.T) {
+func TestCrawlerUserAgent(t *testing.T) {
 	w := newWorld(t, "alice")
 	alice := w.get("alice")
 	seen := map[string]string{}
@@ -295,6 +297,17 @@ func TestXPreviewUserAgent(t *testing.T) {
 	})
 	w.hosts["x.com"] = xHandler
 	w.hosts["twitter.com"] = xHandler
+	// YouTube often asks servers to prove they are no bot, on a page that
+	// answers 200 with an empty title.
+	w.hosts["www.youtube.com"] = http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		rw.Header().Set("Content-Type", "text/html; charset=utf-8")
+		if strings.Contains(r.Header.Get("User-Agent"), "Discordbot/2.0") {
+			io.WriteString(rw, `<html><head><title>A song - YouTube</title><meta property="og:title" content="A song"></head></html>`)
+			return
+		}
+		io.WriteString(rw, `<html><head><title> - YouTube</title></head></html>`)
+	})
+	w.hosts["youtu.be"] = http.RedirectHandler("https://www.youtube.com/watch?v=1", http.StatusSeeOther)
 	w.hosts["example.test"] = http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		seen[r.Host] = r.Header.Get("User-Agent")
 		rw.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -309,6 +322,12 @@ func TestXPreviewUserAgent(t *testing.T) {
 	if qt.Preview == nil || qt.Preview.Description != "Post text" {
 		t.Errorf("twitter.com preview = %+v", qt.Preview)
 	}
+	for _, link := range []string{"https://www.youtube.com/watch?v=1", "https://youtu.be/1"} {
+		q := must[*app.Quote](t)(alice.app.PreviewQuote(ctx, link))
+		if q.Preview == nil || q.Preview.Title != "A song" {
+			t.Errorf("%s preview = %+v", link, q.Preview)
+		}
+	}
 	qe := must[*app.Quote](t)(alice.app.PreviewQuote(ctx, "https://example.test/page"))
 	if qe.Preview == nil || qe.Preview.Title != "Example" {
 		t.Errorf("example.test preview = %+v", qe.Preview)
@@ -320,5 +339,105 @@ func TestXPreviewUserAgent(t *testing.T) {
 	}
 	if seen["example.test"] != "Atoll (jysperm/Atoll)" {
 		t.Errorf("example.test User-Agent = %q, want Atoll (jysperm/Atoll)", seen["example.test"])
+	}
+}
+
+// A card stays as it was when its page can no longer be read, however it fails.
+func TestCardOutlivesItsPage(t *testing.T) {
+	good := func(rw http.ResponseWriter) {
+		rw.Header().Set("Content-Type", "text/html")
+		io.WriteString(rw, `<html><head><title>Good title</title></head></html>`)
+	}
+	status := func(code int) func(http.ResponseWriter) {
+		return func(rw http.ResponseWriter) { rw.WriteHeader(code) }
+	}
+	page := func(head string) func(http.ResponseWriter) {
+		return func(rw http.ResponseWriter) {
+			rw.Header().Set("Content-Type", "text/html")
+			io.WriteString(rw, `<html><head>`+head+`</head></html>`)
+		}
+	}
+	for name, failure := range map[string]func(http.ResponseWriter){
+		"403": status(http.StatusForbidden), "404": status(http.StatusNotFound), "503": status(http.StatusServiceUnavailable),
+		"not a page": func(rw http.ResponseWriter) { rw.Header().Set("Content-Type", "text/plain") },
+		"no title":   page(``), "YouTube's empty title": page(`<title> - YouTube</title>`), "X's empty title": page(`<title>X on X</title>`),
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t, "alice")
+			alice := w.get("alice").app
+			var mu sync.Mutex
+			answer, asked, unseen := good, 0, 0
+			w.hosts["news.test"] = http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+				mu.Lock()
+				defer mu.Unlock()
+				if r.URL.Path == "/a" {
+					asked++
+					answer(rw)
+					return
+				}
+				unseen++
+				good(rw)
+			})
+			requests := func() int {
+				mu.Lock()
+				defer mu.Unlock()
+				return asked
+			}
+			must[*app.Quote](t)(alice.PreviewQuote(ctx, "https://news.test/a"))
+			must[*app.Quote](t)(alice.PreviewQuote(ctx, "https://news.test/unseen"))
+			post := must[*app.Post](t)(alice.CreatePost(ctx, app.PostInput{Content: "q", Refs: []wire.Ref{{Rel: wire.RelQuote, URL: "https://news.test/a"}}}))
+			title := func() string {
+				if q := must[*app.Thread](t)(alice.Thread(ctx, post.URL)).Post.Quotes[0]; q.Preview != nil {
+					return q.Preview.Title
+				}
+				return ""
+			}
+
+			mu.Lock()
+			answer = failure
+			mu.Unlock()
+			// Longer in all than a card that nobody looks at is kept.
+			for day := range 40 {
+				w.advance(24 * time.Hour)
+				before := requests()
+				if got := title(); got != "Good title" {
+					t.Fatalf("day %d: the card says %q", day, got)
+				}
+				if day >= 7 {
+					eventually(t, "the page is asked again the next day", func() bool { return requests() > before })
+				}
+			}
+			running, stop := context.WithCancel(ctx)
+			go alice.Run(running)
+			eventually(t, "cards nobody looks at are dropped", func() bool {
+				must[*app.Quote](t)(alice.PreviewQuote(ctx, "https://news.test/unseen"))
+				mu.Lock()
+				defer mu.Unlock()
+				return unseen > 1
+			})
+			stop()
+			if got := title(); got != "Good title" {
+				t.Fatalf("after housekeeping the card says %q", got)
+			}
+
+			mu.Lock()
+			answer = page(`<title>New title</title>`)
+			mu.Unlock()
+			w.advance(24 * time.Hour)
+			eventually(t, "the card follows the page once it is back", func() bool { return title() == "New title" })
+		})
+	}
+}
+
+func TestEmptyTitleIsNoCard(t *testing.T) {
+	w := newWorld(t, "alice")
+	for host, title := range map[string]string{"youtube.test": " - YouTube", "x.test": "X on X"} {
+		w.hosts[host] = http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+			rw.Header().Set("Content-Type", "text/html")
+			io.WriteString(rw, `<html><head><title>`+title+`</title><meta name="description" content="Enjoy"></head></html>`)
+		})
+		if q := must[*app.Quote](t)(w.get("alice").app.PreviewQuote(ctx, "https://"+host+"/")); q.Preview != nil {
+			t.Errorf("%q made a card: %+v", title, q.Preview)
+		}
 	}
 }

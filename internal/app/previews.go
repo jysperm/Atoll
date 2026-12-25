@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -37,10 +38,16 @@ const (
 	previewWait = 5 * time.Second
 
 	// X only serves Open Graph metadata to a fixed list of preview crawlers and
-	// returns a bare app shell to other User-Agents. Discordbot/2.0 is matched
-	// as a substring by X, allowing Atoll to keep identifying itself first.
-	xPreviewUserAgent = "Atoll (jysperm/Atoll; like Discordbot/2.0)"
+	// returns a bare app shell to other User-Agents. YouTube asks servers with
+	// other User-Agents to prove that they are no bot, though not every time.
+	// Both match Discordbot/2.0 as a substring, allowing Atoll to keep
+	// identifying itself first.
+	crawlerUserAgent = "Atoll (jysperm/Atoll; like Discordbot/2.0)"
 )
+
+// emptyTitles are those of pages that answer 200 but could not show what was
+// asked for: YouTube's check for bots, and X when it fails to load a post.
+var emptyTitles = []string{"- YouTube", "X on X"}
 
 // LinkPreview is what the page behind a quoted link says of itself.
 type LinkPreview struct {
@@ -379,7 +386,20 @@ func (a *App) fetchQuoteTargets(urls []string) <-chan struct{} {
 }
 
 func (a *App) storePreview(ctx context.Context, link string) {
+	asked := a.now()
 	p, _, err := a.fetchPreviewInfo(ctx, link)
+	if p == nil {
+		// A card outlives its page: it stays as it is, and the page is asked
+		// again as soon as one without a card would be.
+		res, dbErr := a.db.ExecContext(ctx, `UPDATE link_previews SET fetched_at = ? WHERE url = ? AND found`,
+			asked.Add(previewMissingAge-previewFoundAge).UnixMilli(), link)
+		if dbErr != nil {
+			return
+		}
+		if n, _ := res.RowsAffected(); n > 0 {
+			return
+		}
+	}
 	if err != nil {
 		return
 	}
@@ -404,8 +424,9 @@ func previewUserAgent(rawURL string) string {
 		return ""
 	}
 	switch strings.ToLower(u.Hostname()) {
-	case "x.com", "www.x.com", "mobile.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com":
-		return xPreviewUserAgent
+	case "x.com", "www.x.com", "mobile.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com",
+		"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be":
+		return crawlerUserAgent
 	}
 	return ""
 }
@@ -450,7 +471,7 @@ func (a *App) fetchPreviewInfo(ctx context.Context, link string) (*LinkPreview, 
 	if p.Title == "" {
 		p.Title = clip(oneLine(title), maxPreviewTitle)
 	}
-	if p.Title == "" {
+	if p.Title == "" || slices.Contains(emptyTitles, p.Title) {
 		return nil, res.StatusCode, nil
 	}
 	final := res.Request.URL
