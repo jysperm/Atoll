@@ -1,8 +1,11 @@
 package server
 
 import (
+	"bytes"
 	"encoding/json"
 	"html"
+	"image"
+	"image/png"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -375,6 +378,40 @@ func TestWebmentionToSiteWithPageForEverything(t *testing.T) {
 	}
 	if asked < 2 {
 		t.Errorf("plain.test was asked %d times, want a retry", asked)
+	}
+}
+
+// A link to a post is shown with the post's own picture or none, never with
+// the author's face.
+func TestShareCards(t *testing.T) {
+	w := newWorld(t, "alice")
+	alice := w.get("alice")
+	var picture bytes.Buffer
+	check(t, png.Encode(&picture, image.NewRGBA(image.Rect(0, 0, 8, 8))))
+	upload := func() *app.Media {
+		return must[*app.Media](t)(alice.app.SaveMedia(ctx, bytes.NewReader(picture.Bytes()), ""))
+	}
+	avatar := upload()
+	must[app.Profile](t)(alice.app.UpdateProfile(ctx, app.ProfileUpdate{Avatar: &avatar.ID}))
+	photo := upload()
+	tag := func(path, name string) string {
+		_, page := alice.call(t, "GET", strings.TrimPrefix(path, "https://alice.test"), nil, "")
+		_, rest, ok := strings.Cut(page, `"`+name+`" content="`)
+		if !ok {
+			return ""
+		}
+		content, _, _ := strings.Cut(rest, `"`)
+		return content
+	}
+	note := must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "a note"}))
+	article := must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Title: "An article", Content: "text"}))
+	pictured := must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Title: "Pictured", Content: "text", Media: []string{photo.ID}}))
+	for _, c := range []struct{ path, image, card string }{
+		{"/", avatar.URL, "summary"}, {note.URL, "", "summary"}, {article.URL, "", "summary"}, {pictured.URL, photo.URL, "summary_large_image"},
+	} {
+		if image, card := tag(c.path, "og:image"), tag(c.path, "twitter:card"); image != c.image || card != c.card {
+			t.Errorf("%s is shared as %s with %q, want %s with %q", c.path, card, image, c.card, c.image)
+		}
 	}
 }
 

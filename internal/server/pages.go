@@ -226,7 +226,6 @@ func (s *Server) pageContent(ctx context.Context, urlPath string, query url.Valu
 		}
 		meta.description = clipString(text, 300)
 		meta.url = p.URL
-		meta.image = profile.Avatar
 		for _, m := range p.Media {
 			if strings.HasPrefix(m.Mime, "image/") {
 				meta.image = m.URL
