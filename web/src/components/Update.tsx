@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Check, Copy } from 'lucide-react'
+import { t } from '../lib/i18n'
 import { releasesURL, useViewer } from '../lib/viewer'
 import { Dialog, IconButton } from './ui'
 
@@ -9,20 +10,20 @@ import { Dialog, IconButton } from './ui'
 function updateWay(managedBy: string | undefined, update: string | undefined): { text: string; command?: string } | undefined {
   switch (managedBy) {
     case 'apt':
-      return { text: 'Atoll was installed with apt. To update it, run this on the server:', command: 'sudo apt update && sudo apt upgrade' }
+      return { text: t.update.apt, command: 'sudo apt update && sudo apt upgrade' }
     case 'dnf':
-      return { text: 'Atoll was installed with dnf. To update it, run this on the server:', command: 'sudo dnf upgrade' }
+      return { text: t.update.dnf, command: 'sudo dnf upgrade' }
     case 'docker':
-      return { text: 'Atoll runs in Docker. With Docker Compose, run this where its compose.yaml is:', command: 'docker compose pull && docker compose up -d' }
+      return { text: t.update.docker, command: 'docker compose pull && docker compose up -d' }
     case 'railway':
-      return { text: 'Atoll runs on Railway. Open your service in Railway and click Redeploy to pull the latest image.' }
+      return { text: t.update.railway }
     case 'fly':
       return {
-        text: 'Atoll runs on Fly.io. To update it, run this where its fly.toml is:',
+        text: t.update.fly,
         command: `fly deploy --image jysperm/atoll:${update || 'latest'}`,
       }
     case 'hosted':
-      return { text: 'Your Atoll is hosted for you. Your host takes care of updates.' }
+      return { text: t.update.hosted }
   }
 }
 
@@ -32,22 +33,22 @@ export function UpdateDialog({ open, onClose }: { open: boolean; onClose: () => 
   const { update, managedBy } = useViewer()
   const way = updateWay(managedBy, update)
   return (
-    <Dialog open={open} onClose={onClose} title={update ? `Atoll ${update} is available` : 'Update Atoll'}>
+    <Dialog open={open} onClose={onClose} title={update ? t.update.available(update) : t.update.action}>
       {way ? (
         <>
           <p className="text-[14px] text-soft">{way.text}</p>
           {way.command && <Command value={way.command} />}
         </>
       ) : (
-        <p className="text-[14px] text-soft">Replace the binary with the one from the new release and restart Atoll.</p>
+        <p className="text-[14px] text-soft">{t.update.manual}</p>
       )}
       <div className="mt-4 flex justify-between gap-4">
         <a href={update ? `${releasesURL}/tag/v${update}` : releasesURL} target="_blank" rel="noopener noreferrer" className={link}>
-          What’s new
+          {t.update.whatsNew}
         </a>
         {!way && (
           <a href="https://atoll.land/docs/getting-started#update" target="_blank" rel="noopener noreferrer" className={link}>
-            How to update
+            {t.update.howTo}
           </a>
         )}
       </div>
@@ -62,7 +63,7 @@ function Command({ value }: { value: string }) {
     <div className="mt-3 flex items-start gap-1 rounded-xl border border-line bg-sunken py-1 pr-1 pl-3">
       <code className="min-w-0 flex-1 py-1.5 font-mono text-[13px] leading-5 break-words">{value}</code>
       <IconButton
-        label={copied ? 'Copied' : 'Copy'}
+        label={copied ? t.common.copied : t.common.copy}
         onClick={async () => {
           await navigator.clipboard?.writeText(value)
           setCopied(true)
@@ -82,7 +83,7 @@ export function UpdateLink() {
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} className="font-medium text-accent hover:underline">
-        Update Atoll
+        {t.update.action}
       </button>
       <UpdateDialog open={open} onClose={() => setOpen(false)} />
     </>

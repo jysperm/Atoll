@@ -4,6 +4,7 @@ import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowRightLeft, AtSign, Bell, Link2, MessageCircle, Quote, SmilePlus, UserPlus, UsersRound } from 'lucide-react'
 import { call, errorMessage } from '../lib/api'
 import { cx, displayName, groupName, groupPath, hostOf, names, personPath, plainText, timeAgo } from '../lib/format'
+import { t } from '../lib/i18n'
 import type { Notification, NotificationList } from '../lib/types'
 import { PostLink, useSidePost } from '../lib/side'
 import { useViewer } from '../lib/viewer'
@@ -21,49 +22,41 @@ interface Shape {
 
 function describe(n: Notification, baseURL: string): Shape {
   const who = <b className="font-semibold">{displayName(n.actor)}</b>
-  const group = n.group ? <b className="font-semibold">{groupName(n.group)}</b> : 'a group'
+  const group = n.group ? <b className="font-semibold">{groupName(n.group)}</b> : t.notifications.aGroup
   const postTo = (n.post ?? n.target)?.url
   const groupTo = n.group ? groupPath(n.group.url, baseURL) : '/groups'
   switch (n.kind) {
     case 'reply':
-      return { icon: <MessageCircle />, text: <>{who} replied to you</>, excerpt: n.post && (n.post.title || plainText(n.post)), to: postTo }
+      return { icon: <MessageCircle />, text: t.notifications.replied(who), excerpt: n.post && (n.post.title || plainText(n.post)), to: postTo }
     case 'mention':
-      return { icon: <AtSign />, text: <>{who} mentioned you</>, excerpt: n.post && (n.post.title || plainText(n.post)), to: postTo }
+      return { icon: <AtSign />, text: t.notifications.mentioned(who), excerpt: n.post && (n.post.title || plainText(n.post)), to: postTo }
     case 'quote':
-      return { icon: <Quote />, text: <>{who} quoted your post</>, excerpt: n.post && (n.post.title || plainText(n.post)), to: postTo }
+      return { icon: <Quote />, text: t.notifications.quoted(who), excerpt: n.post && (n.post.title || plainText(n.post)), to: postTo }
     case 'reaction':
       return {
         icon: <SmilePlus />,
-        text: (
-          <>
-            <b className="font-semibold">{names((n.reactors ?? []).map((r) => r.person))}</b> reacted to your post
-          </>
-        ),
+        text: t.notifications.reacted(names((n.reactors ?? []).map((r) => r.person)), (text) => <b className="font-semibold">{text}</b>),
         excerpt: n.target && (n.target.title || plainText(n.target)),
         to: n.target?.url,
       }
     case 'follow':
-      return { icon: <UserPlus />, text: <>{who} followed you</>, to: personPath(n.actor.domain) }
+      return { icon: <UserPlus />, text: t.notifications.followed(who), to: personPath(n.actor.domain) }
     case 'moved':
-      return { icon: <ArrowRightLeft />, text: <>{who} has moved to {n.moved_to}. Follow them there to keep up.</>, to: n.moved_to && personPath(n.moved_to) }
+      return { icon: <ArrowRightLeft />, text: t.notifications.moved(who, n.moved_to), to: n.moved_to && personPath(n.moved_to) }
     case 'invite':
-      return { icon: <UsersRound />, text: <>{who} invited you to {group}</>, to: groupTo }
+      return { icon: <UsersRound />, text: t.notifications.invited(who, group), to: groupTo }
     case 'join_request':
-      return { icon: <UsersRound />, text: <>{who} asked to join {group}</>, to: groupTo }
+      return { icon: <UsersRound />, text: t.notifications.askedToJoin(who, group), to: groupTo }
     case 'member_joined':
-      return { icon: <UsersRound />, text: <>{who} joined {group}</>, to: groupTo }
+      return { icon: <UsersRound />, text: t.notifications.joined(who, group), to: groupTo }
     case 'member_left':
-      return { icon: <UsersRound />, text: <>{who} left {group}</>, to: groupTo }
+      return { icon: <UsersRound />, text: t.notifications.left(who, group), to: groupTo }
     case 'group_joined':
-      return { icon: <UsersRound />, text: <>You are now a member of {group}</>, to: groupTo }
+      return { icon: <UsersRound />, text: t.notifications.youJoined(group), to: groupTo }
     case 'outside_mention':
       return {
         icon: <Link2 />,
-        text: (
-          <>
-            <b className="font-semibold">{n.url ? hostOf(n.url) : 'A page'}</b> linked to your post. It is waiting for your approval.
-          </>
-        ),
+        text: t.notifications.linked(<b className="font-semibold">{n.url ? hostOf(n.url) : t.notifications.aPage}</b>),
         excerpt: n.target && (n.target.title || plainText(n.target)),
         to: n.target?.url,
       }
@@ -96,14 +89,14 @@ export function NotificationsPage() {
   const items = list.data?.pages.flatMap((page) => page.notifications) ?? []
   return (
     <>
-      <PageHeader title="Notifications" />
+      <PageHeader title={t.nav.notifications} />
       {list.isLoading ? (
         <Loading />
       ) : list.isError ? (
         <ErrorNote className="m-4">{errorMessage(list.error)}</ErrorNote>
       ) : items.length === 0 ? (
-        <Empty title="All quiet" icon={<Bell className="size-5" />}>
-          Replies, reactions, mentions, new followers and group invitations show up here.
+        <Empty title={t.notifications.empty} icon={<Bell className="size-5" />}>
+          {t.notifications.emptyText}
         </Empty>
       ) : (
         <>
@@ -119,7 +112,7 @@ export function NotificationsPage() {
                 <span className="min-w-0 flex-1">
                   {n.reactors ? <ReactorLine reactors={n.reactors} /> : <Avatar person={n.actor} size={30} />}
                   <span className="mt-1.5 block">
-                    {shape.text} <span className="text-[13px] text-muted">· {timeAgo(n.created_at)}</span>
+                    {shape.text} <span className="text-[13px] whitespace-nowrap text-muted">· {timeAgo(n.created_at)}</span>
                   </span>
                   {shape.excerpt && <span className="line-clamp-2 text-sm text-muted">{shape.excerpt}</span>}
                 </span>

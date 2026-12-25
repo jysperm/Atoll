@@ -4,6 +4,7 @@ import { Lock, SmilePlus } from 'lucide-react'
 import { call, errorMessage } from '../lib/api'
 import { patchPost } from '../lib/cache'
 import { cx, displayName, names } from '../lib/format'
+import { t } from '../lib/i18n'
 import type { Post, Reaction, Reactor } from '../lib/types'
 import { useViewer } from '../lib/viewer'
 import { PersonAnchor } from './PersonAnchor'
@@ -67,8 +68,8 @@ export function Reactions({ post, focus }: { post: Post; focus?: boolean }) {
         <button
           ref={picker}
           type="button"
-          aria-label="React"
-          title="React"
+          aria-label={t.reactions.react}
+          title={t.reactions.react}
           aria-haspopup="dialog"
           aria-expanded={picking}
           onClick={() => setPicking((v) => !v)}
@@ -78,12 +79,12 @@ export function Reactions({ post, focus }: { post: Post; focus?: boolean }) {
         </button>
       )}
       {picking && picker.current && (
-        <Popover anchor={picker.current} onClose={() => setPicking(false)} label="Pick a reaction" className="grid grid-cols-5 gap-1 p-2">
+        <Popover anchor={picker.current} onClose={() => setPicking(false)} label={t.reactions.pick} className="grid grid-cols-5 gap-1 p-2">
           {emojis.map((emoji) => (
             <button
               key={emoji}
               type="button"
-              aria-label={`React with ${emoji}`}
+              aria-label={t.reactions.reactWith(emoji)}
               aria-pressed={mine?.emoji === emoji}
               onClick={() => react(mine?.emoji === emoji ? '' : emoji)}
               className={cx('flex size-10 items-center justify-center rounded-xl text-[22px] leading-none transition-colors hover:bg-sunken', mine?.emoji === emoji && 'bg-accent-soft')}
@@ -101,8 +102,8 @@ export function Reactions({ post, focus }: { post: Post; focus?: boolean }) {
       {mine && !mine.public && (
         <button
           type="button"
-          title="Only the author can see that you reacted"
-          aria-label={`Your reaction ${mine.emoji}, only the author can see it`}
+          title={t.reactions.onlyAuthor}
+          aria-label={t.reactions.yours(mine.emoji)}
           onClick={() => setChoosing((v) => !v)}
           className={cx(pill, 'border border-dashed border-muted/60 text-muted hover:bg-sunken')}
         >
@@ -114,21 +115,21 @@ export function Reactions({ post, focus }: { post: Post; focus?: boolean }) {
         <span className="inline-flex items-center text-[13px]">
           <button
             type="button"
-            title="Everyone who can see this post sees that you reacted, and it reaches the people who follow you"
+            title={t.reactions.makePublicHint}
             onClick={() => react(mine.emoji, true)}
             className="h-7 rounded-full px-2 font-medium text-accent hover:underline"
           >
-            Make public
+            {t.reactions.makePublic}
           </button>
           <button type="button" onClick={() => react('')} className="h-7 rounded-full px-2 text-muted hover:text-ink hover:underline">
-            Remove
+            {t.common.remove}
           </button>
         </span>
       )}
 
       {!!post.counts?.private && (
         <span className="inline-flex items-center gap-1.5 px-1 text-[13px] text-muted">
-          <Lock className="size-3" /> {post.counts.private} only you can see
+          <Lock className="size-3" /> {t.reactions.privateCount(post.counts.private)}
         </span>
       )}
     </>
@@ -159,7 +160,7 @@ function Tally({ post, emoji, count, mine, onPress }: { post: Post; emoji: strin
       {anchor && who.length > 0 && (
         <Popover anchor={anchor} align="center" className="max-w-64 px-3 py-1.5 text-[13px] text-ink">
           {confirmed.length > 0 && <div>{names(confirmed, 8)}</div>}
-          {unconfirmed.length > 0 && <div className="text-muted">Not confirmed: {names(unconfirmed, 8)}</div>}
+          {unconfirmed.length > 0 && <div className="text-muted">{t.reactions.unconfirmed(names(unconfirmed, 8))}</div>}
         </Popover>
       )}
     </>
@@ -194,7 +195,7 @@ export function ReactorLine({ reactors, size = 30, limit = 5 }: { reactors: Reac
     return (
       <>
         {shown.map((r) => (
-          <span key={r.person.domain} className={cx('relative shrink-0', r.unconfirmed && 'opacity-40')} title={displayName(r.person) + (r.unconfirmed ? ' (not confirmed)' : '')}>
+          <span key={r.person.domain} className={cx('relative shrink-0', r.unconfirmed && 'opacity-40')} title={r.unconfirmed ? t.reactions.unconfirmedName(displayName(r.person)) : displayName(r.person)}>
             <Avatar person={r.person} size={size} />
             <span className="absolute -right-2 -bottom-1 text-[14px] leading-none">{r.emoji}</span>
           </span>
@@ -208,7 +209,7 @@ export function ReactorLine({ reactors, size = 30, limit = 5 }: { reactors: Reac
       {faces(open)}
       {hidden.length > 0 && (
         <span className="inline-flex items-center gap-1.5 text-[13px] text-muted">
-          <Lock className="size-3" /> Only you
+          <Lock className="size-3" /> {t.common.onlyYou}
         </span>
       )}
       {faces(hidden)}
@@ -227,9 +228,9 @@ export function ReactorSummary({ post }: { post: Post }) {
     <>
       <button type="button" onClick={() => setOpen(true)} className="flex w-full flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line px-4 py-3 text-left transition-colors hover:bg-sunken/50">
         <ReactorLine reactors={reactors} size={24} />
-        <span className="text-[13px] text-muted">{names(reactors.map((r) => r.person))} reacted</span>
+        <span className="text-[13px] text-muted">{t.post.reacted(names(reactors.map((r) => r.person)))}</span>
       </button>
-      <Dialog open={open} onClose={() => setOpen(false)} title="Reactions" half>
+      <Dialog open={open} onClose={() => setOpen(false)} title={t.reactions.title} half>
         {query.isLoading ? (
           <Loading />
         ) : (
@@ -243,10 +244,10 @@ export function ReactorSummary({ post }: { post: Post }) {
                       <span className="inline-flex items-center gap-2 text-[13px] text-muted">
                         {r.private && (
                           <>
-                            <Lock className="size-3" /> Only you
+                            <Lock className="size-3" /> {t.common.onlyYou}
                           </>
                         )}
-                        {r.unconfirmed && <span title="The post's author lists this reaction, but this person's own instance did not confirm it">Not confirmed</span>}
+                        {r.unconfirmed && <span title={t.reactions.unconfirmedHint}>{t.common.notConfirmed}</span>}
                         <span className="text-xl leading-none">{r.emoji}</span>
                       </span>
                     }

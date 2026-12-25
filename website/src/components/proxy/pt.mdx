@@ -1,0 +1,17 @@
+Depois, encaminhe o domínio para essa porta. Com o Caddy:
+
+```
+alice.example {
+    reverse_proxy 127.0.0.1:8080
+}
+```
+
+Com o nginx, no bloco `server` que cuida do HTTPS do domínio:
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    client_max_body_size 0;
+}
+```

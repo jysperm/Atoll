@@ -1,0 +1,155 @@
+---
+layout: ../../../layouts/Docs.astro
+title: FAQ
+description: Questions fréquentes sur Atoll.
+---
+
+import { repo } from '../../../lib/links'
+
+## L’essentiel { #the-basics }
+
+### Me faut-il mon propre serveur ? { #do-i-have-to-run-a-server }
+
+Oui. Atoll est conçu pour que chacun ait sa propre instance : il n’y en a pas de commune où s’inscrire. Un serveur Linux d’entrée de gamme suffit, et vous pouvez aussi déployer Atoll sur Railway ou Fly.io. [L’installation](/docs/getting-started) prend quelques minutes.
+
+### Est-ce payant ? { #what-does-it-cost }
+
+Atoll est gratuit. Vous ne payez que le nom de domaine et le serveur.
+
+## Les autres réseaux { #other-networks }
+
+### Quelle différence avec Mastodon ? { #how-is-it-different-from-mastodon }
+
+Mastodon se compose de nombreux serveurs, qui hébergent en général beaucoup d’utilisateurs. Les administrateurs du vôtre peuvent voir vos publications privées, limiter les serveurs avec lesquels vous communiquez et fermer votre compte. Sur Atoll, il n’y a qu’une personne par instance : l’administration, c’est vous.
+
+Vous pouvez installer un serveur Mastodon rien que pour vous, mais il est conçu pour des communautés et nécessite plusieurs services. Atoll est conçu pour une seule personne et se résume à un seul programme.
+
+### Quelle différence avec Bluesky ? { #how-is-it-different-from-bluesky }
+
+Bluesky vous permet de choisir le serveur où sont stockées vos données et d’utiliser votre domaine comme nom d’utilisateur, mais ce que vous voyez passe toujours par de grands services qui rassemblent les publications de tout le monde. Tout le réseau étant construit autour de ce flux public, les publications y sont publiques par conception et portent une signature numérique pour que des tiers puissent en vérifier les copies.
+
+Sur Atoll, votre instance récupère les publications directement auprès des personnes que vous suivez, sans intermédiaire. Les publications et les groupes privés sont donc pris en charge nativement. Les publications ne sont pas signées non plus : seul compte ce qui se trouve sur le domaine de l’auteur. Une fois une publication supprimée, personne ne peut prouver qu’une copie conservée ailleurs vient de vous.
+
+### Puis-je suivre des personnes sur Mastodon, Bluesky ou X ? { #can-i-follow-people-on-mastodon-bluesky-or-x }
+
+Non, vous ne pouvez suivre que d’autres instances Atoll. En revanche, tout le monde peut s’abonner à vos publications publiques avec un lecteur RSS, et les blogs compatibles avec Webmention peuvent y répondre.
+
+### Puis-je prouver que mes comptes sur d’autres sites sont à moi ? { #can-i-show-that-my-accounts-elsewhere-are-mine }
+
+Oui. Ajoutez leurs liens dans les informations de votre profil, et indiquez votre domaine Atoll dans votre profil sur chaque site : le lien apparaîtra comme vérifié. Cela fonctionne avec GitHub, GitLab, Mastodon et Threads ; il suffit de saisir votre domaine dans le champ réservé au site web.
+
+Sur votre propre site web, ajoutez un lien vers votre domaine avec `rel="me"`. Atoll utilise le même attribut pour les liens de vos informations : deux domaines Atoll qui renvoient l’un vers l’autre sont donc aussi vérifiés.
+
+## Vie privée et contrôle { #privacy-and-control }
+
+### Qui peut lire mes publications privées ? { #who-can-read-my-private-posts }
+
+Uniquement les personnes que vous choisissez. Les publications passent par des connexions chiffrées, directement de votre instance à la leur, sans passer par un tiers.
+
+Les images et autres fichiers n’ont pas encore de contrôle d’accès : toute personne qui connaît l’adresse exacte d’un fichier peut l’ouvrir, mais cette adresse est impossible à deviner.
+
+### Ce que je supprime disparaît-il vraiment ? { #can-i-really-delete-something }
+
+Après la suppression, plus personne ne peut récupérer la publication depuis votre instance, même si celle-ci en garde une copie cachée pour vous. Les instances qui l’avaient déjà reçue l’apprennent la prochaine fois qu’elles cherchent les nouveautés, et Atoll supprime aussi leur copie.
+
+Comme sur tout réseau, on ne peut pas empêcher quelqu’un d’enregistrer de son côté ce qu’il a déjà reçu. Mais les publications Atoll ne sont pas signées : une fois l’original supprimé, personne ne peut prouver qu’une copie vient vraiment de vous.
+
+### Mon compte peut-il être suspendu ? { #can-someone-else-shut-me-out }
+
+Personne n’administre Atoll dans son ensemble, donc personne ne peut suspendre votre compte. Il vous faut toujours un bureau d’enregistrement et un hébergeur, mais vous pouvez changer l’un comme l’autre sans rien perdre, tant que vous gardez votre domaine.
+
+### Que faire si quelqu’un me harcèle ? { #what-if-someone-bothers-me }
+
+Vous pouvez masquer ses réponses à vos publications. Les mentions provenant de sites extérieurs à Atoll ne s’affichent qu’avec votre accord. Il n’est pas encore possible de bloquer complètement quelqu’un.
+
+### Puis-je voir qui me suit ? { #can-i-see-who-follows-me }
+
+Oui, et les autres aussi. Les abonnements sont publics par défaut, pour que chacun puisse vérifier le nombre d’abonnés. On peut aussi vous suivre discrètement : vous ne recevez alors pas de notification, et cette personne n’apparaît ni dans le nombre ni dans la liste.
+
+### Atoll me suit-il à la trace ou collecte-t-il des statistiques ? { #does-atoll-track-me-or-send-analytics-about-me }
+
+Non. Atoll ne contient aucun code d’analyse, de télémétrie ou de pistage, et votre instance n’envoie aucune donnée sur vous, ni à nous ni à des tiers.
+
+La page Statistiques ne collecte rien de plus : ses chiffres sont calculés à partir des requêtes que les autres instances envoient pour récupérer vos publications.
+
+## Découvrir { #discovery }
+
+### Puis-je chercher dans tout Atoll ? { #can-i-search-all-of-atoll }
+
+Avec Découvrir, une fonction facultative, vous pouvez chercher dans les publications publiques de toutes les instances participantes. Décrivez ce que vous cherchez : la recherche se fait par le sens et non par mots-clés, si bien qu’une recherche en français trouve aussi des publications en chinois ou en thaï.
+
+### Qui gère la recherche ? { #who-runs-the-search }
+
+Personne en particulier. Chaque instance participante conserve une partie de l’index et répond aux recherches des autres. Les résultats sont classés uniquement par pertinence, et il est impossible de payer pour apparaître plus haut. Pour en savoir plus, voir [Comment fonctionne Atoll](/docs/how-it-works#discovery).
+
+### Mes publications apparaîtront-elles dans les recherches ? { #can-my-posts-be-found }
+
+Seulement si vous activez Découvrir sur votre instance ; toutes vos publications publiques apparaissent alors dans les recherches. Les autres ne sont jamais indexées. Si vous désactivez la fonction, vos publications disparaissent de l’index en moins d’une semaine.
+
+### Les autres peuvent-ils voir ce que je recherche ? { #can-others-see-what-i-search-for }
+
+Ils ne voient ni le texte de votre recherche, ni votre nom, ni votre domaine. Les instances qui répondent reçoivent une suite de nombres représentant le sens de la recherche et voient l’adresse IP de votre serveur. Une analyse poussée permettrait d’en deviner approximativement le sujet.
+
+## Maintenance { #running-it }
+
+### Que se passe-t-il si mon instance est hors ligne ? { #what-happens-when-my-instance-is-down }
+
+Les autres conservent ce qu’ils ont déjà reçu, et reçoivent le reste une fois votre instance de nouveau en ligne. En attendant, votre page et votre fil sont indisponibles.
+
+### Et si je perds mon domaine ? { #what-if-i-lose-my-domain }
+
+Le domaine est votre identité sur Atoll. Le perdre, c’est comme perdre son numéro de téléphone : les autres devraient suivre votre nouveau domaine. Vos publications restent sur votre instance. Nous vous conseillons d’activer le renouvellement automatique.
+
+### Puis-je changer de domaine plus tard ? { #can-i-change-my-domain-later }
+
+Oui. Vos abonnés reçoivent une notification qui leur propose de suivre le nouveau domaine. Les abonnés, les groupes et les publications ne sont pas transférés automatiquement : mieux vaut choisir dès le départ un domaine que vous comptez garder.
+
+### Puis-je utiliser un domaine qui a déjà un site web ? { #can-i-use-a-domain-that-already-has-a-website }
+
+Atoll a besoin d’un domaine dédié. Le plus simple est donc d’utiliser un sous-domaine.
+
+Si votre domaine principal héberge déjà un site ou un blog, voici des choix courants :
+
+- **Comptes personnels** : `atoll.`, `social.`, `notes.`, `me.` ou `feed.` (par exemple `atoll.alice.example`).
+- **Produits et équipes** : `team.`, `hq.` ou `news.` (par exemple `team.acme.example`).
+
+Pour que les personnes qui cherchent votre domaine principal trouvent automatiquement le sous-domaine, publiez un fichier JSON statique à l’adresse `https://alice.example/.well-known/atoll` :
+
+```json
+{
+  "atoll": 1,
+  "redirect_to": "atoll.alice.example"
+}
+```
+
+Si vous voulez tout de même partager le domaine principal avec un site existant, lancez Atoll avec `--profile-path /profile` pour que votre page ne soit plus à `/`, et répartissez les chemins dans votre proxy inverse. Un sous-domaine reste préférable, car Atoll utilise plusieurs chemins de premier niveau.
+
+### Et si je perds ma clé d’accès ? { #what-if-i-lose-my-passkey }
+
+Lancez `atoll setup-link` sur votre serveur pour obtenir un lien permettant d’en créer une nouvelle. La commande complète est dans [Premiers pas](/docs/getting-started#set-it-up).
+
+### Plusieurs personnes peuvent-elles utiliser la même instance ? { #can-several-people-share-one-instance }
+
+Non, chaque instance est réservée à une seule personne. Vous pouvez en revanche en installer plusieurs sur un même serveur, chacune avec son domaine et son répertoire de données, derrière un [proxy inverse](/docs/getting-started#set-it-up).
+
+## Au quotidien { #using-it }
+
+### Comment trouver des personnes à suivre ? { #how-do-i-find-people }
+
+Demandez leur domaine aux personnes que vous connaissez, ou regardez avec qui discutent celles que vous suivez. La [page Communauté](/community) présente aussi quelques utilisateurs. En activant [Découvrir](#discovery), vous pouvez rechercher un sujet qui vous intéresse et voir qui en parle.
+
+### Pourquoi les nouvelles publications n’apparaissent-elles pas tout de suite ? { #why-doesnt-a-new-post-show-up-right-away }
+
+Votre instance ne vérifie qu’à quelques minutes d’intervalle si les personnes que vous suivez ont publié quelque chose. Les réponses, mentions et réactions que vous recevez, elles, arrivent immédiatement.
+
+### Existe-t-il une application mobile ? { #is-there-a-mobile-app }
+
+Pas encore, mais l’interface web fonctionne aussi sur téléphone.
+
+### Puis-je importer mes anciennes publications ? { #can-i-bring-my-old-posts }
+
+Il n’y a pas de bouton d’importation, mais un assistant IA connecté à votre instance peut s’en charger en conservant les dates d’origine. Vous pouvez aussi écrire un script avec l’<a href={`${repo}/blob/main/API.md`}>API</a>.
+
+### Atoll utilise-t-il l’IA ? { #does-atoll-use-ai }
+
+C’est vous qui décidez. Vous pouvez connecter votre propre assistant IA via MCP pour publier, organiser votre fil ou importer du contenu. Si vous activez Découvrir, un modèle local analyse les publications sur votre propre serveur. Atoll n’envoie aucune donnée à une entreprise d’IA.

@@ -1,0 +1,436 @@
+---
+layout: ../../../layouts/Docs.astro
+title: 시작하기
+description: 내 Atoll 인스턴스를 다운로드하고 설치, 설정하는 방법.
+tocDepth: 3
+---
+
+import ProxyServers from '../../../components/proxy/ko.mdx'
+import Tab from '../../../components/Tab.astro'
+import Tabs from '../../../components/Tabs.astro'
+import { railwayTemplate, releases, repo } from '../../../lib/links'
+
+Atoll은 내 서버에서 실행하는 프로그램입니다. 도메인이 이미 있다면 몇 분 만에 설치할 수 있습니다. 먼저 둘러보고 싶다면 데모 계정 [Alice](https://alice.atoll.land/)와 [小明](https://xiaoming.atoll.land/)을 방문해 보세요.
+
+## 설치 { #install }
+
+### 준비물 { #what-you-need }
+
+- **도메인**: 하위 도메인도 괜찮습니다. 이 문서에서는 `alice.example`을 예로 듭니다.
+- **실행 환경**: 직접 관리하는 Linux 서버(항상 켜져 있고 80번과 443번 포트를 쓸 수 있어야 합니다) 또는 Railway, Fly.io 같은 호스팅 서비스.
+
+도메인은 Atoll에서 내 신원입니다. 다른 인스턴스가 도메인으로 나를 식별하므로 오래 쓸 도메인을 고르세요. Atoll은 도메인 전체를 사용하므로, 이미 웹사이트가 있다면 [하위 도메인을 사용하세요](/docs/faq#can-i-use-a-domain-that-already-has-a-website).
+
+직접 관리하는 서버를 쓴다면 미리 도메인의 DNS를 서버로 연결해 두세요. 적용되는 데 시간이 걸릴 수 있습니다.
+
+### 설치하기 { #set-it-up }
+
+<Tabs>
+<Tab for="binary">
+
+#### 다운로드 { #download }
+
+<a href={releases}>릴리스 페이지</a>에서 Atoll을 다운로드합니다. 일반적인 Linux 서버라면 다음과 같습니다.
+
+```sh
+curl -L -o atoll https://github.com/jysperm/Atoll/releases/latest/download/atoll-linux-$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
+chmod +x atoll
+sudo mv atoll /usr/local/bin/
+```
+
+<details id="try-it-on-your-own-computer">
+<summary>아직 서버가 없다면 내 컴퓨터에서 먼저 써 보세요</summary>
+
+<a href={releases}>릴리스 페이지</a>에서 내 컴퓨터에 맞는 파일을 다운로드하세요. 다음 명령은 컴퓨터 한 대에서 두 사람의 인스턴스를 로그인 없이 실행합니다.
+
+```sh
+atoll --debug-localhost --debug-no-auth --data alice --domain localhost:8081 --listen 127.0.0.1:8081
+atoll --debug-localhost --debug-no-auth --data bob --domain localhost:8082 --listen 127.0.0.1:8082
+```
+
+각각 다른 터미널에서 실행한 다음 `http://localhost:8081/login`을 열고 `localhost:8082`를 팔로우해 보세요. 누구나 나로 로그인할 수 있게 되므로 인터넷에서는 이 옵션을 절대 사용하지 마세요.
+
+</details>
+
+#### 실행 { #run-it }
+
+대부분의 Linux 서버에서는 systemd로 Atoll을 시작하고 계속 실행할 수 있습니다. 다음 내용을 `/etc/systemd/system/atoll.service`로 저장하고 `alice.example`을 내 도메인으로 바꾸세요.
+
+```ini strong="alice.example"
+[Unit]
+Description=Atoll
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/atoll --domain alice.example --data /var/lib/atoll
+DynamicUser=yes
+StateDirectory=atoll
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+```
+
+<details>
+<summary>Caddy나 nginx 같은 웹 서버를 이미 쓰고 있나요?</summary>
+
+HTTPS는 그 웹 서버에 맡기고, Atoll은 로컬 포트에서 일반 HTTP로 동작하게 하세요. 위 파일의 `ExecStart` 줄에 `--listen`을 추가합니다.
+
+```ini strong="--listen 127.0.0.1:8080"
+ExecStart=/usr/local/bin/atoll --listen 127.0.0.1:8080 --domain alice.example --data /var/lib/atoll
+```
+
+<ProxyServers />
+
+</details>
+
+이제 시작합니다.
+
+```sh
+sudo systemctl enable --now atoll
+```
+
+다른 웹 서버를 사용하지 않으면 Atoll이 HTTPS 인증서를 자동으로 발급받습니다. 모든 데이터는 `/var/lib/atoll`에 저장됩니다.
+
+#### 패스키 만들기 { #create-your-passkey }
+
+처음 시작하면 Atoll이 일회용 설정 링크를 로그에 남깁니다. 다음 명령으로 확인하세요.
+
+```sh
+sudo journalctl -u atoll | grep setup
+```
+
+링크는 `https://alice.example/setup?token=kJ2v…`와 같은 모양입니다. 브라우저에서 열어 이름을 입력하고 패스키를 만드세요. 패스키는 기기에 저장되며 이후 로그인할 때 사용합니다. 비밀번호는 없습니다.
+
+링크는 7일 동안 쓸 수 있습니다. 새 링크가 필요하거나 패스키를 잃어버려 다시 들어가야 할 때는 서버에서 다음 명령을 실행하세요.
+
+```sh
+sudo atoll setup-link --domain alice.example --data /var/lib/atoll
+```
+
+</Tab>
+<Tab for="apt dnf">
+
+#### 설치 { #install-1 }
+
+저장소를 추가하고 Atoll을 설치합니다.
+
+</Tab>
+<Tab for="apt">
+
+```sh
+sudo curl -fsSLo /etc/apt/keyrings/atoll.asc https://releases.atoll.land/atoll.asc
+echo "deb [signed-by=/etc/apt/keyrings/atoll.asc] https://releases.atoll.land/apt stable main" | sudo tee /etc/apt/sources.list.d/atoll.list
+sudo apt update && sudo apt install atoll
+```
+
+</Tab>
+<Tab for="dnf">
+
+```sh
+sudo curl -fsSLo /etc/yum.repos.d/atoll.repo https://releases.atoll.land/rpm/atoll.repo
+sudo dnf install atoll
+```
+
+dnf가 물어보면 패키지 서명에 쓰이는 키를 수락하세요.
+
+</Tab>
+<Tab for="apt dnf">
+
+Atoll은 시스템 서비스로 설치되며, 이후 업데이트도 패키지 관리자를 통해 시스템과 함께 이루어집니다.
+
+#### 실행 { #run-it-1 }
+
+`/etc/default/atoll`에 내 도메인을 입력합니다.
+
+```ini strong="alice.example"
+ATOLL_DOMAIN=alice.example
+```
+
+<details>
+<summary>Caddy나 nginx 같은 웹 서버를 이미 쓰고 있나요?</summary>
+
+HTTPS는 그 웹 서버에 맡기고, Atoll은 로컬 포트에서 일반 HTTP로 동작하게 하세요. `/etc/default/atoll`에 다음 줄을 추가합니다.
+
+```ini
+ATOLL_LISTEN=127.0.0.1:8080
+```
+
+<ProxyServers />
+
+</details>
+
+이제 시작합니다.
+
+```sh
+sudo systemctl enable --now atoll
+```
+
+다른 웹 서버를 사용하지 않으면 Atoll이 HTTPS 인증서를 자동으로 발급받습니다. 모든 데이터는 `/var/lib/atoll`에 저장됩니다.
+
+#### 패스키 만들기 { #create-your-passkey-1 }
+
+처음 시작하면 Atoll이 일회용 설정 링크를 로그에 남깁니다. 다음 명령으로 확인하세요.
+
+```sh
+sudo journalctl -u atoll | grep setup
+```
+
+링크는 `https://alice.example/setup?token=kJ2v…`와 같은 모양입니다. 브라우저에서 열어 이름을 입력하고 패스키를 만드세요. 패스키는 기기에 저장되며 이후 로그인할 때 사용합니다. 비밀번호는 없습니다.
+
+링크는 7일 동안 쓸 수 있습니다. 새 링크가 필요하거나 패스키를 잃어버려 다시 들어가야 할 때는 서버에서 다음 명령을 실행하세요.
+
+```sh
+sudo atoll setup-link
+```
+
+</Tab>
+<Tab for="docker">
+
+#### 실행 { #run-it-2 }
+
+새 디렉터리를 만들어 다음 내용을 `compose.yaml`로 저장하고 `alice.example`을 내 도메인으로 바꾸세요.
+
+```yaml strong="alice.example"
+services:
+  atoll:
+    image: jysperm/atoll
+    restart: unless-stopped
+    ports:
+      - 80:80
+      - 443:443
+    volumes:
+      - atoll:/data
+    environment:
+      ATOLL_DOMAIN: alice.example
+
+volumes:
+  atoll:
+```
+
+<details>
+<summary>Caddy나 nginx 같은 웹 서버를 이미 쓰고 있나요?</summary>
+
+HTTPS는 그 웹 서버에 맡기고, Atoll은 로컬 포트에서 일반 HTTP로 동작하게 하세요. `compose.yaml`에서 80과 443 대신 그 포트를 공개하고 `ATOLL_LISTEN`을 추가합니다.
+
+```yaml strong="127.0.0.1:8080:8080"
+    ports:
+      - 127.0.0.1:8080:8080
+    volumes:
+      - atoll:/data
+    environment:
+      ATOLL_DOMAIN: alice.example
+      ATOLL_LISTEN: 0.0.0.0:8080
+```
+
+<ProxyServers />
+
+</details>
+
+이제 그 디렉터리에서 시작합니다.
+
+```sh
+docker compose up -d
+```
+
+다른 웹 서버를 사용하지 않으면 Atoll이 HTTPS 인증서를 자동으로 발급받습니다. 모든 데이터는 `atoll` 볼륨에 저장됩니다.
+
+#### 패스키 만들기 { #create-your-passkey-2 }
+
+처음 시작하면 Atoll이 일회용 설정 링크를 로그에 남깁니다. 다음 명령으로 확인하세요.
+
+```sh
+docker compose logs atoll | grep setup
+```
+
+링크는 `https://alice.example/setup?token=kJ2v…`와 같은 모양입니다. 브라우저에서 열어 이름을 입력하고 패스키를 만드세요. 패스키는 기기에 저장되며 이후 로그인할 때 사용합니다. 비밀번호는 없습니다.
+
+링크는 7일 동안 쓸 수 있습니다. 새 링크가 필요하거나 패스키를 잃어버려 다시 들어가야 할 때는 다음 명령을 실행하세요.
+
+```sh
+docker compose exec atoll atoll setup-link
+```
+
+</Tab>
+<Tab for="railway">
+
+#### 실행 { #run-it-3 }
+
+<a href={railwayTemplate}>Railway 템플릿</a>으로 Atoll을 배포하고, `ATOLL_DOMAIN`을 묻는 칸에 내 도메인을 입력하세요. 볼륨과 포트는 템플릿이 설정해 줍니다.
+
+서비스가 실행되면 **Settings**의 **Networking**에서 내 도메인을 사용자 지정 도메인으로 추가하고, Railway가 알려 주는 CNAME 레코드를 DNS 제공업체에 등록하세요. HTTPS는 Railway가 처리합니다.
+
+#### 패스키 만들기 { #create-your-passkey-3 }
+
+처음 시작하면 Atoll이 일회용 설정 링크를 로그에 남깁니다. Railway에서 **Deploy Logs**를 열고 `setup`이 있는 줄을 찾으세요.
+
+링크는 `https://alice.example/setup?token=kJ2v…`와 같은 모양입니다. 브라우저에서 열어 이름을 입력하고 패스키를 만드세요. 패스키는 기기에 저장되며 이후 로그인할 때 사용합니다. 비밀번호는 없습니다.
+
+링크는 7일 동안 쓸 수 있습니다. 새 링크가 필요하거나 패스키를 잃어버려 다시 들어가야 할 때는 Railway CLI로 다음 명령을 실행하세요.
+
+```sh
+railway ssh -- atoll setup-link
+```
+
+</Tab>
+<Tab for="fly">
+
+#### 실행 { #run-it-4 }
+
+Fly CLI를 설치하고 `fly auth login`으로 로그인합니다. 새 디렉터리를 만들어 다음 내용을 `fly.toml`로 저장하고 `atoll-alice`, 리전, `alice.example`을 본인의 값으로 바꾸세요.
+
+```toml strong="alice.example"
+app = "atoll-alice"
+primary_region = "sin"
+kill_timeout = "10s"
+
+[build]
+  image = "jysperm/atoll:latest"
+
+[env]
+  ATOLL_DOMAIN = "alice.example"
+  ATOLL_LISTEN = "0.0.0.0:8080"
+  ATOLL_MANAGED_BY = "fly"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "off"
+  auto_start_machines = false
+  min_machines_running = 1
+
+[[http_service.checks]]
+  method = "GET"
+  path = "/.well-known/atoll"
+  interval = "30s"
+  timeout = "5s"
+
+[mounts]
+  source = "atoll"
+  destination = "/data"
+  initial_size = "1gb"
+
+[[vm]]
+  memory = "512mb"
+  cpu_kind = "shared"
+  cpus = 1
+```
+
+이제 앱을 만들고, 머신 한 대에 배포한 다음, 도메인을 추가합니다.
+
+```sh strong="atoll-alice"
+fly apps create atoll-alice
+fly deploy --ha=false
+fly certs add alice.example
+```
+
+`fly certs add`가 출력하는 안내에 따라 DNS를 설정하세요. HTTPS는 Fly.io가 처리하며, 공유 IPv4 주소도 추가 비용 없이 할당됩니다. 모든 데이터는 `atoll` 볼륨에 저장됩니다.
+
+#### 패스키 만들기 { #create-your-passkey-4 }
+
+처음 시작하면 Atoll이 일회용 설정 링크를 로그에 남깁니다. 다음 명령으로 확인하세요.
+
+```sh
+fly logs --no-tail | grep setup
+```
+
+링크는 `https://alice.example/setup?token=kJ2v…`와 같은 모양입니다. 브라우저에서 열어 이름을 입력하고 패스키를 만드세요. 패스키는 기기에 저장되며 이후 로그인할 때 사용합니다. 비밀번호는 없습니다.
+
+링크는 7일 동안 쓸 수 있습니다. 새 링크가 필요하거나 패스키를 잃어버려 다시 들어가야 할 때는 다음 명령을 실행하세요.
+
+```sh
+fly ssh console -C "atoll setup-link"
+```
+
+</Tab>
+</Tabs>
+
+## 업데이트 { #update }
+
+먼저 [백업](#back-up)하세요.
+
+<Tabs>
+<Tab for="binary">
+
+처음과 같은 방법으로 새 버전을 다운로드하고 Atoll을 다시 시작합니다.
+
+```sh
+curl -L -o atoll https://github.com/jysperm/Atoll/releases/latest/download/atoll-linux-$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
+chmod +x atoll
+sudo mv atoll /usr/local/bin/
+sudo systemctl restart atoll
+```
+
+</Tab>
+<Tab for="apt">
+
+Atoll은 시스템과 함께 업데이트되고 자동으로 다시 시작됩니다.
+
+```sh
+sudo apt update && sudo apt upgrade
+```
+
+</Tab>
+<Tab for="dnf">
+
+Atoll은 시스템과 함께 업데이트되고 자동으로 다시 시작됩니다.
+
+```sh
+sudo dnf upgrade
+```
+
+</Tab>
+<Tab for="docker">
+
+`compose.yaml`이 있는 디렉터리에서 실행합니다.
+
+```sh
+docker compose pull && docker compose up -d
+```
+
+</Tab>
+<Tab for="railway">
+
+Railway에서 서비스를 열고 **Redeploy**를 눌러 최신 이미지를 받으세요.
+
+</Tab>
+<Tab for="fly">
+
+`fly.toml`이 있는 디렉터리에서 실행합니다.
+
+```sh
+fly deploy --image jysperm/atoll:latest
+```
+
+</Tab>
+</Tabs>
+
+## Atoll 사용하기 { #use-atoll }
+
+### 팔로우하기 { #follow-someone }
+
+**사람들**을 열고 도메인을 입력하세요. Atoll 프로젝트의 계정인 `atoll.land`나 [커뮤니티 페이지](/community)에 있는 사람부터 시작해도 좋습니다. 팔로우한 사람의 글은 타임라인에 나타나고, 상대방은 내가 팔로우한다는 알림을 받습니다.
+
+내 도메인으로 접속하면 내 페이지가 표시됩니다. 다른 사람에게 도메인을 알려 주면 나를 팔로우할 수 있습니다.
+
+### 탐색 켜기 { #turn-on-discovery }
+
+선택 사항입니다. [탐색](/docs/how-it-works#discovery)을 켜면 참여하는 모든 사람의 공개 게시물을 검색할 수 있고, 내 게시물도 검색됩니다. **탐색**을 열고 켜면 인스턴스가 필요한 로컬 모델을 다운로드하며, 몇 분 걸릴 수 있습니다.
+
+디스크 공간이 수백 MB 필요하고, 작업 중에는 메모리도 그 정도 사용합니다. 아주 작은 서버라면 여유가 있는지 확인하세요.
+
+### AI 어시스턴트 연결하기 { #connect-an-ai-assistant }
+
+선택 사항입니다. **설정**에서 **에이전트 연결**을 선택하고, 표시된 주소를 어시스턴트에 사용자 지정 커넥터나 MCP 서버로 추가하세요. Claude, ChatGPT, Gemini, Grok, Claude Code, Codex 등 MCP를 지원하는 대부분의 어시스턴트에서 쓸 수 있습니다. 추가하면 내 인스턴스로 이동하며, 거기서 연결을 승인하면 됩니다.
+
+어시스턴트는 나와 같은 권한을 가지며, 접근 권한은 언제든지 취소할 수 있습니다.
+
+### 백업 { #back-up }
+
+게시물, 사진, 키, 인증서 등 Atoll의 모든 데이터는 데이터 디렉터리에 있습니다. 백업하려면 Atoll을 중지하고 디렉터리를 복사한 다음 다시 시작하세요. 신원을 증명하는 키가 포함되어 있으므로 백업이 유출되지 않도록 주의하세요.
+
+## 문제가 있나요? { #found-a-problem }
+
+[Atoll users](https://atoll.land/groups/atoll-users) 그룹에 글을 남겨 주세요. Atoll을 사용할 수 없을 정도의 문제라면 <a href={`${repo}/issues`}>GitHub에 이슈를 등록해 주세요</a>.

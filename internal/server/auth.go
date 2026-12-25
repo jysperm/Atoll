@@ -340,6 +340,9 @@ func (s *Server) handleRegisterFinish(w http.ResponseWriter, r *http.Request) {
 				s.log.Warn("setting the name during setup", "error", err)
 			}
 		}
+		if tag := r.URL.Query().Get("language"); languageTag.MatchString(tag) {
+			s.app.SetSetting(ctx, languageKey, tag)
+		}
 		if err := s.startSession(w, r); err != nil {
 			s.fail(w, r, err)
 			return

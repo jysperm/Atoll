@@ -1,6 +1,9 @@
 ---
 // Three ways to arrange a social network. A box is a server, a circle a person.
+import { useLanguage } from '../i18n'
 import { avatarColours } from '../lib/avatar'
+
+const { t } = useLanguage(Astro.url)
 
 const names = ['alice.example', 'bob.example', 'ivy.example', 'mei.example', 'noor.example', 'lena.example', 'sam.example', 'eli.example', 'tomas.example']
 type Point = [number, number]
@@ -11,27 +14,21 @@ const trios: Point[] = [[85, 60], [235, 72], [150, 172]]
 const own: Point[] = [[160, 112], [72, 50], [158, 30], [248, 54], [44, 122], [276, 130], [92, 188], [176, 194], [250, 198]]
 const networks = [
   {
-    title: 'One company',
-    text: 'X, Instagram, Facebook. Everyone is on the company’s servers, and the company decides for all of them.',
     servers: [[160, 110, 176, 168]],
     links: [],
     people: grid(112, 62, 48, 48),
   },
   {
-    title: 'Many shared servers',
-    text: 'Mastodon. You pick a server, and its administrators look after your account. If you move to another one, your posts stay behind.',
     servers: trios.map(([x, y]) => [x, y, 112, 68]),
     links: [[0, 1], [1, 2], [0, 2]].map(([a, b]) => [trios[a], trios[b]]),
     people: trios.flatMap(([x, y]) => [[x - 34, y], [x, y], [x + 34, y]] as Point[]),
   },
   {
-    title: 'Your own instance',
-    text: 'Atoll. You run it yourself. Nobody else controls your account, so nobody else can suspend it.',
     servers: own.map(([x, y]) => [x, y, 42, 42]),
     links: [[0, 1], [0, 2], [0, 3], [0, 4], [0, 7], [1, 2], [3, 5], [5, 8], [7, 8], [4, 6], [6, 7], [0, 5]].map(([a, b]) => [own[a], own[b]]),
     people: own,
   },
-] as { title: string; text: string; servers: number[][]; links: [Point, Point][]; people: Point[] }[]
+] as { servers: number[][]; links: [Point, Point][]; people: Point[] }[]
 ---
 
 <div class="networks">
@@ -60,8 +57,8 @@ const networks = [
           ))}
         </svg>
         <figcaption>
-          <h3>{network.title}</h3>
-          <p>{network.text}</p>
+          <h3>{t.networks[n].title}</h3>
+          <p>{t.networks[n].text}</p>
         </figcaption>
       </figure>
     ))

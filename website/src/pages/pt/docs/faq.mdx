@@ -1,0 +1,155 @@
+---
+layout: ../../../layouts/Docs.astro
+title: Perguntas frequentes
+description: Dúvidas comuns sobre o Atoll.
+---
+
+import { repo } from '../../../lib/links'
+
+## O básico { #the-basics }
+
+### Preciso ter meu próprio servidor? { #do-i-have-to-run-a-server }
+
+Sim. O Atoll foi projetado para que cada pessoa tenha sua própria instância, então não existe uma compartilhada onde se cadastrar. Um servidor Linux dos mais básicos já basta, e você também pode implantar no Railway ou no Fly.io. [A instalação](/docs/getting-started) leva alguns minutos.
+
+### É pago? { #what-does-it-cost }
+
+O Atoll é gratuito. Você só paga o domínio e o servidor.
+
+## Outras redes { #other-networks }
+
+### Qual é a diferença para o Mastodon? { #how-is-it-different-from-mastodon }
+
+O Mastodon é formado por muitos servidores, normalmente com vários usuários em cada um. Os administradores do seu servidor podem ver seus posts privados, limitar com quais outros servidores você se comunica e encerrar sua conta. No Atoll há uma só pessoa por instância: quem administra é você.
+
+Dá para manter um servidor do Mastodon só para você, mas ele foi feito para comunidades e exige vários serviços. O Atoll foi feito para uma só pessoa e é um único programa.
+
+### Qual é a diferença para o Bluesky? { #how-is-it-different-from-bluesky }
+
+O Bluesky permite escolher em que servidor ficam seus dados e usar seu domínio como nome de usuário, mas o que você vê ainda passa por grandes serviços que reúnem os posts de todo mundo. Como a rede inteira gira em torno desse fluxo público, os posts são públicos por definição e levam uma assinatura digital para que terceiros possam verificar as cópias.
+
+No Atoll, sua instância busca os posts diretamente de quem você segue, sem intermediários, e por isso posts e grupos privados são recursos nativos. Os posts também não são assinados: só vale o que está no domínio do autor. Depois que você exclui algo, ninguém consegue provar que uma cópia guardada em outro lugar é sua.
+
+### Posso seguir pessoas do Mastodon, do Bluesky ou do X? { #can-i-follow-people-on-mastodon-bluesky-or-x }
+
+Não, só dá para seguir outras instâncias do Atoll. Mas qualquer pessoa pode assinar seus posts públicos em um leitor de RSS, e blogs compatíveis com Webmention podem responder a eles.
+
+### Posso comprovar que minhas contas em outros sites são minhas? { #can-i-show-that-my-accounts-elsewhere-are-mine }
+
+Sim. Adicione os links nas informações do seu perfil e coloque seu domínio do Atoll no perfil de cada site: o link aparecerá como verificado. Funciona com GitHub, GitLab, Mastodon e Threads; basta informar o domínio no campo de site.
+
+No seu próprio site, coloque um link para o seu domínio com `rel="me"`. O Atoll usa o mesmo atributo nos links das suas informações, então dois domínios do Atoll que apontam um para o outro também ficam verificados.
+
+## Privacidade e controle { #privacy-and-control }
+
+### Quem pode ler meus posts privados? { #who-can-read-my-private-posts }
+
+Só as pessoas que você escolher. Os posts vão por conexões criptografadas direto da sua instância para a delas, sem passar por terceiros.
+
+Imagens e outros arquivos ainda não têm controle de acesso: quem tiver o endereço exato de um arquivo consegue abri-lo, embora seja impossível adivinhar esse endereço.
+
+### O que eu excluo some de verdade? { #can-i-really-delete-something }
+
+Depois da exclusão, ninguém consegue mais obter o conteúdo da sua instância, embora ela guarde uma cópia oculta para você. As instâncias que já o tinham ficam sabendo na próxima vez que buscarem novidades, e o Atoll apaga a cópia delas também.
+
+Como em qualquer rede, não dá para impedir que alguém guarde por conta própria o que já recebeu. Mas os posts do Atoll não são assinados: sem o original, ninguém consegue provar que uma cópia é mesmo sua.
+
+### Minha conta pode ser suspensa? { #can-someone-else-shut-me-out }
+
+Ninguém administra o Atoll como um todo, então ninguém pode suspender você. Você ainda precisa de um registrador de domínio e de uma hospedagem, mas pode trocar os dois sem perder nada, desde que mantenha o domínio.
+
+### O que fazer se alguém me assediar? { #what-if-someone-bothers-me }
+
+Você pode ocultar as respostas dessa pessoa nos seus posts. Menções de sites fora do Atoll só aparecem depois da sua aprovação. Ainda não é possível bloquear alguém por completo.
+
+### Posso ver quem me segue? { #can-i-see-who-follows-me }
+
+Sim, e os outros também podem. Os seguidores são públicos por padrão, para que qualquer pessoa possa conferir se o número é real. Também dá para seguir discretamente: nesse caso você não recebe aviso, e a pessoa não aparece no número nem na lista.
+
+### O Atoll me rastreia ou coleta estatísticas? { #does-atoll-track-me-or-send-analytics-about-me }
+
+Não. O Atoll não tem nenhum código de análise, telemetria ou rastreamento, e sua instância não envia nenhum dado seu para nós nem para terceiros.
+
+A página Estatísticas também não coleta nada a mais: os números são calculados a partir das requisições que as outras instâncias fazem para buscar seus posts.
+
+## Descobrir { #discovery }
+
+### Posso buscar em todo o Atoll? { #can-i-search-all-of-atoll }
+
+Com o Descobrir, um recurso opcional, você pode buscar nos posts públicos de todas as instâncias participantes. Descreva o que procura: a busca é pelo significado, não por palavras-chave, então uma busca em português também encontra posts em chinês ou tailandês.
+
+### Quem cuida da busca? { #who-runs-the-search }
+
+Ninguém em particular. Cada instância participante guarda uma parte do índice e responde às buscas das outras. Os resultados são ordenados só por relevância, e não dá para pagar para aparecer antes. Mais detalhes em [Como o Atoll funciona](/docs/how-it-works#discovery).
+
+### Meus posts vão aparecer nas buscas? { #can-my-posts-be-found }
+
+Só se você ativar o Descobrir na sua instância, e nesse caso todos os posts públicos aparecem. Os que não são públicos nunca entram no índice. Se você desativar, seus posts saem do índice em até uma semana.
+
+### Os outros podem ver o que eu busco? { #can-others-see-what-i-search-for }
+
+Ninguém vê o texto da busca, seu nome nem seu domínio. As instâncias que respondem recebem uma sequência de números que representa o significado da busca e veem o endereço IP do seu servidor. Com uma análise detalhada, daria para deduzir o assunto aproximado.
+
+## Manutenção { #running-it }
+
+### O que acontece se minha instância sair do ar? { #what-happens-when-my-instance-is-down }
+
+O que os outros já receberam não é afetado, e eles recebem o que faltou quando ela voltar. Enquanto isso, sua página e sua timeline ficam indisponíveis.
+
+### E se eu perder meu domínio? { #what-if-i-lose-my-domain }
+
+O domínio é sua identidade no Atoll. Perdê-lo é como perder o número de telefone: as pessoas teriam de seguir seu novo domínio. Seus posts continuam na sua instância. Recomendamos ativar a renovação automática.
+
+### Posso mudar de domínio depois? { #can-i-change-my-domain-later }
+
+Sim. Seus seguidores recebem um aviso com a opção de seguir o novo domínio. Seguidores, grupos e posts não são transferidos automaticamente, então é melhor escolher desde o começo um domínio que você queira manter.
+
+### Posso usar um domínio que já tem um site? { #can-i-use-a-domain-that-already-has-a-website }
+
+O Atoll precisa de um domínio só para ele, então o mais simples é usar um subdomínio.
+
+Se o seu domínio principal já tem um site ou blog, estas são escolhas comuns:
+
+- **Contas pessoais**: `atoll.`, `social.`, `notes.`, `me.` ou `feed.` (por exemplo, `atoll.alice.example`).
+- **Produtos e equipes**: `team.`, `hq.` ou `news.` (por exemplo, `team.acme.example`).
+
+Se quiser que quem procurar seu domínio principal encontre o subdomínio automaticamente, sirva um arquivo JSON estático em `https://alice.example/.well-known/atoll`:
+
+```json
+{
+  "atoll": 1,
+  "redirect_to": "atoll.alice.example"
+}
+```
+
+Se ainda assim quiser dividir o domínio principal com um site existente, inicie o Atoll com `--profile-path /profile` para tirar sua página de `/` e separe os caminhos no seu proxy reverso. Continuamos recomendando um subdomínio, já que o Atoll usa vários caminhos de primeiro nível.
+
+### E se eu perder minha chave de acesso? { #what-if-i-lose-my-passkey }
+
+Execute `atoll setup-link` no servidor para receber um link e criar outra. O comando completo está em [Primeiros passos](/docs/getting-started#set-it-up).
+
+### Várias pessoas podem usar a mesma instância? { #can-several-people-share-one-instance }
+
+Não, cada instância é de uma só pessoa. Mas você pode rodar várias no mesmo servidor, cada uma com seu domínio e seu diretório de dados, atrás de um [proxy reverso](/docs/getting-started#set-it-up).
+
+## No dia a dia { #using-it }
+
+### Como encontro outras pessoas? { #how-do-i-find-people }
+
+Peça o domínio delas ou veja com quem as pessoas que você segue conversam. A [página da comunidade](/community) também mostra algumas pessoas. Com o [Descobrir](#discovery) ativado, você pode buscar um assunto de seu interesse e ver quem escreve sobre ele.
+
+### Por que posts novos não aparecem na hora? { #why-doesnt-a-new-post-show-up-right-away }
+
+Sua instância verifica a cada poucos minutos se quem você segue publicou algo novo. Já as respostas, menções e reações que você recebe chegam na hora.
+
+### Existe um aplicativo para celular? { #is-there-a-mobile-app }
+
+Ainda não, mas a interface web também funciona no celular.
+
+### Posso importar meus posts antigos? { #can-i-bring-my-old-posts }
+
+Não há um botão de importação, mas um assistente de IA conectado à sua instância pode fazer isso, mantendo as datas originais. Você também pode escrever um script com a <a href={`${repo}/blob/main/API.md`}>API</a>.
+
+### O Atoll usa IA? { #does-atoll-use-ai }
+
+Você decide. Dá para conectar seu próprio assistente de IA via MCP para publicar, organizar a timeline ou importar conteúdo. Com o Descobrir ativado, um modelo local no seu próprio servidor interpreta o conteúdo dos posts. O Atoll não envia nenhum dado para empresas de IA.

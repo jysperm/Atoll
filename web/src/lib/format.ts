@@ -1,25 +1,47 @@
+import { language, t } from './i18n'
 import type { Person, Post } from './types'
 
 const day = 86_400_000
 
-// timeAgo is the short form shown beside a post: "now", "5m", "3h", "Dec 3".
-export function timeAgo(iso: string, now = Date.now()): string {
+// What dates follow. Thai would count years from the Buddhist era, but the year
+// of a birthday is entered in the common one.
+export const dateTag = () => (language === 'th' ? 'th-u-ca-gregory' : language)
+
+type Ago = { unit: 'now' } | { unit: 'minutes' | 'hours' | 'days'; n: number } | { unit: 'date'; date: string }
+
+function ago(iso: string, now: number): Ago | undefined {
   const then = new Date(iso).getTime()
-  if (Number.isNaN(then)) return ''
+  if (Number.isNaN(then)) return undefined
   const diff = now - then
-  if (diff < 45_000) return 'now'
-  if (diff < 3_600_000) return `${Math.max(1, Math.round(diff / 60_000))}m`
-  if (diff < day) return `${Math.round(diff / 3_600_000)}h`
-  if (diff < 7 * day) return `${Math.round(diff / day)}d`
+  if (diff < 45_000) return { unit: 'now' }
+  if (diff < 3_600_000) return { unit: 'minutes', n: Math.max(1, Math.round(diff / 60_000)) }
+  if (diff < day) return { unit: 'hours', n: Math.round(diff / 3_600_000) }
+  if (diff < 7 * day) return { unit: 'days', n: Math.round(diff / day) }
   const date = new Date(then)
   const sameYear = date.getFullYear() === new Date(now).getFullYear()
-  return date.toLocaleDateString('en', { month: 'short', day: 'numeric', year: sameYear ? undefined : 'numeric' })
+  return { unit: 'date', date: date.toLocaleDateString(dateTag(), { month: 'short', day: 'numeric', year: sameYear ? undefined : 'numeric' }) }
+}
+
+// timeAgo is the short form shown beside a post: "now", "5m", "3h", "Dec 3".
+export function timeAgo(iso: string, now = Date.now()): string {
+  const at = ago(iso, now)
+  if (!at) return ''
+  return at.unit === 'now' ? t.time.now : at.unit === 'date' ? at.date : t.time[at.unit](at.n)
+}
+
+// timeSince is the same as part of a sentence: "just now", "5m ago", "on Dec 3".
+export function timeSince(iso: string, now = Date.now()): string {
+  const at = ago(iso, now)
+  if (!at) return ''
+  if (at.unit === 'now') return t.time.justNow
+  if (at.unit === 'date') return t.time.onDate(at.date)
+  return { minutes: t.time.minutesAgo, hours: t.time.hoursAgo, days: t.time.daysAgo }[at.unit](at.n)
 }
 
 export function fullTime(iso: string): string {
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return ''
-  return date.toLocaleString('en', { dateStyle: 'medium', timeStyle: 'short' })
+  return date.toLocaleString(dateTag(), { dateStyle: 'medium', timeStyle: 'short' })
 }
 
 export function displayName(person: Person): string {
@@ -29,9 +51,7 @@ export function displayName(person: Person): string {
 // names joins people as "Hana, Mara and 6 others".
 export function names(people: Person[], shown = 2): string {
   const list = people.map(displayName)
-  if (list.length > shown + 1) return `${list.slice(0, shown).join(', ')} and ${list.length - shown} others`
-  if (list.length < 2) return list.join('')
-  return `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`
+  return list.length > shown + 1 ? t.common.andOthers(list.slice(0, shown), list.length - shown) : t.common.list(list)
 }
 
 // Two hues and a lightness that stay the same for a domain. Lightness varies
@@ -139,10 +159,6 @@ export function plainText(post: Pick<Post, 'content' | 'html'>): string {
   return (doc.body.textContent ?? '').replace(/\s+/g, ' ').trim()
 }
 
-export function plural(n: number, one: string, many = one + 's'): string {
-  return `${n.toLocaleString('en')} ${n === 1 ? one : many}`
-}
-
 // Days such as "2026-12-14", which the server counts in its own time zone.
 export function shiftDay(day: string, n: number): string {
   const date = new Date(day + 'T00:00:00Z')
@@ -151,11 +167,24 @@ export function shiftDay(day: string, n: number): string {
 }
 
 export function formatDay(day: string, year = false): string {
-  return new Date(day + 'T00:00:00Z').toLocaleDateString('en', { month: 'short', day: 'numeric', year: year ? 'numeric' : undefined, timeZone: 'UTC' })
+  return new Date(day + 'T00:00:00Z').toLocaleDateString(dateTag(), { month: 'short', day: 'numeric', year: year ? 'numeric' : undefined, timeZone: 'UTC' })
 }
 
 export function count(n: number): string {
-  return n < 10_000 ? n.toLocaleString('en') : n.toLocaleString('en', { notation: 'compact', maximumFractionDigits: 1 })
+  return n < 10_000 ? n.toLocaleString(language) : n.toLocaleString(language, { notation: 'compact', maximumFractionDigits: 1 })
+}
+
+// A birthday in words, with the month in full.
+export function longDay(month: number, day: number, year?: number): string {
+  const date = new Date(Date.UTC(2000, month - 1, day))
+  if (year) date.setUTCFullYear(year)
+  return date.toLocaleDateString(language === 'en' ? 'en-GB' : dateTag(), { month: 'long', day: 'numeric', year: year ? 'numeric' : undefined, timeZone: 'UTC' })
+}
+
+// For a narrow menu. Thai names are long, and mostly written short.
+export function monthNames(): string[] {
+  const month = language === 'th' ? 'short' : 'long'
+  return Array.from({ length: 12 }, (_, i) => new Date(Date.UTC(2000, i)).toLocaleDateString(dateTag(), { month, timeZone: 'UTC' }))
 }
 
 export function cx(...parts: (string | false | null | undefined)[]): string {

@@ -1,0 +1,436 @@
+---
+layout: ../../../layouts/Docs.astro
+title: Primeiros passos
+description: Baixe, instale e configure sua própria instância do Atoll.
+tocDepth: 3
+---
+
+import ProxyServers from '../../../components/proxy/pt.mdx'
+import Tab from '../../../components/Tab.astro'
+import Tabs from '../../../components/Tabs.astro'
+import { railwayTemplate, releases, repo } from '../../../lib/links'
+
+O Atoll é um programa que roda no seu próprio servidor. Se você já tem um domínio, a instalação leva alguns minutos. Para conhecer antes, visite nossas duas contas de demonstração: [Alice](https://alice.atoll.land/) e [小明](https://xiaoming.atoll.land/).
+
+## Instalação { #install }
+
+### O que você precisa { #what-you-need }
+
+- **Um domínio.** Um subdomínio também serve. Neste guia, usamos `alice.example` como exemplo.
+- **Um lugar para rodar:** um pequeno servidor Linux seu (sempre ligado e com as portas 80 e 443 livres) ou um serviço de hospedagem como Railway ou Fly.io.
+
+O domínio é a sua identidade no Atoll, e as outras instâncias identificam você por ele, então escolha um que queira manter. O Atoll usa o domínio inteiro: se você já tem um site nele, [use um subdomínio](/docs/faq#can-i-use-a-domain-that-already-has-a-website).
+
+Se for usar seu próprio servidor, aponte o DNS do domínio para ele desde já, porque a mudança pode demorar um pouco para valer.
+
+### Colocar no ar { #set-it-up }
+
+<Tabs>
+<Tab for="binary">
+
+#### Baixar { #download }
+
+Baixe o Atoll na <a href={releases}>página de versões</a>. Em um servidor Linux comum, fica assim:
+
+```sh
+curl -L -o atoll https://github.com/jysperm/Atoll/releases/latest/download/atoll-linux-$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
+chmod +x atoll
+sudo mv atoll /usr/local/bin/
+```
+
+<details id="try-it-on-your-own-computer">
+<summary>Ainda não tem servidor? Experimente no seu computador</summary>
+
+Baixe o arquivo para o seu computador na <a href={releases}>página de versões</a>. Estes comandos rodam as instâncias de duas pessoas na mesma máquina, sem login:
+
+```sh
+atoll --debug-localhost --debug-no-auth --data alice --domain localhost:8081 --listen 127.0.0.1:8081
+atoll --debug-localhost --debug-no-auth --data bob --domain localhost:8082 --listen 127.0.0.1:8082
+```
+
+Execute cada um em seu próprio terminal, abra `http://localhost:8081/login` e siga `localhost:8082`. Nunca use essas opções na internet, pois qualquer pessoa poderia entrar no seu lugar.
+
+</details>
+
+#### Rodar { #run-it }
+
+Na maioria dos servidores Linux, o systemd pode iniciar o Atoll e mantê-lo rodando. Salve isto como `/etc/systemd/system/atoll.service` e troque `alice.example` pelo seu domínio:
+
+```ini strong="alice.example"
+[Unit]
+Description=Atoll
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/atoll --domain alice.example --data /var/lib/atoll
+DynamicUser=yes
+StateDirectory=atoll
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+```
+
+<details>
+<summary>Já tem um servidor web, como Caddy ou nginx?</summary>
+
+Deixe o HTTPS com ele e faça o Atoll atender em HTTP simples em uma porta local. No arquivo acima, acrescente `--listen` à linha `ExecStart`:
+
+```ini strong="--listen 127.0.0.1:8080"
+ExecStart=/usr/local/bin/atoll --listen 127.0.0.1:8080 --domain alice.example --data /var/lib/atoll
+```
+
+<ProxyServers />
+
+</details>
+
+Depois, inicie:
+
+```sh
+sudo systemctl enable --now atoll
+```
+
+Se você não usar outro servidor web, o Atoll obtém um certificado HTTPS automaticamente. Todos os dados ficam em `/var/lib/atoll`.
+
+#### Criar sua chave de acesso { #create-your-passkey }
+
+Na primeira vez que inicia, o Atoll grava no log um link de configuração de uso único. Para vê-lo:
+
+```sh
+sudo journalctl -u atoll | grep setup
+```
+
+O link é parecido com `https://alice.example/setup?token=kJ2v…`. Abra-o no navegador, digite seu nome e crie uma chave de acesso. A chave fica no seu dispositivo e é com ela que você entra dali em diante. Não há senha.
+
+O link vale por sete dias. Para gerar outro, ou para voltar a entrar caso perca sua chave de acesso, execute isto no servidor:
+
+```sh
+sudo atoll setup-link --domain alice.example --data /var/lib/atoll
+```
+
+</Tab>
+<Tab for="apt dnf">
+
+#### Instalar { #install-1 }
+
+Adicione nosso repositório e instale o Atoll a partir dele.
+
+</Tab>
+<Tab for="apt">
+
+```sh
+sudo curl -fsSLo /etc/apt/keyrings/atoll.asc https://releases.atoll.land/atoll.asc
+echo "deb [signed-by=/etc/apt/keyrings/atoll.asc] https://releases.atoll.land/apt stable main" | sudo tee /etc/apt/sources.list.d/atoll.list
+sudo apt update && sudo apt install atoll
+```
+
+</Tab>
+<Tab for="dnf">
+
+```sh
+sudo curl -fsSLo /etc/yum.repos.d/atoll.repo https://releases.atoll.land/rpm/atoll.repo
+sudo dnf install atoll
+```
+
+Quando o dnf perguntar, aceite a chave que assina nossos pacotes.
+
+</Tab>
+<Tab for="apt dnf">
+
+O Atoll é instalado como um serviço do sistema, e as atualizações chegam pelo gerenciador de pacotes, junto com as demais.
+
+#### Rodar { #run-it-1 }
+
+Defina seu domínio em `/etc/default/atoll`:
+
+```ini strong="alice.example"
+ATOLL_DOMAIN=alice.example
+```
+
+<details>
+<summary>Já tem um servidor web, como Caddy ou nginx?</summary>
+
+Deixe o HTTPS com ele e faça o Atoll atender em HTTP simples em uma porta local. Acrescente esta linha a `/etc/default/atoll`:
+
+```ini
+ATOLL_LISTEN=127.0.0.1:8080
+```
+
+<ProxyServers />
+
+</details>
+
+Depois, inicie:
+
+```sh
+sudo systemctl enable --now atoll
+```
+
+Se você não usar outro servidor web, o Atoll obtém um certificado HTTPS automaticamente. Todos os dados ficam em `/var/lib/atoll`.
+
+#### Criar sua chave de acesso { #create-your-passkey-1 }
+
+Na primeira vez que inicia, o Atoll grava no log um link de configuração de uso único. Para vê-lo:
+
+```sh
+sudo journalctl -u atoll | grep setup
+```
+
+O link é parecido com `https://alice.example/setup?token=kJ2v…`. Abra-o no navegador, digite seu nome e crie uma chave de acesso. A chave fica no seu dispositivo e é com ela que você entra dali em diante. Não há senha.
+
+O link vale por sete dias. Para gerar outro, ou para voltar a entrar caso perca sua chave de acesso, execute isto no servidor:
+
+```sh
+sudo atoll setup-link
+```
+
+</Tab>
+<Tab for="docker">
+
+#### Rodar { #run-it-2 }
+
+Salve isto como `compose.yaml` em um diretório separado e troque `alice.example` pelo seu domínio:
+
+```yaml strong="alice.example"
+services:
+  atoll:
+    image: jysperm/atoll
+    restart: unless-stopped
+    ports:
+      - 80:80
+      - 443:443
+    volumes:
+      - atoll:/data
+    environment:
+      ATOLL_DOMAIN: alice.example
+
+volumes:
+  atoll:
+```
+
+<details>
+<summary>Já tem um servidor web, como Caddy ou nginx?</summary>
+
+Deixe o HTTPS com ele e faça o Atoll atender em HTTP simples em uma porta local. No `compose.yaml`, publique essa porta em vez da 80 e da 443 e acrescente `ATOLL_LISTEN`:
+
+```yaml strong="127.0.0.1:8080:8080"
+    ports:
+      - 127.0.0.1:8080:8080
+    volumes:
+      - atoll:/data
+    environment:
+      ATOLL_DOMAIN: alice.example
+      ATOLL_LISTEN: 0.0.0.0:8080
+```
+
+<ProxyServers />
+
+</details>
+
+Depois, inicie nesse diretório:
+
+```sh
+docker compose up -d
+```
+
+Se você não usar outro servidor web, o Atoll obtém um certificado HTTPS automaticamente. Todos os dados ficam no volume `atoll`.
+
+#### Criar sua chave de acesso { #create-your-passkey-2 }
+
+Na primeira vez que inicia, o Atoll grava no log um link de configuração de uso único. Para vê-lo:
+
+```sh
+docker compose logs atoll | grep setup
+```
+
+O link é parecido com `https://alice.example/setup?token=kJ2v…`. Abra-o no navegador, digite seu nome e crie uma chave de acesso. A chave fica no seu dispositivo e é com ela que você entra dali em diante. Não há senha.
+
+O link vale por sete dias. Para gerar outro, ou para voltar a entrar caso perca sua chave de acesso:
+
+```sh
+docker compose exec atoll atoll setup-link
+```
+
+</Tab>
+<Tab for="railway">
+
+#### Rodar { #run-it-3 }
+
+Implante o Atoll a partir do nosso <a href={railwayTemplate}>modelo no Railway</a> e, quando for pedido o `ATOLL_DOMAIN`, digite seu domínio. O modelo configura o volume e a porta para você.
+
+Quando o serviço estiver rodando, abra **Settings** e, em **Networking**, adicione seu domínio como domínio personalizado. Depois crie no seu provedor de DNS o registro CNAME que o Railway indicar. O Railway cuida do HTTPS.
+
+#### Criar sua chave de acesso { #create-your-passkey-3 }
+
+Na primeira vez que inicia, o Atoll grava no log um link de configuração de uso único. Abra **Deploy Logs** no Railway e procure a linha com `setup`.
+
+O link é parecido com `https://alice.example/setup?token=kJ2v…`. Abra-o no navegador, digite seu nome e crie uma chave de acesso. A chave fica no seu dispositivo e é com ela que você entra dali em diante. Não há senha.
+
+O link vale por sete dias. Para gerar outro, ou para voltar a entrar caso perca sua chave de acesso, execute isto com a CLI do Railway:
+
+```sh
+railway ssh -- atoll setup-link
+```
+
+</Tab>
+<Tab for="fly">
+
+#### Rodar { #run-it-4 }
+
+Instale a CLI do Fly e entre com `fly auth login`. Salve isto como `fly.toml` em um diretório separado e troque `atoll-alice`, a região e `alice.example` pelos seus:
+
+```toml strong="alice.example"
+app = "atoll-alice"
+primary_region = "sin"
+kill_timeout = "10s"
+
+[build]
+  image = "jysperm/atoll:latest"
+
+[env]
+  ATOLL_DOMAIN = "alice.example"
+  ATOLL_LISTEN = "0.0.0.0:8080"
+  ATOLL_MANAGED_BY = "fly"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "off"
+  auto_start_machines = false
+  min_machines_running = 1
+
+[[http_service.checks]]
+  method = "GET"
+  path = "/.well-known/atoll"
+  interval = "30s"
+  timeout = "5s"
+
+[mounts]
+  source = "atoll"
+  destination = "/data"
+  initial_size = "1gb"
+
+[[vm]]
+  memory = "512mb"
+  cpu_kind = "shared"
+  cpus = 1
+```
+
+Depois, crie o aplicativo, implante-o em uma única máquina e adicione seu domínio:
+
+```sh strong="atoll-alice"
+fly apps create atoll-alice
+fly deploy --ha=false
+fly certs add alice.example
+```
+
+Siga as instruções de DNS que o `fly certs add` mostrar. O Fly.io cuida do HTTPS e atribui um endereço IPv4 compartilhado sem custo adicional. Todos os dados ficam no volume `atoll`.
+
+#### Criar sua chave de acesso { #create-your-passkey-4 }
+
+Na primeira vez que inicia, o Atoll grava no log um link de configuração de uso único. Para vê-lo:
+
+```sh
+fly logs --no-tail | grep setup
+```
+
+O link é parecido com `https://alice.example/setup?token=kJ2v…`. Abra-o no navegador, digite seu nome e crie uma chave de acesso. A chave fica no seu dispositivo e é com ela que você entra dali em diante. Não há senha.
+
+O link vale por sete dias. Para gerar outro, ou para voltar a entrar caso perca sua chave de acesso:
+
+```sh
+fly ssh console -C "atoll setup-link"
+```
+
+</Tab>
+</Tabs>
+
+## Atualização { #update }
+
+Antes de tudo, faça um [backup](#back-up).
+
+<Tabs>
+<Tab for="binary">
+
+Baixe a nova versão do mesmo jeito que antes e reinicie o Atoll:
+
+```sh
+curl -L -o atoll https://github.com/jysperm/Atoll/releases/latest/download/atoll-linux-$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
+chmod +x atoll
+sudo mv atoll /usr/local/bin/
+sudo systemctl restart atoll
+```
+
+</Tab>
+<Tab for="apt">
+
+O Atoll é atualizado com o resto do sistema e reinicia sozinho:
+
+```sh
+sudo apt update && sudo apt upgrade
+```
+
+</Tab>
+<Tab for="dnf">
+
+O Atoll é atualizado com o resto do sistema e reinicia sozinho:
+
+```sh
+sudo dnf upgrade
+```
+
+</Tab>
+<Tab for="docker">
+
+No diretório onde está o `compose.yaml`:
+
+```sh
+docker compose pull && docker compose up -d
+```
+
+</Tab>
+<Tab for="railway">
+
+Abra seu serviço no Railway e clique em **Redeploy** para baixar a imagem mais recente.
+
+</Tab>
+<Tab for="fly">
+
+No diretório onde está o `fly.toml`:
+
+```sh
+fly deploy --image jysperm/atoll:latest
+```
+
+</Tab>
+</Tabs>
+
+## Usar o Atoll { #use-atoll }
+
+### Siga alguém { #follow-someone }
+
+Abra **Pessoas** e digite um domínio. Você pode começar por `atoll.land`, a conta do próprio projeto, ou por alguém da [página da comunidade](/community). Os posts dessa pessoa aparecem na sua timeline, e ela recebe um aviso de que você a segue.
+
+Sua página abre direto no seu domínio. Passe-o para outras pessoas para que possam seguir você.
+
+### Ative o Descobrir { #turn-on-discovery }
+
+É opcional. O [Descobrir](/docs/how-it-works#discovery) permite buscar posts públicos de todo mundo que participa, e permite que encontrem os seus. Abra **Descobrir** e ative. Sua instância vai baixar o modelo local que ele usa, o que pode levar alguns minutos.
+
+Ele precisa de algumas centenas de megabytes de disco e mais ou menos o mesmo de memória enquanto trabalha. Se o seu servidor for muito pequeno, confira se há espaço suficiente.
+
+### Conecte um assistente de IA { #connect-an-ai-assistant }
+
+É opcional. Em **Configurações**, escolha **Conectar um agente** e adicione o endereço mostrado ao seu assistente, como conector personalizado ou servidor MCP. Funciona com Claude, ChatGPT, Gemini, Grok, Claude Code, Codex e a maioria dos assistentes compatíveis com MCP. O assistente leva você até a sua instância para aprovar a conexão.
+
+O assistente tem as mesmas permissões que você, e você pode revogar o acesso quando quiser.
+
+### Faça backup { #back-up }
+
+Todos os dados do Atoll ficam no diretório de dados: posts, imagens, chaves e certificados. Para fazer backup, pare o Atoll, copie o diretório e inicie o Atoll de novo. O diretório contém a chave que comprova sua identidade, então não deixe a cópia ao alcance de ninguém.
+
+## Encontrou um problema? { #found-a-problem }
+
+Publique no grupo [Atoll users](https://atoll.land/groups/atoll-users). Se o problema impede você de usar o Atoll, <a href={`${repo}/issues`}>abra uma issue no GitHub</a>.

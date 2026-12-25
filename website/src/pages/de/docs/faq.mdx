@@ -1,0 +1,155 @@
+---
+layout: ../../../layouts/Docs.astro
+title: FAQ
+description: Häufige Fragen zu Atoll.
+---
+
+import { repo } from '../../../lib/links'
+
+## Grundlegendes { #the-basics }
+
+### Brauche ich einen eigenen Server? { #do-i-have-to-run-a-server }
+
+Ja. Atoll ist so ausgelegt, dass jede Person ihre eigene Instanz betreibt. Eine gemeinsame, bei der man sich registrieren kann, gibt es deshalb nicht. Ein Linux-Server der günstigsten Klasse reicht aus, und auch auf Railway oder Fly.io lässt sich Atoll betreiben. [Die Installation](/docs/getting-started) dauert ein paar Minuten.
+
+### Kostet Atoll etwas? { #what-does-it-cost }
+
+Nein, Atoll ist kostenlos. Du zahlst nur für Domain und Server.
+
+## Andere Netzwerke { #other-networks }
+
+### Was ist anders als bei Mastodon? { #how-is-it-different-from-mastodon }
+
+Mastodon besteht aus vielen Servern mit meist vielen Nutzern. Die Admins deines Servers können deine privaten Beiträge sehen, die Verbindung zu anderen Servern einschränken und dein Konto schließen. Bei Atoll gibt es nur eine Person pro Instanz: Admin bist du selbst.
+
+Du kannst zwar auch einen Mastodon-Server nur für dich betreiben, doch Mastodon ist für Communitys gedacht und braucht mehrere Dienste. Atoll ist für eine einzelne Person gedacht und besteht aus einem einzigen Programm.
+
+### Was ist anders als bei Bluesky? { #how-is-it-different-from-bluesky }
+
+Bei Bluesky kannst du selbst wählen, auf welchem Server deine Daten liegen, und deine Domain als Benutzernamen verwenden. Was du siehst, läuft aber weiterhin über große Dienste, die die Beiträge aller sammeln. Weil das ganze Netzwerk auf diesem öffentlichen Datenstrom aufbaut, sind Beiträge grundsätzlich öffentlich und digital signiert, damit Dritte Kopien prüfen können.
+
+Bei Atoll ruft deine Instanz Beiträge direkt bei den Menschen ab, denen du folgst, ohne Umweg über Dritte. Deshalb sind private Beiträge und private Gruppen von Haus aus dabei. Beiträge sind auch nicht signiert: Es zählt nur, was unter der eigenen Domain steht. Hast du etwas gelöscht, kann niemand beweisen, dass eine anderswo gespeicherte Kopie von dir stammt.
+
+### Kann ich Leuten auf Mastodon, Bluesky oder X folgen? { #can-i-follow-people-on-mastodon-bluesky-or-x }
+
+Nein, du kannst nur anderen Atoll-Instanzen folgen. Deine öffentlichen Beiträge lassen sich aber mit jedem RSS-Reader abonnieren, und Blogs mit Webmention-Unterstützung können darauf antworten.
+
+### Kann ich nachweisen, dass Konten auf anderen Websites mir gehören? { #can-i-show-that-my-accounts-elsewhere-are-mine }
+
+Ja. Füge die Links in den Angaben deines Profils hinzu und trage im Profil auf der jeweiligen Website deine Atoll-Domain ein. Der Link wird dann als verifiziert angezeigt. Das funktioniert mit GitHub, GitLab, Mastodon und Threads; die Domain gehört dort in das Feld für die Website.
+
+Auf deiner eigenen Website setzt du einen Link zu deiner Domain mit `rel="me"`. Atoll verwendet dasselbe Attribut für die Links in deinen Angaben. Verlinken zwei Atoll-Domains aufeinander, sind sie daher ebenfalls beide verifiziert.
+
+## Privatsphäre und Kontrolle { #privacy-and-control }
+
+### Wer kann meine privaten Beiträge lesen? { #who-can-read-my-private-posts }
+
+Nur die Personen, die du auswählst. Beiträge gehen über verschlüsselte Verbindungen direkt von deiner Instanz zu ihrer, ohne Umweg über Dritte.
+
+Für Bilder und andere Dateien gibt es noch keine Zugriffsbeschränkung: Wer die genaue Adresse einer Datei kennt, kann sie öffnen. Erraten lässt sich diese Adresse nicht.
+
+### Verschwinden gelöschte Beiträge wirklich? { #can-i-really-delete-something }
+
+Nach dem Löschen kann niemand den Beitrag mehr von deiner Instanz abrufen; sie behält nur eine versteckte Kopie für dich. Instanzen, die ihn schon haben, erfahren es bei der nächsten Suche nach Neuem, und Atoll löscht dann auch ihre Kopie.
+
+Wie in jedem Netzwerk lässt sich nicht verhindern, dass jemand etwas bereits Empfangenes selbst abspeichert. Atoll-Beiträge sind aber nicht signiert: Ist das Original gelöscht, kann niemand beweisen, dass eine Kopie wirklich von dir stammt.
+
+### Kann mein Konto gesperrt werden? { #can-someone-else-shut-me-out }
+
+Niemand verwaltet Atoll als Ganzes, also kann dich auch niemand sperren. Einen Domain-Registrar und einen Hoster brauchst du weiterhin, aber beide kannst du ohne Verluste wechseln, solange du die Domain behältst.
+
+### Was kann ich tun, wenn mich jemand belästigt? { #what-if-someone-bothers-me }
+
+Du kannst die Antworten dieser Person unter deinen Beiträgen ausblenden. Erwähnungen von Websites außerhalb von Atoll erscheinen erst, wenn du sie freigibst. Personen vollständig zu blockieren, ist noch nicht möglich.
+
+### Kann ich sehen, wer mir folgt? { #can-i-see-who-follows-me }
+
+Ja, und andere können es auch. Wer wem folgt, ist standardmäßig öffentlich, damit sich die Zahl der Follower überprüfen lässt. Man kann dir auch unbemerkt folgen: Dann bekommst du keine Mitteilung, und die Person erscheint weder in der Zahl noch in der Liste.
+
+### Trackt mich Atoll oder erhebt es Statistiken? { #does-atoll-track-me-or-send-analytics-about-me }
+
+Nein. Atoll enthält keinen Code für Analyse, Telemetrie oder Tracking, und deine Instanz sendet keine Daten über dich an uns oder an Dritte.
+
+Auch die Seite „Statistiken“ erhebt nichts zusätzlich: Ihre Zahlen ergeben sich aus den Anfragen, mit denen andere Instanzen deine Beiträge abrufen.
+
+## Entdecken { #discovery }
+
+### Kann ich ganz Atoll durchsuchen? { #can-i-search-all-of-atoll }
+
+Mit der optionalen Funktion „Entdecken“ kannst du die öffentlichen Beiträge aller teilnehmenden Instanzen durchsuchen. Beschreibe einfach, was du suchst. Gesucht wird nach Bedeutung statt nach Stichwörtern, deshalb findet eine Suche auf Deutsch auch Beiträge auf Chinesisch oder Thai.
+
+### Wer betreibt die Suche? { #who-runs-the-search }
+
+Niemand Bestimmtes. Jede teilnehmende Instanz speichert einen Teil des Index und beantwortet die Suchanfragen der anderen. Die Ergebnisse sind allein nach Relevanz sortiert, bessere Plätze kann man nicht kaufen. Mehr dazu unter [So funktioniert Atoll](/docs/how-it-works#discovery).
+
+### Tauchen meine Beiträge in der Suche auf? { #can-my-posts-be-found }
+
+Nur, wenn du „Entdecken“ auf deiner Instanz einschaltest, dann aber alle öffentlichen. Nicht öffentliche Beiträge kommen nie in den Index. Schaltest du die Funktion aus, verschwinden deine Beiträge innerhalb einer Woche aus dem Index.
+
+### Können andere sehen, wonach ich suche? { #can-others-see-what-i-search-for }
+
+Den Text deiner Suche, deinen Namen und deine Domain sehen sie nicht. Die antwortenden Instanzen erhalten eine Zahlenfolge, die die Bedeutung der Suche wiedergibt, und sehen die IP-Adresse deines Servers. Mit einigem Aufwand ließe sich daraus das ungefähre Thema ableiten.
+
+## Betrieb { #running-it }
+
+### Was passiert, wenn meine Instanz nicht erreichbar ist? { #what-happens-when-my-instance-is-down }
+
+Was andere schon abgerufen haben, bleibt ihnen erhalten, und Neues bekommen sie, sobald deine Instanz wieder läuft. Bis dahin sind deine Seite und deine Timeline nicht erreichbar.
+
+### Was passiert, wenn ich meine Domain verliere? { #what-if-i-lose-my-domain }
+
+Die Domain ist deine Identität auf Atoll. Sie zu verlieren ist, als würdest du deine Telefonnummer verlieren: Die anderen müssten deiner neuen Domain folgen. Deine Beiträge bleiben auf deiner Instanz. Am besten schaltest du die automatische Verlängerung ein.
+
+### Kann ich meine Domain später wechseln? { #can-i-change-my-domain-later }
+
+Ja. Deine Follower erhalten einen Hinweis und können der neuen Domain folgen. Follower, Gruppen und Beiträge werden aber nicht automatisch übernommen. Wähle deshalb am besten gleich eine Domain, die du behalten willst.
+
+### Kann ich eine Domain nutzen, auf der schon eine Website liegt? { #can-i-use-a-domain-that-already-has-a-website }
+
+Atoll braucht eine eigene Domain. Am einfachsten nimmst du eine Subdomain.
+
+Wenn auf deiner Hauptdomain schon eine Website oder ein Blog liegt, sind diese Namen üblich:
+
+- **Persönliche Konten**: `atoll.`, `social.`, `notes.`, `me.` oder `feed.` (zum Beispiel `atoll.alice.example`).
+- **Produkte und Teams**: `team.`, `hq.` oder `news.` (zum Beispiel `team.acme.example`).
+
+Damit man über deine Hauptdomain automatisch zur Subdomain findet, stelle unter `https://alice.example/.well-known/atoll` eine statische JSON-Datei bereit:
+
+```json
+{
+  "atoll": 1,
+  "redirect_to": "atoll.alice.example"
+}
+```
+
+Wenn du die Hauptdomain trotzdem mit einer bestehenden Website teilen willst, starte Atoll mit `--profile-path /profile`, damit deine Profilseite nicht mehr unter `/` liegt, und teile die Pfade in deinem Reverse Proxy auf. Wir empfehlen weiterhin eine Subdomain, da Atoll mehrere Pfade auf oberster Ebene belegt.
+
+### Was passiert, wenn ich meinen Passkey verliere? { #what-if-i-lose-my-passkey }
+
+Führe auf deinem Server `atoll setup-link` aus, dann bekommst du einen Link für einen neuen. Den vollständigen Befehl findest du unter [Erste Schritte](/docs/getting-started#set-it-up).
+
+### Können mehrere Personen dieselbe Instanz nutzen? { #can-several-people-share-one-instance }
+
+Nein, jede Instanz ist für eine Person. Du kannst aber mehrere Instanzen auf einem Server betreiben, jede mit eigener Domain und eigenem Datenverzeichnis, hinter einem [Reverse Proxy](/docs/getting-started#set-it-up).
+
+## Im Alltag { #using-it }
+
+### Wie finde ich andere? { #how-do-i-find-people }
+
+Frag Bekannte nach ihrer Domain, oder schau, mit wem sich die Menschen unterhalten, denen du folgst. Auch auf der [Community-Seite](/community) sind einige aufgeführt. Mit [„Entdecken“](#discovery) kannst du nach Themen suchen, die dich interessieren, und sehen, wer darüber schreibt.
+
+### Warum erscheinen neue Beiträge nicht sofort? { #why-doesnt-a-new-post-show-up-right-away }
+
+Deine Instanz prüft nur alle paar Minuten, ob es Neues von den Menschen gibt, denen du folgst. Antworten, Erwähnungen und Reaktionen, die an dich gehen, kommen dagegen sofort an.
+
+### Gibt es eine App fürs Handy? { #is-there-a-mobile-app }
+
+Noch nicht, aber die Weboberfläche funktioniert auch auf dem Handy.
+
+### Kann ich meine alten Beiträge importieren? { #can-i-bring-my-old-posts }
+
+Eine Importfunktion gibt es nicht, aber ein mit deiner Instanz verbundener KI-Assistent kann das übernehmen und behält dabei das ursprüngliche Datum bei. Du kannst auch selbst ein Skript mit der <a href={`${repo}/blob/main/API.md`}>API</a> schreiben.
+
+### Verwendet Atoll KI? { #does-atoll-use-ai }
+
+Das entscheidest du. Du kannst deinen eigenen KI-Assistenten über MCP verbinden und ihn posten, deine Timeline ordnen oder Inhalte importieren lassen. Schaltest du „Entdecken“ ein, wertet ein lokales Modell auf deinem eigenen Server die Beiträge aus. Atoll sendet keine Daten an KI-Unternehmen.

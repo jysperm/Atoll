@@ -1,9 +1,10 @@
-import { StrictMode } from 'react'
+import { StrictMode, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import './index.css'
 import { ApiError, errorMessage, useSession } from './lib/api'
+import { followInstance, loadLanguage, t } from './lib/i18n'
 import { SideProvider } from './lib/side'
 import { ViewerContext, type Viewer } from './lib/viewer'
 import { OwnerOnly, Panel, SiteLayout } from './components/Layout'
@@ -32,6 +33,10 @@ const queryClient = new QueryClient({
 
 function App() {
   const session = useSession()
+  const owner = session.data?.owner
+  useEffect(() => {
+    if (owner) followInstance()
+  }, [owner])
 
   if (session.isLoading) {
     return (
@@ -42,10 +47,10 @@ function App() {
   }
   if (!session.data) {
     return (
-      <Panel title="Atoll is not answering">
+      <Panel title={t.errors.notAnswering}>
         <ErrorNote>{errorMessage(session.error)}</ErrorNote>
         <Button className="mt-4 w-full" onClick={() => session.refetch()}>
-          Try again
+          {t.errors.tryAgain}
         </Button>
       </Panel>
     )
@@ -102,6 +107,8 @@ function App() {
     </ViewerContext.Provider>
   )
 }
+
+await loadLanguage()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

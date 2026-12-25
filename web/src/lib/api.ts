@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { t } from './i18n'
 import type { Media, Session } from './types'
 
 export class ApiError extends Error {
@@ -20,7 +21,7 @@ async function parse<T>(res: Response): Promise<T> {
   if (!res.ok) {
     const message =
       (body as { error?: string } | undefined)?.error ??
-      (res.status === 429 ? 'Too many requests. Wait a moment and try again.' : `The instance answered ${res.status}.`)
+      (res.status === 429 ? t.errors.tooManyRequests : t.errors.status(res.status))
     throw new ApiError(res.status, message)
   }
   return body as T
@@ -36,7 +37,7 @@ export async function request<T>(method: string, path: string, body?: unknown): 
       body: body === undefined ? undefined : JSON.stringify(body),
     })
   } catch {
-    throw new ApiError(0, 'Could not reach the instance. Check your connection.')
+    throw new ApiError(0, t.errors.unreachable)
   }
   return parse<T>(res)
 }
@@ -54,7 +55,7 @@ export async function upload(file: File, alt = ''): Promise<Media> {
   try {
     res = await fetch('/api/upload', { method: 'POST', credentials: 'same-origin', body: form })
   } catch {
-    throw new ApiError(0, 'The upload did not go through. Check your connection.')
+    throw new ApiError(0, t.errors.upload)
   }
   return parse<Media>(res)
 }
@@ -80,5 +81,5 @@ export function useRefresh() {
 
 export function errorMessage(err: unknown): string {
   if (err instanceof Error) return err.message
-  return 'Something went wrong.'
+  return t.errors.unknown
 }

@@ -1,0 +1,114 @@
+---
+layout: ../../../layouts/Docs.astro
+title: So funktioniert Atoll
+description: Wie Atoll aufgebaut ist und wie die Instanzen miteinander kommunizieren.
+---
+
+import Exchange from '../../../components/Exchange.astro'
+import { protocol } from '../../../lib/links'
+
+Atoll ist ein soziales Netzwerk ohne gemeinsamen Dienst. Jede Person betreibt Atoll unter ihrer eigenen Domain, das nennen wir eine Instanz, und die Instanzen tauschen Beiträge direkt untereinander aus. Diese Seite erklärt den Aufbau von Atoll und seine einzelnen Teile. Wenn du kompatible Software entwickeln willst, lies die <a href={protocol}>Protokollspezifikation</a>.
+
+## Grundprinzipien { #the-idea }
+
+Ein soziales Netzwerk muss wissen, wer seine Nutzer sind, was sie gepostet haben und wer es sehen darf. Meist steht das alles in der Datenbank eines Unternehmens, das auch die Regeln festlegt.
+
+Für die Identität hat das Web längst eine Lösung. Wenn dir `alice.example` gehört, stammt das, was dort steht, von dir, und niemand muss es genehmigen. Darauf baut alles Weitere in Atoll auf:
+
+- **Deine Domain ist deine Identität.** Ein weiteres Konto gibt es nicht.
+- **Das Original liegt auf der Instanz der Person, die es geschrieben hat.** Alles andere sind Kopien.
+- **Instanzen kommunizieren direkt.** Sie sind auf keinen zentralen Dienst angewiesen, also kann dich auch niemand aussperren.
+
+Atoll soll einfach bleiben, und daraus ergibt sich der Rest. Jede Instanz ist für eine Person, und das ganze Protokoll beruht auf drei Konzepten: Identität, Feed und Benachrichtigung.
+
+## Identität { #identity }
+
+Jede Instanz veröffentlicht ein kleines Dokument, das angibt, wem sie gehört:
+
+```json
+{
+  "atoll": 1,
+  "domain": "alice.example",
+  "name": "Alice",
+  "summary": "Vögel, Brot und schlechtes Wetter, aus Edinburgh."
+}
+```
+
+Dazu kommt ein öffentlicher Schlüssel; mit dem passenden privaten Schlüssel signiert die Instanz ihre Anfragen. Erhält Bobs Instanz eine Anfrage von Alices Instanz, ruft sie den öffentlichen Schlüssel von `alice.example` ab und prüft die Signatur. So steht fest, dass die Anfrage von Alice kommt. Das funktioniert auch beim ersten Kontakt, und niemand braucht ein Konto auf der Instanz des anderen.
+
+## Beiträge und Follower { #posts-and-followers }
+
+Was du postest, steht unter deiner Domain als Feed im offenen Format JSON Feed bereit. Wenn du jemandem folgst, prüft deine Instanz alle paar Minuten den Feed dieser Person und ruft nur ab, was sich geändert hat.
+
+Weil Anfragen signiert sind, kann derselbe Feed verschiedenen Personen unterschiedliche Inhalte liefern. Fremde bekommen nur deine öffentlichen Beiträge, ausgewählte Personen auch die, die du mit ihnen teilst.
+
+<Exchange />
+
+So funktionieren Podcasts und Blogs seit zwanzig Jahren. Bei Atoll weiß der Feed zusätzlich, wer ihn liest, und wer ihn liest, kann antworten.
+
+## Gespräche { #conversations }
+
+Auch eine Antwort ist ein Beitrag. Bobs Antwort an Alice liegt auf Bobs Instanz und enthält einen Link zum ursprünglichen Beitrag:
+
+```json
+{
+  "id": "9qz4jy6bs0fp",
+  "content_text": "An der Bäckerei waren sie auch zu hören.",
+  "_atoll": {
+    "refs": [
+      { "rel": "reply", "url": "https://alice.example/posts/k3v9x0mq7d2a" }
+    ]
+  }
+}
+```
+
+Danach teilt Bobs Instanz der von Alice mit, dass es eine neue Antwort gibt. Die Benachrichtigung enthält nur zwei Adressen und beweist für sich genommen nichts. Deshalb ruft Alices Instanz die Antwort von `bob.example` ab und stellt so sicher, dass sie wirklich von Bob stammt.
+
+Die Liste der Antworten liegt auf Alices Instanz, und Alice kann jede davon ausblenden. Bobs Antwort bleibt auf seiner eigenen Instanz erhalten: Beide verwalten ihre eigenen Inhalte.
+
+Reaktionen funktionieren genauso. Standardmäßig sind sie privat und nur für die Person sichtbar, von der der Beitrag stammt. Machst du eine Reaktion öffentlich, wird der Beitrag auch mit deinen Followern geteilt, ähnlich wie ein Repost in anderen Netzwerken. Jede öffentliche Reaktion lässt sich auf der Instanz der jeweiligen Person überprüfen, deshalb sind die Zahlen verlässlich.
+
+## Wer was sehen kann { #who-can-see-what }
+
+Bei jedem Beitrag legst du fest, wer ihn sehen kann: alle, die Personen, denen du folgst, bestimmte Personen oder die Mitglieder einer Gruppe. Deine Instanz prüft die Berechtigung bei jeder Anfrage. Wer keine hat, bekommt dieselbe Antwort, als gäbe es den Beitrag nicht, und erfährt so auch nichts von seiner Existenz.
+
+## Gruppen { #groups }
+
+Eine Gruppe besteht aus einem Namen und einer Mitgliederliste, die von der Gruppenverwaltung veröffentlicht werden; weitere zentrale Daten gibt es nicht. Die Mitglieder posten auf ihrer eigenen Instanz und geben dabei die Gruppe an, und die Instanzen der anderen Mitglieder rufen die Beiträge dort ab.
+
+Private Gruppen sind von außen unsichtbar. Ihre Adresse antwortet, als gäbe es die Gruppe nicht, und auch die Instanzen der Mitglieder verraten die Mitgliedschaft nicht.
+
+Da die Instanz jedes Mitglieds alle anderen abfragen muss, eignen sich Gruppen für bis zu etwa zweihundert Personen. Für größere Communitys sind sie nicht gedacht.
+
+## Entdecken { #discovery }
+
+Wenn du jemandem folgst, siehst du die Beiträge dieser Person. Mit „Entdecken“ findest du öffentliche Beiträge beliebiger Personen zu einem Thema, ganz ohne zentrale Suchmaschine. Die Funktion ist optional: Schaltest du sie auf deiner Instanz ein, kannst du die öffentlichen Beiträge der anderen Teilnehmenden durchsuchen und sie deine.
+
+Die teilnehmenden Instanzen verwalten den Index gemeinsam in einer verteilten Hashtabelle. Mit dieser Technik finden Filesharing-Netzwerke seit Langem Dateien nach ihrem Namen, ohne einen Server zu brauchen. Atoll findet damit Beiträge nach ihrer Bedeutung:
+
+- **Ein lokales Modell wertet die Beiträge aus.** Es läuft auf jeder teilnehmenden Instanz und wandelt den Text in eine Position in einem Vektorraum um. Beiträge mit ähnlichem Inhalt liegen dort nah beieinander, egal in welcher Sprache.
+- **Jede Instanz speichert einen Teil des Index.** Der Raum ist in viele Bereiche unterteilt, die jeweils von mehreren Instanzen gespeichert werden. Die Zuordnung wird aus den Domains berechnet, niemand muss sie verwalten. Kommen Instanzen hinzu oder fallen welche weg, stellen sich die anderen automatisch darauf ein.
+- **Die Suche fragt die nächstgelegenen Bereiche ab.** Deine Instanz wandelt die Suchanfrage auf dieselbe Weise in eine Position um und fragt die Instanzen, die die umliegenden Bereiche speichern.
+
+Der Index enthält nur die Adressen der Beiträge. Vor dem Anzeigen liest deine Instanz den Beitrag unter der ursprünglichen Domain; den Index zu fälschen bringt also nichts. Einträge werden alle paar Tage erneuert. Beiträge von Instanzen, die es nicht mehr gibt, verschwinden von selbst, und ältere bleiben auffindbar, solange ihre Instanz läuft.
+
+## Umzug und Löschung { #moving-and-deleting }
+
+Du kannst deine Instanz jederzeit auf einen anderen Server umziehen. Dazu kopierst du ein Verzeichnis und änderst den DNS-Eintrag deiner Domain; deine Follower merken nichts davon.
+
+Die Domain zu wechseln ist etwas aufwendiger, denn sie ist deine Identität. Du gibst auf der alten Domain die neue an und bestätigst den Wechsel auf der neuen. Deine Follower sehen dann einen Hinweis und können der neuen Domain folgen. Beiträge und Follower werden nicht übernommen.
+
+Einen gelöschten Beitrag kann niemand mehr sehen, an seiner Stelle bleibt nur eine Markierung. Andere Instanzen bemerken sie bei der nächsten Suche nach Neuem und löschen ihre Kopie. Wie bei allem, was man anderen schickt, lässt sich das Löschen auf fremden Instanzen nicht erzwingen. Beiträge sind aber nicht signiert: Ist das Original gelöscht, lässt sich nicht mehr beweisen, dass eine Kopie von dir stammt.
+
+## Nachteile { #the-trade-offs }
+
+Dieser Aufbau hat auch Nachteile, die wir bewusst in Kauf nehmen.
+
+- **Du brauchst einen Server und eine Domain.** Das kostet etwas Geld und Pflege.
+- **Beiträge werden regelmäßig abgerufen, nicht zugestellt.** Deine Instanz sucht alle paar Minuten nach Neuem, deshalb ist die Timeline leicht verzögert. Antworten, Erwähnungen und Reaktionen werden sofort verschickt.
+- **Es gibt keine vollständige Nutzerliste.** Du findest andere über gemeinsame Kontakte oder, wenn sie bei „Entdecken“ mitmachen, über ihre Beiträge.
+- **Ist deine Instanz offline, bist du es auch.** Bis sie wieder läuft, kann niemand deine Seite öffnen oder neue Beiträge abrufen. Was andere schon abgerufen haben, bleibt lesbar.
+
+## Webstandards { #part-of-the-web }
+
+Atoll nutzt nach Möglichkeit vorhandene Standards: JSON Feed für Beiträge, Webmention für Benachrichtigungen und HTTP Message Signatures für die Authentifizierung. Deshalb lassen sich deine öffentlichen Beiträge mit jedem RSS-Reader abonnieren, und ein Blog mit Webmention-Unterstützung kann sich an Gesprächen beteiligen, wenn du es freigibst.

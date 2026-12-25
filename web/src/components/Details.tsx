@@ -20,6 +20,7 @@ import {
 import type { PersonDetail } from '../lib/types'
 import type { SimpleIcon } from 'simple-icons'
 import { cx } from '../lib/format'
+import { t } from '../lib/i18n'
 import { birthdayText, genderText, languageName, linkParts, localTime } from '../lib/details'
 
 const icons: Record<string, LucideIcon> = {
@@ -60,34 +61,34 @@ export function DetailList({ details, domain, own }: { details: PersonDetail[]; 
     const base = { key, icon: icons[d.field] ?? Info, restricted: d.restricted }
     switch (d.field) {
       case 'alt-name':
-        return lines.push({ ...base, text: `Also known as ${d.value}` })
+        return lines.push({ ...base, text: t.details.alsoKnownAs(d.value) })
       case 'gender':
         return lines.push({ ...base, text: genderText(d.value) })
       case 'birthday':
         return lines.push({ ...base, text: birthdayText(d.value) })
       case 'location':
-        return lines.push({ ...base, text: `Lives in ${d.value}` })
+        return lines.push({ ...base, text: t.details.livesIn(d.value) })
       case 'hometown':
-        return lines.push({ ...base, text: `From ${d.value}` })
+        return lines.push({ ...base, text: t.details.from(d.value) })
       case 'timezone': {
         const time = localTime(d.value)
-        return lines.push({ ...base, text: <span title={d.value}>{time ? `${time} local time` : d.value}</span> })
+        return lines.push({ ...base, text: <span title={d.value}>{time ? t.details.localTime(time) : d.value}</span> })
       }
       case 'job-title':
         return lines.push({ ...base, text: d.value })
       case 'company':
-        return lines.push({ ...base, text: `Works at ${d.value}` })
+        return lines.push({ ...base, text: t.details.worksAt(d.value) })
       case 'school':
-        return lines.push({ ...base, text: `Studied at ${d.value}` })
+        return lines.push({ ...base, text: t.details.studiedAt(d.value) })
       case 'major':
-        return lines.push({ ...base, text: `Studied ${d.value}` })
+        return lines.push({ ...base, text: t.details.studied(d.value) })
       case 'language':
         // All languages on one line, where the first one is.
         if (d !== languages[0]) return
         return lines.push({
           ...base,
           restricted: languages.some((l) => l.restricted),
-          text: `Speaks ${listText(languages.map((l) => languageName(l.value)))}`,
+          text: t.details.speaks(languages.map((l) => languageName(l.value))),
         })
       case 'link': {
         const mail = d.value.startsWith('mailto:')
@@ -113,7 +114,7 @@ export function DetailList({ details, domain, own }: { details: PersonDetail[]; 
         })
       }
       default:
-        return lines.push({ ...base, text: `${d.label || d.field}: ${d.value}` })
+        return lines.push({ ...base, text: t.details.custom(d.label || d.field, d.value) })
     }
   })
   if (lines.length === 0) return null
@@ -133,17 +134,17 @@ export function DetailList({ details, domain, own }: { details: PersonDetail[]; 
             )}
             {verified && (
               <span
-                title={`This page links back to ${domain}, so it is theirs`}
+                title={t.details.verifiedHint(domain)}
                 className="absolute -right-1.5 -bottom-1.5 inline-flex size-3 items-center justify-center rounded-full bg-accent ring-2 ring-surface"
               >
-                <Check className="size-2 text-on-accent" strokeWidth={4} aria-label="Verified" />
+                <Check className="size-2 text-on-accent" strokeWidth={4} aria-label={t.details.verified} />
               </span>
             )}
           </span>
           <span className="min-w-0 break-words">{text}</span>
           {restricted && (
-            <span title="Not everyone can see this" className="inline-flex">
-              <Lock className="size-3 text-muted" aria-label="Not public" />
+            <span title={t.details.restrictedHint} className="inline-flex">
+              <Lock className="size-3 text-muted" aria-label={t.common.notPublic} />
             </span>
           )}
         </li>
@@ -151,7 +152,7 @@ export function DetailList({ details, domain, own }: { details: PersonDetail[]; 
       {shown.length < lines.length && (
         <li>
           <button type="button" onClick={() => setAll(true)} className="font-medium text-accent hover:underline">
-            More
+            {t.common.more}
           </button>
         </li>
       )}
@@ -160,8 +161,3 @@ export function DetailList({ details, domain, own }: { details: PersonDetail[]; 
 }
 
 const shownAtFirst = 10
-
-function listText(items: string[]): string {
-  if (items.length <= 1) return items.join('')
-  return items.slice(0, -1).join(', ') + ' and ' + items[items.length - 1]
-}

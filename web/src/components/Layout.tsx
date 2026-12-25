@@ -2,8 +2,10 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink, Navigate, Outlet, useLocation } from 'react-router-dom'
 import { Bell, ChartColumn, CircleArrowUp, Compass, Ellipsis, Rows3, Settings, Users, UsersRound } from 'lucide-react'
 import { cx, displayName, inGroups } from '../lib/format'
+import { t } from '../lib/i18n'
 import { useSide } from '../lib/side'
 import { useViewer } from '../lib/viewer'
+import { VisitorLanguage } from './Language'
 import { SideColumn } from './SideColumn'
 import { UpdateDialog } from './Update'
 import { Avatar, Button, Popover, Spinner } from './ui'
@@ -14,16 +16,16 @@ export function Mark({ size = 28 }: { size?: number }) {
 }
 
 const nav = [
-  { to: '/timeline', label: 'Timeline', icon: Rows3 },
-  { to: '/notifications', label: 'Notifications', icon: Bell },
-  { to: '/groups', label: 'Groups', icon: UsersRound },
-  { to: '/people', label: 'People', icon: Users },
+  { to: '/timeline', label: 'timeline', icon: Rows3 },
+  { to: '/notifications', label: 'notifications', icon: Bell },
+  { to: '/groups', label: 'groups', icon: UsersRound },
+  { to: '/people', label: 'people', icon: Users },
   // The owner's own page, shown with their avatar and name.
   { to: '/', label: undefined, icon: undefined },
-  { to: '/discover', label: 'Discover', icon: Compass },
-  { to: '/insights', label: 'Insights', icon: ChartColumn },
-  { to: '/settings', label: 'Settings', icon: Settings },
-]
+  { to: '/discover', label: 'discover', icon: Compass },
+  { to: '/insights', label: 'insights', icon: ChartColumn },
+  { to: '/settings', label: 'settings', icon: Settings },
+] as const
 
 // The bar on phones has its own order; the rest is behind its last button.
 const bar = ['/timeline', '/groups', '/', '/notifications'].map((to) => nav.find((item) => item.to === to)!)
@@ -71,7 +73,7 @@ export function OwnerLayout() {
         <nav className="flex flex-col gap-0.5">
           {nav.map((item) => {
             const to = navTarget(item, viewer.profilePath)
-            const label = item.label ?? displayName(viewer.profile)
+            const label = item.label ? t.nav[item.label] : displayName(viewer.profile)
             return (
               <NavLink
                 key={item.to}
@@ -98,11 +100,11 @@ export function OwnerLayout() {
           <button
             type="button"
             onClick={() => setUpdating(true)}
-            title={`Atoll ${viewer.update} is available`}
+            title={t.update.available(viewer.update)}
             className="mt-0.5 flex h-11 items-center justify-center gap-3.5 rounded-full text-[14px] text-muted transition-colors hover:bg-sunken full:justify-start full:px-3.5"
           >
             <CircleArrowUp className="size-5 shrink-0 text-accent" strokeWidth={1.9} />
-            <span className="hidden min-w-0 truncate full:inline">New version {viewer.update}</span>
+            <span className="hidden min-w-0 truncate full:inline">{t.nav.newVersion(viewer.update)}</span>
           </button>
         )}
         <UpdateDialog open={updating} onClose={() => setUpdating(false)} />
@@ -124,7 +126,7 @@ export function OwnerLayout() {
             key={item.to}
             to={navTarget(item, viewer.profilePath)}
             end={!item.icon}
-            aria-label={item.label ?? displayName(viewer.profile)}
+            aria-label={item.label ? t.nav[item.label] : displayName(viewer.profile)}
             className={cx('flex h-13 flex-1 items-center justify-center', active(item) ? 'text-accent' : 'text-muted')}
           >
             <span className={cx('relative flex', !item.icon && active(item) && 'rounded-full ring-2 ring-accent ring-offset-2 ring-offset-surface')}>
@@ -151,7 +153,7 @@ function MoreNav() {
       <button
         ref={button}
         type="button"
-        aria-label="More"
+        aria-label={t.common.more}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
@@ -160,11 +162,11 @@ function MoreNav() {
         <Ellipsis className="size-5.5" strokeWidth={1.9} />
       </button>
       {open && button.current && (
-        <Popover anchor={button.current} onClose={close} label="More" className="animate-rise min-w-48 overflow-hidden py-1.5">
+        <Popover anchor={button.current} onClose={close} label={t.common.more} className="animate-rise min-w-48 overflow-hidden py-1.5">
           {more.map((item) => (
             <NavLink key={item.to} to={item.to} onClick={close} className={cx('flex items-center gap-3 px-4 py-2.5 text-[15px]', active(item) ? 'font-medium text-accent' : 'text-ink')}>
               <NavIcon item={item} size={19} />
-              {item.label}
+              {item.label && t.nav[item.label]}
             </NavLink>
           ))}
           {viewer.update && (
@@ -177,7 +179,7 @@ function MoreNav() {
               className="flex w-full items-center gap-3 px-4 py-2.5 text-[15px] text-accent"
             >
               <CircleArrowUp size={19} strokeWidth={1.9} />
-              Version {viewer.update} is available
+              {t.update.versionAvailable(viewer.update)}
             </button>
           )}
         </Popover>
@@ -192,19 +194,23 @@ export function VisitorLayout() {
   return (
     <div className="mx-auto min-h-dvh max-w-[640px] border-line bg-surface sm:border-x">
       <Outlet />
-      <footer className="flex items-center justify-between border-t border-line px-4 py-5 text-[13px] text-muted">
+      <footer className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-line px-4 py-4 text-[13px] text-muted">
         <span className="inline-flex items-center gap-2">
           <Mark size={18} />
           <span>
-            Published with{' '}
-            <a href="https://atoll.land/" className="font-medium text-soft hover:text-ink hover:underline">
-              Atoll
-            </a>
+            {t.nav.publishedWith(
+              <a href="https://atoll.land/" className="font-medium text-soft hover:text-ink hover:underline">
+                Atoll
+              </a>,
+            )}
           </span>
         </span>
-        <Link to="/login" className="hover:text-ink">
-          {viewer.domain ? 'Owner sign-in' : ''}
-        </Link>
+        <span className="inline-flex items-center gap-4">
+          <VisitorLanguage />
+          <Link to="/login" className="hover:text-ink">
+            {viewer.domain ? t.nav.ownerSignIn : ''}
+          </Link>
+        </span>
       </footer>
     </div>
   )
@@ -260,7 +266,7 @@ export function LoadMore({ hasMore, loading, onLoad }: { hasMore: boolean; loadi
         <Spinner />
       ) : (
         <Button size="sm" onClick={onLoad}>
-          Show more
+          {t.common.showMore}
         </Button>
       )}
     </div>

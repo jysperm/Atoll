@@ -396,3 +396,32 @@ func TestPagesDoNotLeakRestrictedContent(t *testing.T) {
 		t.Error("the copy of the home page does not follow its tab")
 	}
 }
+
+func TestLanguage(t *testing.T) {
+	w := newWorld(t, "alice")
+	alice := w.get("alice")
+	token := alice.token(t)
+	shows := func(tag string) {
+		t.Helper()
+		if _, page := alice.call(t, "GET", "/", nil, ""); !strings.Contains(page, `<html lang="`+tag+`">`) {
+			t.Errorf("the page is not marked as %s: %.80s", tag, page)
+		}
+	}
+	shows("en")
+
+	res, _ := alice.call(t, "PUT", "/api/language", http.Header{"Content-Type": {"application/json"}}, `{"language":"fr"}`)
+	if res.StatusCode != http.StatusUnauthorized {
+		t.Errorf("a visitor who sets the language is answered %d, want 401", res.StatusCode)
+	}
+	res, body := alice.call(t, "PUT", "/api/language", bearer(token), `{"language":"zh-TW"}`)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("setting the language answered %d: %s", res.StatusCode, body)
+	}
+	shows("zh-TW")
+
+	res, _ = alice.call(t, "PUT", "/api/language", bearer(token), `{"language":"\"><script>"}`)
+	if res.StatusCode != http.StatusBadRequest {
+		t.Errorf("a malformed language answered %d, want 400", res.StatusCode)
+	}
+	shows("zh-TW")
+}

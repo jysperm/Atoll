@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { count, cx, formatDay } from '../lib/format'
+import { language, t } from '../lib/i18n'
 
 export interface Series {
   label: string
@@ -90,7 +91,7 @@ export function DayChart(props: {
         ref={ref}
         tabIndex={0}
         role="group"
-        aria-label={`${series.map((s) => s.label).join(' and ')} by day. Use the arrow keys to go through the days.`}
+        aria-label={t.insights.chart(series.map((s) => s.label))}
         className="relative touch-pan-y rounded-lg"
         style={{ height }}
         onPointerMove={(event) => move(event.clientX)}
@@ -110,7 +111,7 @@ export function DayChart(props: {
               </g>
             ))}
             {labelled.map((i) => (
-              <text key={i} x={Math.min(x(i), width - 20)} y={height - 5} textAnchor="middle" className="fill-muted text-[11px]">
+              <text key={i} x={x(i) > width - 28 ? width : x(i)} y={height - 5} textAnchor={x(i) > width - 28 ? 'end' : 'middle'} className="fill-muted text-[11px]">
                 {formatDay(days[i])}
               </text>
             ))}
@@ -151,7 +152,7 @@ export function DayChart(props: {
             {series.map((s) => (
               <div key={s.label} className="flex items-center gap-2">
                 <span className="h-0.5 w-3 rounded-full" style={{ background: s.color }} />
-                <b className="font-semibold tabular-nums">{s.values[at] === null ? 'No data' : s.values[at]?.toLocaleString('en')}</b>
+                <b className="font-semibold tabular-nums">{s.values[at] === null ? t.insights.noData : s.values[at]?.toLocaleString(language)}</b>
                 <span className="text-soft">{s.label}</span>
               </div>
             ))}
@@ -162,7 +163,7 @@ export function DayChart(props: {
       <table className="sr-only">
         <thead>
           <tr>
-            <th>Day</th>
+            <th>{t.insights.day}</th>
             {series.map((s) => (
               <th key={s.label}>{s.label}</th>
             ))}
@@ -173,7 +174,7 @@ export function DayChart(props: {
             <tr key={day}>
               <td>{day}</td>
               {series.map((s) => (
-                <td key={s.label}>{s.values[i] ?? 'No data'}</td>
+                <td key={s.label}>{s.values[i] ?? t.insights.noData}</td>
               ))}
             </tr>
           ))}

@@ -30,26 +30,27 @@ import {
   siZhihu,
   type SimpleIcon,
 } from 'simple-icons'
-import { shortURL } from './format'
+import { longDay, shortURL } from './format'
+import { language, t } from './i18n'
 
 // The fields the protocol defines, in the order the editor offers them.
-export const definedFields: { field: string; name: string; placeholder?: string }[] = [
-  { field: 'location', name: 'Location', placeholder: 'Lisbon, Portugal' },
-  { field: 'hometown', name: 'Hometown', placeholder: 'Bristol, United Kingdom' },
-  { field: 'job-title', name: 'Job title', placeholder: 'Compiler engineer' },
-  { field: 'company', name: 'Company', placeholder: 'Acme' },
-  { field: 'school', name: 'School', placeholder: 'University of Bristol' },
-  { field: 'major', name: 'Major', placeholder: 'Computer Science' },
-  { field: 'link', name: 'Link', placeholder: 'https://github.com/you' },
-  { field: 'language', name: 'Language' },
-  { field: 'timezone', name: 'Time zone' },
-  { field: 'birthday', name: 'Birthday' },
-  { field: 'gender', name: 'Gender' },
-  { field: 'alt-name', name: 'Other name', placeholder: 'A nickname, or your name in another script' },
+export const definedFields = [
+  'location',
+  'hometown',
+  'job-title',
+  'company',
+  'school',
+  'major',
+  'link',
+  'language',
+  'timezone',
+  'birthday',
+  'gender',
+  'alt-name',
 ]
 
 export function fieldName(field: string, label?: string): string {
-  return definedFields.find((f) => f.field === field)?.name ?? label ?? field
+  return t.details.names[field] ?? label ?? field
 }
 
 // Sites whose links are shown with their icon (Simple Icons, CC0) and the
@@ -120,23 +121,21 @@ export function linkParts(value: string): { site?: Site; text: string } {
   }
 }
 
-const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
-
 export function birthdayText(value: string): string {
-  if (/^\d{4}$/.test(value)) return `Born in ${value}`
+  if (/^\d{4}$/.test(value)) return t.details.bornIn(value)
   const m = /^(\d{4}|-)-(\d{2})-(\d{2})$/.exec(value)
   if (!m) return value
-  const day = `${Number(m[3])} ${months[Number(m[2]) - 1]}`
-  return m[1] === '-' ? `Birthday ${day}` : `Born ${day} ${m[1]}`
+  const [month, day] = [Number(m[2]), Number(m[3])]
+  return m[1] === '-' ? t.details.birthday(longDay(month, day)) : t.details.born(longDay(month, day, Number(m[1])))
 }
 
 export function genderText(value: string): string {
-  return value === 'male' ? 'Male' : value === 'female' ? 'Female' : value
+  return value === 'male' ? t.details.male : value === 'female' ? t.details.female : value
 }
 
 export function languageName(tag: string): string {
   try {
-    return new Intl.DisplayNames(['en'], { type: 'language' }).of(tag) ?? tag
+    return new Intl.DisplayNames([language], { type: 'language' }).of(tag) ?? tag
   } catch {
     return tag
   }
@@ -144,7 +143,7 @@ export function languageName(tag: string): string {
 
 export function localTime(zone: string, now = new Date()): string {
   try {
-    return new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit' }).format(now)
+    return new Intl.DateTimeFormat(language, { timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(now)
   } catch {
     return ''
   }

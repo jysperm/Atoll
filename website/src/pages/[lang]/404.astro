@@ -1,0 +1,10 @@
+---
+// Cloudflare answers with the 404.html nearest to the address. The English one
+// is not here, since Astro makes it only from src/pages/404.astro.
+import NotFound from '../../components/NotFound.astro'
+import { languagePaths } from '../../i18n'
+
+export const getStaticPaths = () => languagePaths().filter(({ params }) => params.lang)
+---
+
+<NotFound />

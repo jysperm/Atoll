@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { cx } from '../lib/format'
+import { t } from '../lib/i18n'
 import type { Post } from '../lib/types'
 import { useScrollLock } from './ui'
 
@@ -86,8 +87,8 @@ function Lightbox({ images, start, onClose }: { images: { src: string; alt: stri
   }, [go, index, onClose])
   const image = images[index]
   return createPortal(
-    <div className="animate-fade fixed inset-0 z-50 flex flex-col bg-black/92" onClick={onClose} role="dialog" aria-label="Image">
-      <button type="button" aria-label="Close" className="absolute top-4 right-4 z-10 flex size-10 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20">
+    <div className="animate-fade fixed inset-0 z-50 flex flex-col bg-black/92" onClick={onClose} role="dialog" aria-label={t.post.image}>
+      <button type="button" aria-label={t.common.close} className="absolute top-4 right-4 z-10 flex size-10 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20">
         <X className="size-5" />
       </button>
       <div
@@ -113,7 +114,7 @@ function Lightbox({ images, start, onClose }: { images: { src: string; alt: stri
                 <button
                   key={i}
                   type="button"
-                  aria-label={`Image ${i + 1}`}
+                  aria-label={t.post.imageNumber(i + 1)}
                   onClick={() => go(i)}
                   className={cx('size-2 rounded-full', i === index ? 'bg-white' : 'bg-white/35')}
                 />

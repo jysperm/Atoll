@@ -3,8 +3,10 @@ import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Fingerprint, ShieldCheck } from 'lucide-react'
 import { errorMessage, request } from '../lib/api'
+import { language, switchLanguage, t, type Language } from '../lib/i18n'
 import { useViewer } from '../lib/viewer'
 import { passkeysSupported, registerPasskey, signInWithPasskey } from '../lib/webauthn'
+import { LanguageSelect } from '../components/Language'
 import { Panel } from '../components/Layout'
 import { Button, ErrorNote, Field, Input, Loading, useTitle } from '../components/ui'
 
@@ -18,13 +20,11 @@ function safeNext(value: string | null, fallback: string): string {
 function NotSetUp() {
   const viewer = useViewer()
   return (
-    <Panel title="Almost there" subtitle={`This is the Atoll instance for ${viewer.domain}.`}>
-      <p className="text-sm text-soft">
-        It has not been set up yet. Setting up needs the one-time link the server prints when it starts. To get a fresh one, run this on the server:
-      </p>
+    <Panel title={t.auth.almostThere} subtitle={t.auth.instanceFor(viewer.domain)}>
+      <p className="text-sm text-soft">{t.auth.notSetUp}</p>
       <pre className="mt-3 overflow-x-auto rounded-xl bg-sunken px-3.5 py-2.5 font-mono text-[13px]">atoll setup-link</pre>
       <Link to={viewer.profilePath} className="mt-4 block text-center text-sm text-muted hover:text-ink">
-        Back to the site
+        {t.auth.backToSite}
       </Link>
     </Panel>
   )
@@ -41,6 +41,7 @@ export function SetupPage() {
   // A name an agent already set is kept unless the owner changes it. Without
   // one the profile shows the domain, which is no name to suggest.
   const [name, setName] = useState(viewer.profile.name !== viewer.domain ? viewer.profile.name : '')
+  const [chosen, setChosen] = useState(language)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -49,21 +50,32 @@ export function SetupPage() {
   if (!token) {
     if (viewer.setup) return <NotSetUp />
     return (
-      <Panel title="Set up a new passkey" subtitle={`This is the Atoll instance for ${viewer.domain}.`}>
-        <p className="text-sm text-soft">Setting up needs the one-time link the server prints when it starts. To get a fresh one, run this on the server:</p>
+      <Panel title={t.auth.newPasskey} subtitle={t.auth.instanceFor(viewer.domain)}>
+        <p className="text-sm text-soft">{t.auth.newPasskeyText}</p>
         <pre className="mt-3 overflow-x-auto rounded-xl bg-sunken px-3.5 py-2.5 font-mono text-[13px]">atoll setup-link</pre>
         <Link to="/login" className="mt-4 block text-center text-sm text-accent hover:underline">
-          Back to sign-in
+          {t.auth.backToSignIn}
         </Link>
       </Panel>
     )
+  }
+
+  // Without a reload, which would lose the name.
+  const choose = async (next: Language) => {
+    setError('')
+    try {
+      await switchLanguage(next)
+      setChosen(next)
+    } catch (err) {
+      setError(errorMessage(err))
+    }
   }
 
   const create = async () => {
     setBusy(true)
     setError('')
     try {
-      await registerPasskey({ token, name: name.trim(), label: 'First passkey' })
+      await registerPasskey({ token, name: name.trim(), language: chosen, label: t.settings.firstPasskey })
       await client.invalidateQueries({ queryKey: ['session'] })
       navigate('/timeline', { replace: true })
     } catch (err) {
@@ -74,19 +86,20 @@ export function SetupPage() {
   }
 
   return (
-    <Panel title="Welcome to Atoll" subtitle={<>You are setting up <b className="font-semibold text-ink">{viewer.domain}</b>. This domain is who you are on the network.</>}>
+    <Panel title={t.auth.welcome} subtitle={t.auth.welcomeText(<Name>{viewer.domain}</Name>)}>
       <div className="space-y-4">
-        <Field label="Your name" hint="Shown next to what you publish. You can change it later.">
-          <Input value={name} onChange={(event) => setName(event.target.value)} placeholder="Alice" autoFocus maxLength={100} />
+        <Field label={t.settings.language}>
+          <LanguageSelect value={chosen} onChange={choose} className="w-full" />
+        </Field>
+        <Field label={t.auth.yourName} hint={t.auth.yourNameHint}>
+          <Input value={name} onChange={(event) => setName(event.target.value)} placeholder={t.auth.yourNamePlaceholder} autoFocus maxLength={100} />
         </Field>
         <ErrorNote>{error}</ErrorNote>
-        {!passkeysSupported() && <ErrorNote>This browser does not support passkeys. Open the link in a current browser.</ErrorNote>}
+        {!passkeysSupported() && <ErrorNote>{t.auth.unsupported}</ErrorNote>}
         <Button variant="primary" className="w-full" busy={busy} disabled={!name.trim() || !passkeysSupported()} onClick={create}>
-          <Fingerprint className="size-4" /> Create a passkey
+          <Fingerprint className="size-4" /> {t.auth.create}
         </Button>
-        <p className="text-center text-[13px] text-muted">
-          A passkey stays on your device and replaces a password. Your device will ask for your fingerprint, face or screen lock.
-        </p>
+        <p className="text-center text-[13px] text-muted">{t.auth.passkeyText}</p>
       </div>
     </Panel>
   )
@@ -116,15 +129,19 @@ function SignIn({ onDone }: { onDone: () => void }) {
     <div className="space-y-3">
       <ErrorNote>{error}</ErrorNote>
       <Button variant="primary" className="w-full" busy={busy === 'passkey'} disabled={!passkeysSupported() || !!busy} onClick={() => run('passkey', signInWithPasskey)}>
-        <Fingerprint className="size-4" /> Sign in with a passkey
+        <Fingerprint className="size-4" /> {t.auth.withPasskey}
       </Button>
       {viewer.noAuth && (
         <Button className="w-full" busy={busy === 'debug'} disabled={!!busy} onClick={() => run('debug', () => request('POST', '/api/auth/debug-login'))}>
-          Sign in without a passkey (debug mode)
+          {t.auth.withoutPasskey}
         </Button>
       )}
       <p className="pt-1 text-center text-[13px] text-muted">
-        Lost your passkey? <Link to="/setup" className="text-accent hover:underline">Set up a new one</Link> from the server.
+        {t.auth.lostPasskey((text) => (
+          <Link to="/setup" className="text-accent hover:underline">
+            {text}
+          </Link>
+        ))}
       </p>
     </div>
   )
@@ -138,10 +155,10 @@ export function LoginPage() {
   if (viewer.owner) return <Navigate to={next} replace />
   if (viewer.setup) return <NotSetUp />
   return (
-    <Panel title="Sign in" subtitle={<>Only the owner of <b className="font-semibold text-ink">{viewer.domain}</b> signs in here.</>}>
+    <Panel title={t.auth.signIn} subtitle={t.auth.signInText(<Name>{viewer.domain}</Name>)}>
       <SignIn onDone={() => navigate(next, { replace: true })} />
       <Link to={viewer.profilePath} className="mt-4 block text-center text-sm text-muted hover:text-ink">
-        Back to the site
+        {t.auth.backToSite}
       </Link>
     </Panel>
   )
@@ -155,7 +172,7 @@ export function ConsentPage() {
   const query = useLocation().search.replace(/^\?/, '')
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
-  useTitle('Approve access')
+  useTitle(t.auth.approveTitle)
 
   const asking = useQuery({
     queryKey: ['oauth-request', query],
@@ -167,12 +184,12 @@ export function ConsentPage() {
 
   if (!viewer.owner) {
     return (
-      <Panel title="Approve access" subtitle={<>An app is asking for access to <b className="font-semibold text-ink">{viewer.domain}</b>.</>}>
+      <Panel title={t.auth.approveTitle} subtitle={t.auth.appAsking(<Name>{viewer.domain}</Name>)}>
         {!viewer.setup && (
           <>
             <SignIn onDone={() => {}} />
             <div className="my-5 flex items-center gap-3 text-[13px] text-muted">
-              <span className="h-px flex-1 bg-line" /> or on the server <span className="h-px flex-1 bg-line" />
+              <span className="h-px flex-1 bg-line" /> {t.auth.orOnServer} <span className="h-px flex-1 bg-line" />
             </div>
           </>
         )}
@@ -182,16 +199,16 @@ export function ConsentPage() {
   }
   if (asking.isLoading) {
     return (
-      <Panel title="Approve access">
+      <Panel title={t.auth.approveTitle}>
         <Loading />
       </Panel>
     )
   }
   if (!asking.data) {
     return (
-      <Panel title="This request cannot be approved">
+      <Panel title={t.auth.cannotApprove}>
         <ErrorNote>{errorMessage(asking.error)}</ErrorNote>
-        <p className="mt-3 text-sm text-muted">Nothing was shared. Close this page and start again from the app.</p>
+        <p className="mt-3 text-sm text-muted">{t.auth.nothingShared}</p>
       </Panel>
     )
   }
@@ -210,15 +227,15 @@ export function ConsentPage() {
 
   const app = asking.data
   return (
-    <Panel title="Approve access" subtitle={<><b className="font-semibold text-ink">{app.name}</b> wants to act for you on {viewer.domain}.</>}>
-      <AccessWarning app={app} then="After you decide" />
+    <Panel title={t.auth.approveTitle} subtitle={t.auth.wantsToAct(<Name>{app.name}</Name>, viewer.domain)}>
+      <AccessWarning app={app} />
       <ErrorNote className="mt-3">{error}</ErrorNote>
       <div className="mt-5 flex gap-2">
         <Button className="flex-1" busy={busy === 'deny'} disabled={!!busy} onClick={() => decide(false)}>
-          Deny
+          {t.auth.deny}
         </Button>
         <Button variant="primary" className="flex-1" busy={busy === 'approve'} disabled={!!busy} onClick={() => decide(true)}>
-          Approve
+          {t.auth.approve}
         </Button>
       </div>
     </Panel>
@@ -234,31 +251,26 @@ interface AppRequest {
 }
 
 // What an app is given once approved, and where the browser goes back to,
-// wherever the owner is asked to approve one.
-function AccessWarning({ app, named, then }: { app: AppRequest; named?: boolean; then: string }) {
+// wherever the owner is asked to approve one: here, or on the server.
+function AccessWarning({ app, onServer = false }: { app: AppRequest; onServer?: boolean }) {
   return (
     <>
       <div className="flex gap-3 rounded-2xl bg-sunken p-3.5 text-sm text-soft">
         <ShieldCheck className="mt-0.5 size-5 shrink-0 text-accent" />
-        <p>
-          {named ? <b className="font-semibold text-ink">{app.name}</b> : 'It'} will be able to do everything you can do here: read your timeline and restricted posts,
-          publish and delete as you, follow people and manage your groups. You can disconnect it in Settings at any time.
-        </p>
+        <p>{t.auth.access(onServer ? <Name>{app.name}</Name> : undefined)}</p>
       </div>
       <p className="mt-3 text-[13px] text-muted">
-        {app.local ? (
-          <>
-            {then}, you go back to an app on this device, at <b className="font-medium text-soft">{app.redirect}</b>.
-          </>
-        ) : (
-          <>
-            {then}, you go back to <b className="font-medium text-soft">{app.redirect}</b>.
-          </>
-        )}
-        {app.described_at && app.described_at !== app.redirect && <> The app is described at {app.described_at}.</>} Approve only if you started this yourself.
+        {t.auth.goesTo(<b className="font-medium text-soft">{app.redirect}</b>, !!app.local, onServer)}
+        {app.described_at && app.described_at !== app.redirect && <>{t.common.sentenceGap}{t.auth.describedAt(app.described_at)}</>}
+        {t.common.sentenceGap}
+        {t.auth.onlyIfYou}
       </p>
     </>
   )
+}
+
+function Name({ children }: { children: string }) {
+  return <b className="font-semibold text-ink">{children}</b>
 }
 
 // With nobody signed in, the request waits under a code that whoever can run
@@ -290,17 +302,17 @@ function ApproveFromServer({ query }: { query: string }) {
     return (
       <>
         <ErrorNote>{errorMessage(pending.error)}</ErrorNote>
-        <p className="mt-3 text-sm text-muted">Nothing was shared. Close this page and start again from the app.</p>
+        <p className="mt-3 text-sm text-muted">{t.auth.nothingShared}</p>
       </>
     )
   }
   return (
     <>
-      {viewer.setup && <p className="mb-3 text-sm text-soft">This instance has no passkey yet, so the request is approved on the server.</p>}
-      <AccessWarning app={pending.data} named then="Once it is approved" />
-      <p className="mt-4 text-sm text-soft">To approve it, run this on the server:</p>
+      {viewer.setup && <p className="mb-3 text-sm text-soft">{t.auth.noPasskeyYet}</p>}
+      <AccessWarning app={pending.data} onServer />
+      <p className="mt-4 text-sm text-soft">{t.auth.runToApprove}</p>
       <pre className="mt-3 overflow-x-auto rounded-xl bg-sunken px-3.5 py-2.5 font-mono text-[13px]">atoll mcp approve {code}</pre>
-      <p className="mt-3 text-[13px] text-muted">{redirect ? 'Approved. Going back to the app…' : 'The code works for 30 minutes. This page goes on by itself once it is approved.'}</p>
+      <p className="mt-3 text-[13px] text-muted">{redirect ? t.auth.approved : t.auth.waiting}</p>
     </>
   )
 }

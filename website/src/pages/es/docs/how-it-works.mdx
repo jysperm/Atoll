@@ -1,0 +1,114 @@
+---
+layout: ../../../layouts/Docs.astro
+title: Cómo funciona Atoll
+description: Cómo está diseñado Atoll y cómo se comunican las instancias.
+---
+
+import Exchange from '../../../components/Exchange.astro'
+import { protocol } from '../../../lib/links'
+
+Atoll es una red social sin un servicio común. Cada persona ejecuta Atoll en su propio dominio, en lo que llamamos una instancia, y las instancias intercambian publicaciones directamente. En esta página explicamos el diseño de Atoll y cómo funciona cada parte. Si quieres desarrollar un programa compatible, consulta la <a href={protocol}>especificación del protocolo</a>.
+
+## Principios de diseño { #the-idea }
+
+Una red social necesita saber quién es cada usuario, qué ha publicado y quién puede verlo. Normalmente, todo eso está en la base de datos de una empresa, que también pone las normas.
+
+Para lo primero, la web ya tiene una solución. Si `alice.example` es tuyo, lo que se publica ahí es tuyo, sin que nadie tenga que aprobarlo. El resto de Atoll parte de esa base:
+
+- **Tu dominio es tu identidad.** No hay ninguna otra cuenta.
+- **El original está en la instancia de su autor.** Todo lo demás son copias.
+- **Las instancias se comunican directamente.** No dependen de ningún servicio central, así que nadie puede suspenderte.
+
+Queremos que Atoll siga siendo sencillo, y el resto del diseño parte de ahí. Cada instancia es de una sola persona, y todo el protocolo se basa en tres conceptos: identidad, feed y notificación.
+
+## Identidad { #identity }
+
+Cada instancia publica un breve documento que indica de quién es:
+
+```json
+{
+  "atoll": 1,
+  "domain": "alice.example",
+  "name": "Alice",
+  "summary": "Aves, pan y mal tiempo, desde Edimburgo."
+}
+```
+
+También publica una clave pública y firma sus peticiones con la clave privada correspondiente. Cuando la instancia de Bob recibe una petición de la de Alice, obtiene la clave pública de `alice.example` y comprueba la firma para confirmar que viene de Alice. Funciona aunque nunca hayan tenido contacto, y nadie necesita una cuenta en la instancia de la otra persona.
+
+## Publicaciones y seguidores { #posts-and-followers }
+
+Lo que publicas aparece en tu dominio como un feed en el formato abierto JSON Feed. Cuando sigues a alguien, tu instancia consulta su feed cada pocos minutos y obtiene solo lo que ha cambiado.
+
+Como las peticiones van firmadas, el mismo feed puede dar contenidos distintos a cada persona. Alguien desconocido solo recibe tus publicaciones públicas; las personas que elijas reciben también las que compartes con ellas.
+
+<Exchange />
+
+Los pódcasts y los blogs funcionan así desde hace veinte años. La diferencia es que en Atoll el feed sabe quién lo lee, y quien lo lee puede responder.
+
+## Conversaciones { #conversations }
+
+Una respuesta también es una publicación. La que Bob escribe a Alice se guarda en la instancia de Bob e incluye un enlace a la publicación original:
+
+```json
+{
+  "id": "9qz4jy6bs0fp",
+  "content_text": "También los oí desde la panadería.",
+  "_atoll": {
+    "refs": [
+      { "rel": "reply", "url": "https://alice.example/posts/k3v9x0mq7d2a" }
+    ]
+  }
+}
+```
+
+Después, la instancia de Bob avisa a la de Alice de que hay una respuesta nueva. El aviso solo contiene dos direcciones y no demuestra nada por sí mismo, así que la instancia de Alice obtiene la respuesta de `bob.example` y confirma que la escribió Bob.
+
+La lista de respuestas está en la instancia de Alice, que puede ocultar las que quiera. La respuesta de Bob sigue estando en su propia instancia: cada persona gestiona su propio contenido.
+
+Las reacciones funcionan igual. De forma predeterminada son privadas y solo las ve quien escribió la publicación. Si se hacen públicas, la publicación también se comparte con los seguidores de quien reaccionó, como al repostear en otras redes. Cada reacción pública se puede comprobar en la instancia de la persona que reaccionó, así que las cifras son fiables.
+
+## Quién puede ver qué { #who-can-see-what }
+
+En cada publicación puedes elegir quién la ve: todo el mundo, las personas que sigues, personas concretas o los miembros de un grupo. Tu instancia comprueba los permisos en cada petición. Quien no tiene permiso recibe la misma respuesta que si la publicación no existiera, sin ninguna pista de que hay algo oculto.
+
+## Grupos { #groups }
+
+Un grupo consiste en un nombre y una lista de miembros que publica su administrador; no hay ningún otro dato centralizado. Cada miembro publica desde su propia instancia e indica a qué grupo pertenece la publicación, y las instancias de los demás la obtienen de ahí.
+
+Los grupos privados son invisibles desde fuera. Su dirección responde igual que si el grupo no existiera, y las instancias de los miembros no revelan que pertenecen a él.
+
+Como la instancia de cada miembro tiene que consultar las de todos los demás, los grupos funcionan bien con hasta unas doscientas personas. No están pensados para comunidades más grandes.
+
+## Descubrir { #discovery }
+
+Al seguir a alguien ves lo que publica. Con Descubrir puedes encontrar publicaciones públicas de cualquiera sobre un tema, sin un buscador central. Es una función opcional: si la activas en tu instancia, puedes buscar en las publicaciones públicas de los demás participantes, y ellos en las tuyas.
+
+Las instancias que participan mantienen el índice entre todas mediante una tabla hash distribuida, una técnica que las redes de intercambio de archivos usan desde hace mucho para encontrar archivos por su nombre sin un servidor. Atoll la usa para encontrar publicaciones por su significado:
+
+- **Un modelo local interpreta las publicaciones.** Funciona en cada instancia que participa y convierte el texto en una posición en un espacio vectorial, donde las publicaciones de contenido parecido quedan cerca, sea cual sea el idioma.
+- **Cada instancia guarda una parte del índice.** El espacio se divide en muchas zonas, y cada una la guardan varias instancias. El reparto se calcula a partir de los dominios, sin que nadie tenga que asignarlo. Cuando una instancia entra o sale, las demás se reorganizan automáticamente.
+- **La búsqueda consulta las zonas más cercanas.** Tu instancia convierte la búsqueda en una posición de la misma manera y consulta las instancias que guardan las zonas cercanas.
+
+El índice solo contiene las direcciones de las publicaciones. Antes de mostrar una, tu instancia la lee en el dominio de su autor, así que falsificar el índice no sirve de nada. Las entradas se renuevan cada pocos días: las publicaciones de instancias que ya no existen desaparecen solas, y las antiguas se siguen encontrando mientras la instancia de su autor siga activa.
+
+## Traslado y eliminación { #moving-and-deleting }
+
+Puedes trasladar tu instancia a otro servidor en cualquier momento. Basta con copiar un directorio y cambiar el DNS de tu dominio; tus seguidores no notarán nada.
+
+Cambiar de dominio es algo más complicado, porque el dominio es tu identidad. Tienes que indicar el nuevo en el antiguo y confirmarlo en el nuevo. Después, tus seguidores verán un aviso para seguir el nuevo dominio. Las publicaciones y los seguidores no se trasladan.
+
+Cuando eliminas una publicación, nadie puede verla y en su lugar queda solo una marca. Las demás instancias ven esa marca la próxima vez que buscan novedades y borran su copia. Como con cualquier cosa que envías a alguien, no se puede obligar a otra instancia a borrarla. Pero las publicaciones no llevan firma, así que, una vez eliminado el original, ya no se puede demostrar que una copia sea tuya.
+
+## Inconvenientes { #the-trade-offs }
+
+Este diseño también tiene inconvenientes, que hemos asumido a propósito.
+
+- **Necesitas un servidor y un dominio**, con un pequeño coste y algo de mantenimiento.
+- **Las publicaciones se consultan de forma periódica.** Tu instancia busca novedades cada pocos minutos, así que la cronología va con un ligero retraso. Las respuestas, menciones y reacciones se envían al instante.
+- **No existe una lista completa de usuarios.** Encuentras a la gente a través de otras personas o, si participa en Descubrir, a través de sus publicaciones.
+- **Si tu instancia no está disponible, tú tampoco.** Hasta que vuelva, nadie puede abrir tu página ni recibir tus publicaciones nuevas. Lo que ya recibieron se puede seguir leyendo.
+
+## Estándares web { #part-of-the-web }
+
+Atoll usa estándares existentes siempre que puede: JSON Feed para las publicaciones, Webmention para las notificaciones y HTTP Message Signatures para la autenticación. Por eso cualquier lector de RSS puede suscribirse a tus publicaciones públicas, y un blog compatible con Webmention puede participar en una conversación si lo apruebas.

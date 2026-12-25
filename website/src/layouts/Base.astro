@@ -1,58 +1,88 @@
 ---
 import '@fontsource-variable/figtree/wght.css'
 import '../global.css'
+import { codes, languages, useLanguage } from '../i18n'
 import { account, repo } from '../lib/links'
 
 interface Props {
   title?: string
   description?: string
 }
-const {
-  title,
-  description = 'A social network where everyone runs their own instance, under their own domain name.',
-} = Astro.props
-const fullTitle = title ? `${title} · Atoll` : 'Atoll, a social network with no one in the middle'
-const path = Astro.url.pathname.replace(/\.html$/, '').replace(/^\/index$/, '/')
+const { path, lang, tag, t, linked } = useLanguage(Astro.url)
+const { title, description = t.description } = Astro.props
+const fullTitle = title ? `${title} · Atoll` : t.tagline
+const page = new URL(path, Astro.site)
 const nav = [
-  { href: '/docs/getting-started', label: 'Docs', here: path.startsWith('/docs') && path !== '/docs/faq' },
-  { href: '/docs/faq', label: 'FAQ', here: path === '/docs/faq' },
-  { href: '/community', label: 'Community', here: path === '/community' },
+  { href: '/docs/getting-started', label: t.nav.docs, here: path.startsWith('/docs') && path !== '/docs/faq' },
+  { href: '/docs/faq', label: t.nav.faq, here: path === '/docs/faq' },
+  { href: '/community', label: t.nav.community, here: path === '/community' },
 ]
 ---
 
 <!doctype html>
-<html lang="en">
+<html lang={tag}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
     <title>{fullTitle}</title>
     <meta name="description" content={description} />
-    <link rel="canonical" href={new URL(path, Astro.site)} />
+    <link rel="canonical" href={page} />
     <link rel="icon" href="/site/icon-64.png" type="image/png" />
     <link rel="apple-touch-icon" href="/site/icon-192.png" />
     <meta property="og:title" content={title ?? 'Atoll'} />
     <meta property="og:description" content={description} />
     <meta property="og:image" content={new URL('/site/preview.png', Astro.site)} />
-    <meta property="og:url" content={new URL(path, Astro.site)} />
+    <meta property="og:url" content={page} />
+    <meta property="og:locale" content={tag.replace('-', '_')} />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
     <slot name="head" />
   </head>
   <body>
     <header class="page">
-      <a class="brand" href="/"><img src="/site/icon-192.png" alt="" width="30" height="30" /> Atoll</a>
-      <nav aria-label="Site">
+      <a class="brand" href="/" aria-label="Atoll"><img src="/site/icon-192.png" alt="" width="30" height="30" /> <span>Atoll</span></a>
+      <nav aria-label={t.nav.site}>
         {nav.map((item) => <a href={item.href} aria-current={item.here ? 'page' : undefined}>{item.label}</a>)}
-        <a href={account} rel="me">Updates</a>
-        <a href={repo}>GitHub</a>
+        <a class="updates" href={account} rel="me">{t.nav.updates}</a>
+        <a class="repo" href={repo}>GitHub</a>
+        <details class="languages">
+          <summary aria-label={t.nav.language} title={t.nav.language}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M3 12h18M12 3c5 5.5 5 12.5 0 18-5-5.5-5-12.5 0-18" /></svg>
+          </summary>
+          <div>
+            {codes.map((code) => (
+              <button type="button" data-language={code} lang={languages[code].tag} aria-current={code === lang ? 'true' : undefined}>
+                {languages[code].name}
+              </button>
+            ))}
+          </div>
+        </details>
       </nav>
     </header>
     <main><slot /></main>
     <footer class="page">
-      <span>Atoll since 2026</span>
-      <span>Source available on <a href={repo}>GitHub</a>. Follow <a href={account}>@atoll.land</a> for updates.</span>
+      <span>{t.footer.since}</span>
+      <span set:html={linked(t.footer.links)} />
     </footer>
+    <script>
+      // The menu closes like any other: with Escape, or a click elsewhere.
+      const menu = document.querySelector<HTMLDetailsElement>('.languages')!
+      document.addEventListener('click', (event) => {
+        if (!menu.contains(event.target as Node)) menu.open = false
+      })
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') menu.open = false
+      })
+      // A cookie rather than localStorage, so that worker.ts can answer with
+      // the right page at once.
+      menu.addEventListener('click', (event) => {
+        const language = (event.target as Element).closest<HTMLElement>('[data-language]')?.dataset.language
+        if (!language) return
+        document.cookie = `site_language=${language}; path=/; max-age=31536000; samesite=lax`
+        location.reload()
+      })
+    </script>
   </body>
 </html>
 
@@ -82,33 +112,112 @@ const nav = [
   nav {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: 4px clamp(16px, 2.6vw, 30px);
     font-size: 16px;
   }
-  nav a {
+  nav :is(a, button) {
     color: var(--soft);
   }
-  nav a:hover,
-  nav a[aria-current] {
+  nav :is(a, button):hover,
+  nav [aria-current] {
     color: var(--ink);
   }
-  nav a[aria-current] {
+  nav [aria-current] {
     font-weight: 600;
   }
-  @media (max-width: 460px) {
+  .languages {
+    flex: none;
+    position: relative;
+  }
+  .languages summary {
+    display: block;
+    padding: 6px;
+    margin: -6px;
+    border-radius: 8px;
+    color: var(--soft);
+    list-style: none;
+    cursor: pointer;
+  }
+  .languages summary::-webkit-details-marker {
+    display: none;
+  }
+  .languages summary:hover,
+  .languages[open] summary {
+    color: var(--ink);
+  }
+  .languages svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+  }
+  .languages div {
+    position: absolute;
+    z-index: 10;
+    top: calc(100% + 12px);
+    right: -8px;
+    display: grid;
+    min-width: 180px;
+    padding: 6px;
+    border-radius: 14px;
+    background: var(--surface);
+    box-shadow: 0 0 0 1px var(--line), var(--shadow);
+    font-size: 15.5px;
+  }
+  .languages button {
+    padding: 7px 12px;
+    border: 0;
+    border-radius: 9px;
+    background: none;
+    font: inherit;
+    text-align: left;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .languages button:hover {
+    background: var(--sunken);
+  }
+  /* No room for everything. The footer links to the account and to GitHub. */
+  @media (max-width: 600px) {
     header nav {
+      flex-wrap: nowrap;
       font-size: 15px;
       gap: 14px;
+      white-space: nowrap;
     }
-    /* No room for everything. The docs and the front page link to it as well. */
-    header nav a[href='/docs/faq'] {
+    .updates {
       display: none;
     }
   }
-  @media (max-width: 380px) {
+  @media (max-width: 500px) {
+    .repo {
+      display: none;
+    }
+  }
+  @media (max-width: 425px) {
+    /* The words are longer in these. */
+    :root:is(:lang(ja), :lang(es), :lang(pt), :lang(fr), :lang(it), :lang(ru), :lang(th)) .brand span {
+      display: none;
+    }
+  }
+  @media (max-width: 370px) {
     header nav {
       font-size: 14px;
-      gap: 10px;
+      gap: 11px;
+    }
+  }
+  @media (max-width: 345px) {
+    header {
+      gap: 8px;
+    }
+    header nav {
+      font-size: 13px;
+      gap: 8px;
+    }
+    .brand span {
+      display: none;
     }
   }
   footer {

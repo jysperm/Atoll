@@ -2,7 +2,8 @@ import { Link, useLocation } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Maximize2, Sparkle, X } from 'lucide-react'
 import { call } from '../lib/api'
-import { displayName, fullTime, groupPath, inGroups, itemPath, plainText, timeAgo } from '../lib/format'
+import { displayName, fullTime, groupPath, inGroups, itemPath, plainText, timeAgo, timeSince } from '../lib/format'
+import { t } from '../lib/i18n'
 import { PostLink, useSidePost } from '../lib/side'
 import type { Group, Post, PostList, Topics } from '../lib/types'
 import { useViewer } from '../lib/viewer'
@@ -19,16 +20,16 @@ export function SideColumn() {
     return (
       <div className="min-h-full bg-surface">
         <header className="sticky top-0 z-20 flex h-13 items-center gap-1 border-b border-line bg-surface/85 px-4 backdrop-blur-md">
-          <h2 className="min-w-0 flex-1 truncate text-[17px] font-semibold">Post</h2>
+          <h2 className="min-w-0 flex-1 truncate text-[17px] font-semibold">{t.post.post}</h2>
           <Link
             to={itemPath(url, viewer.baseURL)}
-            aria-label="Open as a page"
-            title="Open as a page"
+            aria-label={t.post.openAsPage}
+            title={t.post.openAsPage}
             className="inline-flex size-8.5 items-center justify-center rounded-full text-muted transition-colors hover:bg-sunken hover:text-ink"
           >
             <Maximize2 className="size-4" />
           </Link>
-          <IconButton label="Close" onClick={() => open(null)} className="-mr-2">
+          <IconButton label={t.common.close} onClick={() => open(null)} className="-mr-2">
             <X className="size-4.5" />
           </IconButton>
         </header>
@@ -46,7 +47,7 @@ function TopicList() {
   return (
     <section>
       <h2 className="flex items-center gap-2 font-semibold">
-        <Sparkle className="size-4 text-accent" aria-label="From your agent" /> Currents
+        <Sparkle className="size-4 text-accent" aria-label={t.common.fromYourAgent} /> {t.timeline.currents}
       </h2>
       {topics.map((topic) => (
         <div key={topic.summary} className="mt-3 mb-6">
@@ -62,16 +63,11 @@ function TopicList() {
       ))}
       {query.data?.updated_at && (
         <p className="text-xs text-muted" title={fullTime(query.data.updated_at)}>
-          Last updated {updated(query.data.updated_at)}
+          {t.timeline.updated(timeSince(query.data.updated_at))}
         </p>
       )}
     </section>
   )
-}
-
-function updated(iso: string): string {
-  const ago = timeAgo(iso)
-  return ago === 'now' ? 'just now' : /\d[mhd]$/.test(ago) ? `${ago} ago` : `on ${ago}`
 }
 
 function Excerpt({ post }: { post: Post }) {
@@ -100,7 +96,7 @@ function YourGroups() {
   if (!groups.data) return null
   return (
     <section>
-      <h2 className="font-semibold">Your groups</h2>
+      <h2 className="font-semibold">{t.groups.yours}</h2>
       <ul className="mt-2 mb-2 space-y-1">
         {joined.map((group) => {
           const post = latest.get(group.url)
@@ -114,7 +110,7 @@ function YourGroups() {
                     {post && <span className="text-[13px] text-muted">{timeAgo(post.published_at)}</span>}
                   </span>
                   <span className="block truncate text-[13px] text-muted">
-                    {post ? `${displayName(post.author)}: ${post.title || plainText(post)}` : group.summary || 'Nothing posted yet'}
+                    {post ? `${displayName(post.author)}: ${post.title || plainText(post)}` : group.summary || t.groups.nothingPosted}
                   </span>
                 </span>
               </Link>
@@ -123,7 +119,7 @@ function YourGroups() {
         })}
       </ul>
       <Link to="/manage-groups" className="text-sm font-medium text-accent hover:underline">
-        Manage groups
+        {t.groups.manageTitle}
       </Link>
     </section>
   )

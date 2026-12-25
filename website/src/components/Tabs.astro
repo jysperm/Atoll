@@ -3,8 +3,11 @@
 // some shared by several ways. Every set on a page switches together. The
 // choice is in the address, as #apt and so on, so that it can be linked to, and
 // is remembered for the next visit. Without JavaScript the binary is shown.
+import { useLanguage } from '../i18n'
+
+const { t } = useLanguage(Astro.url)
 const ways = [
-  { id: 'binary', label: 'Binary' },
+  { id: 'binary', label: t.docs.binary },
   { id: 'apt', label: 'Debian, Ubuntu' },
   { id: 'dnf', label: 'Fedora, RHEL' },
   { id: 'docker', label: 'Docker' },

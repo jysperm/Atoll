@@ -1,6 +1,7 @@
 import { useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { urlAt } from '../lib/format'
+import { t } from '../lib/i18n'
 import { useViewer } from '../lib/viewer'
 import { ThreadView, useThread } from '../components/ThreadView'
 import { IconButton, PageHeader } from '../components/ui'
@@ -15,9 +16,9 @@ export function ThreadPage() {
   return (
     <>
       <PageHeader
-        title={title || 'Post'}
+        title={title || t.post.post}
         back={
-          <IconButton label="Back" className="-ml-2" onClick={() => (window.history.length > 1 ? navigate(-1) : navigate(home))}>
+          <IconButton label={t.common.back} className="-ml-2" onClick={() => (window.history.length > 1 ? navigate(-1) : navigate(home))}>
             <ArrowLeft className="size-5" />
           </IconButton>
         }

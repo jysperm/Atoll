@@ -1,0 +1,114 @@
+---
+layout: ../../../layouts/Docs.astro
+title: Comment fonctionne Atoll
+description: La conception d’Atoll et la communication entre les instances.
+---
+
+import Exchange from '../../../components/Exchange.astro'
+import { protocol } from '../../../lib/links'
+
+Atoll est un réseau social sans service commun. Chacun installe Atoll sur son propre domaine : c’est ce qu’on appelle une instance. Les instances échangent les publications directement entre elles. Cette page présente la conception d’Atoll et le rôle de chaque élément. Pour développer un logiciel compatible, consultez la <a href={protocol}>spécification du protocole</a>.
+
+## Principes { #the-idea }
+
+Un réseau social doit savoir qui est chaque utilisateur, ce qu’il a publié et qui peut le voir. En général, tout cela se trouve dans la base de données d’une entreprise, qui fixe aussi les règles.
+
+Pour l’identité, le web a déjà une solution. Si `alice.example` est à vous, ce qui y est publié est de vous, sans que personne ait à l’approuver. Tout le reste d’Atoll part de là :
+
+- **Votre domaine est votre identité.** Il n’y a pas d’autre compte.
+- **L’original se trouve sur l’instance de l’auteur.** Tout le reste n’est que copie.
+- **Les instances communiquent directement.** Elles ne dépendent d’aucun service central, donc personne ne peut vous exclure.
+
+Nous voulons qu’Atoll reste simple, et tout le reste en découle. Chaque instance est réservée à une seule personne, et le protocole repose sur trois notions : l’identité, le flux et la notification.
+
+## Identité { #identity }
+
+Chaque instance publie un petit document qui indique à qui elle appartient :
+
+```json
+{
+  "atoll": 1,
+  "domain": "alice.example",
+  "name": "Alice",
+  "summary": "Oiseaux, pain et mauvais temps, depuis Édimbourg."
+}
+```
+
+Elle publie aussi une clé publique, et signe ses requêtes avec la clé privée correspondante. Quand l’instance de Bob reçoit une requête de celle d’Alice, elle récupère la clé publique sur `alice.example` et vérifie la signature pour s’assurer que la requête vient bien d’Alice. Cela fonctionne même s’ils n’ont jamais été en contact, et personne n’a besoin d’un compte sur l’instance de l’autre.
+
+## Publications et abonnés { #posts-and-followers }
+
+Ce que vous publiez est disponible sur votre domaine sous forme de flux, au format ouvert JSON Feed. Quand vous suivez quelqu’un, votre instance consulte son flux à quelques minutes d’intervalle et ne récupère que ce qui a changé.
+
+Comme les requêtes sont signées, un même flux peut fournir un contenu différent à chacun. Les inconnus ne reçoivent que vos publications publiques ; les personnes que vous avez choisies reçoivent aussi celles que vous partagez avec elles.
+
+<Exchange />
+
+Les podcasts et les blogs fonctionnent ainsi depuis vingt ans. La différence, c’est qu’avec Atoll, le flux sait qui le lit, et que le lecteur peut répondre.
+
+## Conversations { #conversations }
+
+Une réponse est aussi une publication. Celle que Bob écrit à Alice est stockée sur l’instance de Bob et contient un lien vers la publication d’origine :
+
+```json
+{
+  "id": "9qz4jy6bs0fp",
+  "content_text": "On les a entendues depuis la boulangerie aussi.",
+  "_atoll": {
+    "refs": [
+      { "rel": "reply", "url": "https://alice.example/posts/k3v9x0mq7d2a" }
+    ]
+  }
+}
+```
+
+L’instance de Bob prévient ensuite celle d’Alice qu’il y a une nouvelle réponse. La notification ne contient que deux adresses et ne prouve rien en elle-même. L’instance d’Alice récupère donc la réponse sur `bob.example` et confirme ainsi qu’elle a bien été écrite par Bob.
+
+La liste des réponses se trouve sur l’instance d’Alice, qui peut en masquer n’importe laquelle. La réponse de Bob reste sur sa propre instance : chacun gère son propre contenu.
+
+Les réactions fonctionnent de la même façon. Par défaut, elles sont privées et visibles uniquement par l’auteur de la publication. Si vous rendez une réaction publique, la publication est aussi partagée avec vos abonnés, comme un repost sur d’autres réseaux. Chaque réaction publique peut être vérifiée sur l’instance de la personne concernée : les chiffres sont donc fiables.
+
+## Qui peut voir quoi { #who-can-see-what }
+
+Pour chaque publication, vous choisissez qui peut la voir : tout le monde, les personnes que vous suivez, des personnes précises ou les membres d’un groupe. Votre instance vérifie l’autorisation à chaque requête. Une personne non autorisée reçoit la même réponse que si la publication n’existait pas, sans aucun indice qu’elle est masquée.
+
+## Groupes { #groups }
+
+Un groupe se compose d’un nom et d’une liste de membres publiés par son administrateur ; aucune autre donnée n’est centralisée. Chaque membre publie depuis sa propre instance en indiquant le groupe concerné, et les instances des autres membres y récupèrent la publication.
+
+Un groupe privé est invisible de l’extérieur. Son adresse répond comme si le groupe n’existait pas, et les instances des membres ne révèlent pas qu’ils en font partie.
+
+Comme l’instance de chaque membre doit consulter celles de tous les autres, les groupes conviennent à environ deux cents personnes au maximum. Ils ne sont pas faits pour de plus grandes communautés.
+
+## Découvrir { #discovery }
+
+En suivant quelqu’un, vous voyez ce qu’il publie. Découvrir permet de trouver les publications publiques de n’importe qui sur un sujet, sans moteur de recherche central. C’est une fonction facultative : si vous l’activez sur votre instance, vous pouvez chercher dans les publications publiques des autres participants, et eux dans les vôtres.
+
+Les instances participantes gèrent l’index ensemble grâce à une table de hachage distribuée, une technique que les réseaux de partage de fichiers utilisent depuis longtemps pour trouver des fichiers par leur nom sans serveur. Atoll s’en sert pour trouver des publications par leur sens :
+
+- **Un modèle local analyse les publications.** Il tourne sur chaque instance participante et convertit le texte en une position dans un espace vectoriel, où les publications au contenu proche se retrouvent voisines, quelle que soit leur langue.
+- **Chaque instance conserve une partie de l’index.** L’espace est divisé en de nombreuses zones, chacune conservée par plusieurs instances. La répartition est calculée à partir des domaines, sans que personne ait à l’organiser. Quand une instance arrive ou disparaît, les autres s’adaptent automatiquement.
+- **La recherche interroge les zones les plus proches.** Votre instance convertit la recherche en position de la même façon, puis interroge les instances qui conservent les zones voisines.
+
+L’index ne contient que les adresses des publications. Avant d’en afficher une, votre instance la lit sur le domaine de l’auteur : falsifier l’index ne sert donc à rien. Les entrées sont renouvelées à quelques jours d’intervalle. Les publications des instances disparues s’effacent d’elles-mêmes, et les plus anciennes restent trouvables tant que l’instance de leur auteur est en ligne.
+
+## Migration et suppression { #moving-and-deleting }
+
+Vous pouvez déplacer votre instance sur un autre serveur à tout moment. Il suffit de copier un répertoire et de modifier le DNS de votre domaine ; vos abonnés ne remarqueront rien.
+
+Changer de domaine est un peu plus compliqué, car le domaine est votre identité. Il faut indiquer le nouveau sur l’ancien, puis confirmer sur le nouveau. Vos abonnés voient ensuite une notification qui leur propose de suivre le nouveau domaine. Les publications et les abonnés ne sont pas transférés.
+
+Quand vous supprimez une publication, plus personne ne peut la voir ; seule une marque reste à sa place. Les autres instances voient cette marque la prochaine fois qu’elles cherchent les nouveautés et suppriment leur copie. Comme pour tout ce que l’on envoie à quelqu’un, il est impossible de forcer une autre instance à effacer la sienne. Mais les publications ne sont pas signées : une fois l’original supprimé, on ne peut plus prouver qu’une copie vient de vous.
+
+## Les contreparties { #the-trade-offs }
+
+Cette conception a aussi des inconvénients, que nous assumons.
+
+- **Il vous faut un serveur et un domaine**, avec un petit coût et un peu d’entretien.
+- **Les publications sont relevées périodiquement.** Votre instance cherche les nouveautés à quelques minutes d’intervalle, votre fil a donc un léger retard. Les réponses, mentions et réactions sont envoyées immédiatement.
+- **Il n’existe pas de liste complète des utilisateurs.** On trouve des personnes par l’intermédiaire d’autres personnes ou, si elles participent à Découvrir, par leurs publications.
+- **Si votre instance est hors ligne, vous l’êtes aussi.** Jusqu’à son retour, personne ne peut ouvrir votre page ni recevoir vos nouvelles publications. Ce que les autres ont déjà reçu reste lisible.
+
+## Standards du web { #part-of-the-web }
+
+Atoll s’appuie autant que possible sur des standards existants : JSON Feed pour les publications, Webmention pour les notifications et HTTP Message Signatures pour l’authentification. N’importe quel lecteur RSS peut donc s’abonner à vos publications publiques, et un blog compatible avec Webmention peut participer à une conversation, avec votre accord.

@@ -15,6 +15,7 @@ import {
 import { createPortal } from 'react-dom'
 import { Check, ChevronDown, LoaderCircle, PanelRight, X } from 'lucide-react'
 import { cx, defaultAvatar, displayName } from '../lib/format'
+import { t } from '../lib/i18n'
 import { useSide } from '../lib/side'
 import type { Person } from '../lib/types'
 
@@ -91,13 +92,13 @@ export function Textarea({ className, ...rest }: TextareaHTMLAttributes<HTMLText
 }
 
 // Select draws its own arrow: the browser's sits against the rounded edge.
-export function Select({ className, children, ...rest }: SelectHTMLAttributes<HTMLSelectElement>) {
+export function Select({ className, compact, children, ...rest }: SelectHTMLAttributes<HTMLSelectElement> & { compact?: boolean }) {
   return (
     <span className={cx('relative inline-flex min-w-0', className)}>
-      <select {...rest} className={cx(fieldClass, 'cursor-pointer appearance-none truncate pr-8.5')}>
+      <select {...rest} className={cx(fieldClass, 'cursor-pointer appearance-none truncate', compact ? 'pr-6.5 pl-2.5 sm:pl-3.5' : 'pr-8.5')}>
         {children}
       </select>
-      <ChevronDown className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted" aria-hidden />
+      <ChevronDown className={cx('pointer-events-none absolute top-1/2 size-4 -translate-y-1/2 text-muted', compact ? 'right-2' : 'right-3')} aria-hidden />
     </span>
   )
 }
@@ -209,7 +210,7 @@ export function PersonLine({ person, trailing }: { person: Person; trailing?: Re
 // --- Feedback ---
 
 export function Spinner({ className }: { className?: string }) {
-  return <LoaderCircle className={cx('size-5 animate-spin text-muted', className)} aria-label="Loading" />
+  return <LoaderCircle className={cx('size-5 animate-spin text-muted', className)} aria-label={t.common.loading} />
 }
 
 export function Loading() {
@@ -243,7 +244,7 @@ export function ErrorNote({ children, className }: { children: ReactNode; classN
 export function MovedNote({ name, children }: { name: string; children: ReactNode }) {
   return (
     <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-xl bg-accent-soft px-3.5 py-2.5 text-sm">
-      <span>{name} has moved to a new domain.</span>
+      <span>{t.people.hasMoved(name)}</span>
       {children}
     </div>
   )
@@ -275,7 +276,7 @@ export function ExpBadge() {
       EXP
       {anchor && (
         <Popover anchor={anchor} align="center" className="px-3 py-1.5 text-[13px] text-ink whitespace-nowrap">
-          Experimental feature, still in development.
+          {t.nav.experimental}
         </Popover>
       )}
     </span>
@@ -296,7 +297,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const show = useCallback((message: string) => {
     const id = next.current++
     setToasts((list) => [...list, { id, message }])
-    setTimeout(() => setToasts((list) => list.filter((t) => t.id !== id)), 4200)
+    setTimeout(() => setToasts((list) => list.filter((toast) => toast.id !== id)), 4200)
   }, [])
   return (
     <ToastContext.Provider value={show}>
@@ -393,7 +394,7 @@ export function Dialog(props: {
       >
         <div className="flex items-center justify-between px-5 pt-4 pb-2">
           <h2 className="text-base font-semibold">{props.title}</h2>
-          <IconButton label="Close" onClick={onClose} className="-mr-2">
+          <IconButton label={t.common.close} onClick={onClose} className="-mr-2">
             <X className="size-4.5" />
           </IconButton>
         </div>
@@ -512,7 +513,7 @@ export function Menu(props: {
             >
               {item.icon && <span className="text-muted [&>svg]:size-4">{item.icon}</span>}
               <span className="min-w-0 flex-1 truncate">{item.label}</span>
-              {item.checked && <Check className="size-4 text-accent" aria-label="Chosen" />}
+              {item.checked && <Check className="size-4 text-accent" aria-label={t.common.chosen} />}
             </button>
           ))}
         </Popover>
@@ -623,7 +624,7 @@ export function Confirm(props: {
       await props.onConfirm()
       props.onClose()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong.')
+      setError(err instanceof Error ? err.message : t.errors.unknown)
     } finally {
       setBusy(false)
     }
@@ -633,7 +634,7 @@ export function Confirm(props: {
       <div className="text-sm text-soft">{props.children}</div>
       <ErrorNote className="mt-3">{error}</ErrorNote>
       <div className="mt-5 flex justify-end gap-2">
-        <Button onClick={props.onClose}>Cancel</Button>
+        <Button onClick={props.onClose}>{t.common.cancel}</Button>
         <Button variant="danger" busy={busy} onClick={run}>
           {props.action}
         </Button>
@@ -665,7 +666,7 @@ export function PageHeader({ title, badge, back, children }: { title: string; ba
       {children}
       {wide && (
         <IconButton
-          label={enabled ? 'Open posts on their own page' : 'Open posts on the side'}
+          label={enabled ? t.nav.openOnPage : t.nav.openOnSide}
           aria-pressed={enabled}
           onClick={() => setEnabled(!enabled)}
           className={cx('-mr-1.5', enabled && 'bg-accent-soft text-accent hover:bg-accent-soft hover:text-accent')}

@@ -7,13 +7,15 @@ import { CSS } from '@dnd-kit/utilities'
 import { AtSign, Bot, Camera, Check, ChevronDown, Copy, GripVertical, KeyRound, Plus, Trash2, Users, X } from 'lucide-react'
 import { call, errorMessage, request, upload } from '../lib/api'
 import { commonLanguages, definedFields, fieldName, languageName, timeZones } from '../lib/details'
-import { cx, fullTime, plural, timeAgo } from '../lib/format'
+import { cx, dateTag, fullTime, monthNames, timeSince } from '../lib/format'
+import { t } from '../lib/i18n'
 import { useDiscovery } from '../lib/discovery'
 import type { Agent, AudienceKind, Credential, Credentials, CurationState, Detail, DiscoveryState, Group, Profile } from '../lib/types'
 import { releasesURL, useViewer } from '../lib/viewer'
 import { passkeysSupported, registerPasskey } from '../lib/webauthn'
 import { DownloadProgress } from '../components/DownloadProgress'
 import { AudienceIcon } from '../components/Composer'
+import { InstanceLanguage } from '../components/Language'
 import { UpdateDialog } from '../components/Update'
 import { Avatar, Button, Confirm, Dialog, ErrorNote, ExpBadge, Field, IconButton, Input, Loading, Menu, PageHeader, Section, Select, Textarea, useToast } from '../components/ui'
 
@@ -23,13 +25,14 @@ export function SettingsPage() {
   }, [])
   return (
     <>
-      <PageHeader title="Settings" />
+      <PageHeader title={t.nav.settings} />
       <ProfileSection />
       <DetailsSection />
       <DiscoverySection />
       <AgentsSection />
       <PasskeysSection />
       <MoveSection />
+      <LanguageSection />
       <SessionSection />
       <VersionNote />
     </>
@@ -57,7 +60,7 @@ function ProfileSection() {
       await call<Profile>('profile_update', { name: name.trim(), summary: summary.trim(), show_following: showFollowing, ...(avatar ? { avatar: avatar.id } : {}) })
       setAvatar(null)
       await Promise.all([client.invalidateQueries({ queryKey: ['session'] }), client.invalidateQueries({ queryKey: ['public'] })])
-      toast('Profile saved')
+      toast(t.settings.profileSaved)
     } catch (err) {
       setError(errorMessage(err))
     } finally {
@@ -78,9 +81,9 @@ function ProfileSection() {
   }
 
   return (
-    <Section title="Profile" description="Shown on your site and to everyone who follows you.">
+    <Section title={t.settings.profile} description={t.settings.profileText}>
       <div className="flex items-start gap-5">
-        <button type="button" onClick={() => fileInput.current?.click()} className="group relative shrink-0 rounded-full" aria-label="Change avatar" disabled={uploading}>
+        <button type="button" onClick={() => fileInput.current?.click()} className="group relative shrink-0 rounded-full" aria-label={t.settings.changeAvatar} disabled={uploading}>
           <Avatar person={{ ...viewer.profile, avatar: avatar?.url ?? viewer.profile.avatar }} size={80} />
           <span className="absolute inset-0 flex items-center justify-center rounded-full bg-black/45 text-white opacity-0 transition-opacity group-hover:opacity-100">
             <Camera className="size-5" />
@@ -97,22 +100,22 @@ function ProfileSection() {
           }}
         />
         <div className="min-w-0 flex-1 space-y-4">
-          <Field label="Name">
+          <Field label={t.settings.name}>
             <Input value={name} onChange={(event) => setName(event.target.value)} maxLength={100} />
           </Field>
-          <Field label="About you">
+          <Field label={t.settings.aboutYou}>
             <Textarea value={summary} onChange={(event) => setSummary(event.target.value)} rows={3} maxLength={500} />
           </Field>
           <label className="flex cursor-pointer items-start gap-3">
             <input type="checkbox" className="mt-1 accent-(--color-accent)" checked={showFollowing} onChange={(event) => setShowFollowing(event.target.checked)} />
             <span>
-              <span className="block text-sm font-medium">Show who I follow</span>
-              <span className="block text-[13px] text-muted">Otherwise others only see how many. People you follow quietly are never shown or counted.</span>
+              <span className="block text-sm font-medium">{t.settings.showFollowing}</span>
+              <span className="block text-[13px] text-muted">{t.settings.showFollowingHint}</span>
             </span>
           </label>
           <ErrorNote>{error}</ErrorNote>
           <Button variant="primary" busy={busy || uploading} disabled={!changed || !name.trim()} onClick={save}>
-            Save profile
+            {t.settings.saveProfile}
           </Button>
         </div>
       </div>
@@ -120,12 +123,7 @@ function ProfileSection() {
   )
 }
 
-const audienceNames: Record<AudienceKind, string> = {
-  public: 'Everyone',
-  following: 'People I follow',
-  direct: 'Specific people',
-  group: 'A group’s members',
-}
+const audiences: AudienceKind[] = ['public', 'following', 'direct', 'group']
 
 // A field of the owner's own is named after its label where that can be
 // written in the letters a field allows, and is otherwise made up.
@@ -147,7 +145,7 @@ interface Row extends Detail {
 function DetailsSection() {
   const saved = useQuery({ queryKey: ['details', 'edit'], queryFn: () => call<{ details: Detail[] }>('profile_details_get') })
   return (
-    <Section title="Details" description="Facts such as where you live or work, shown on your profile in this order. You choose who can see each one.">
+    <Section title={t.settings.details} description={t.settings.detailsText}>
       {saved.isLoading ? <Loading /> : saved.isError ? <ErrorNote>{errorMessage(saved.error)}</ErrorNote> : <DetailsEditor initial={saved.data!.details} />}
     </Section>
   )
@@ -157,7 +155,7 @@ function DetailsEditor({ initial }: { initial: Detail[] }) {
   const client = useQueryClient()
   const toast = useToast()
   const nextKey = useRef(1)
-  const toRows = (details: Detail[]) => details.map((d) => ({ ...d, key: nextKey.current++, custom: !definedFields.some((f) => f.field === d.field) }))
+  const toRows = (details: Detail[]) => details.map((d) => ({ ...d, key: nextKey.current++, custom: !definedFields.includes(d.field) }))
   const [rows, setRows] = useState<Row[]>(() => toRows(initial))
   const [focus, setFocus] = useState(0)
   const [changed, setChanged] = useState(false)
@@ -205,7 +203,7 @@ function DetailsEditor({ initial }: { initial: Detail[] }) {
       setRows(toRows(result.details))
       setChanged(false)
       await Promise.all([client.invalidateQueries({ queryKey: ['details'] }), client.invalidateQueries({ queryKey: ['public'] })])
-      toast('Details saved')
+      toast(t.settings.detailsSaved)
     } catch (err) {
       setError(errorMessage(err))
     } finally {
@@ -213,7 +211,7 @@ function DetailsEditor({ initial }: { initial: Detail[] }) {
     }
   }
 
-  const suggestions = definedFields.filter((f) => !rows.some((r) => r.field === f.field))
+  const suggestions = definedFields.filter((field) => !rows.some((r) => r.field === field))
   return (
     <div className="space-y-4">
       {rows.length > 0 && (
@@ -242,28 +240,28 @@ function DetailsEditor({ initial }: { initial: Detail[] }) {
         </DndContext>
       )}
       <div className="flex flex-wrap items-center gap-1.5">
-        {suggestions.map((f) => (
+        {suggestions.map((field) => (
           <button
-            key={f.field}
+            key={field}
             type="button"
-            onClick={() => add(f.field)}
+            onClick={() => add(field)}
             className="inline-flex h-8 items-center gap-1 rounded-full border border-dashed border-line px-3 text-[13px] text-soft transition-colors hover:border-solid hover:bg-sunken hover:text-ink"
           >
             <Plus className="size-3.5" aria-hidden />
-            {f.name}
+            {fieldName(field)}
           </button>
         ))}
         <Button size="sm" variant="ghost" onClick={() => add('')}>
-          <Plus className="size-3.5" aria-hidden /> Custom
+          <Plus className="size-3.5" aria-hidden /> {t.settings.custom}
         </Button>
         {/* Any of Atoll's fields, also one already given. */}
-        <Menu label="Add a detail" text align="start" items={definedFields.map((f) => ({ label: f.name, onSelect: () => add(f.field) }))}>
-          More <ChevronDown className="size-3.5" aria-hidden />
+        <Menu label={t.settings.addDetail} text align="start" items={definedFields.map((field) => ({ label: fieldName(field), onSelect: () => add(field) }))}>
+          {t.common.more} <ChevronDown className="size-3.5" aria-hidden />
         </Menu>
       </div>
       <ErrorNote>{error}</ErrorNote>
       <Button variant="primary" busy={busy} disabled={!changed} onClick={save}>
-        Save details
+        {t.settings.saveDetails}
       </Button>
     </div>
   )
@@ -294,8 +292,8 @@ function DetailRow(props: {
         type="button"
         {...attributes}
         {...listeners}
-        aria-label={`Move ${row.custom ? row.label || 'this detail' : fieldName(row.field)}`}
-        title="Drag to move"
+        aria-label={t.settings.move(row.custom ? row.label : fieldName(row.field))}
+        title={t.settings.dragToMove}
         className={cx(
           'row-span-2 -ml-1.5 flex h-8.5 w-6 touch-none items-center justify-center rounded-md text-muted hover:text-ink sm:row-span-1',
           isDragging ? 'cursor-grabbing' : 'cursor-grab',
@@ -305,8 +303,8 @@ function DetailRow(props: {
       </button>
       {row.custom ? (
         <Input
-          aria-label="Name"
-          placeholder="Name"
+          aria-label={t.settings.name}
+          placeholder={t.settings.name}
           className="col-span-3 sm:col-span-1"
           value={row.label ?? ''}
           maxLength={50}
@@ -320,9 +318,9 @@ function DetailRow(props: {
         <DetailValue row={row} autoFocus={focus && !row.custom} onChange={(value) => onChange({ value })} />
       </div>
       <Menu
-        label={`Who can see it: ${audienceNames[audience]}`}
-        items={(Object.keys(audienceNames) as AudienceKind[]).map((kind) => ({
-          label: audienceNames[kind],
+        label={t.settings.whoCanSee(t.audience[audience])}
+        items={audiences.map((kind) => ({
+          label: t.audience[kind],
           icon: <AudienceIcon kind={kind} />,
           checked: kind === audience,
           onSelect: () => onChange({ audience: kind }),
@@ -330,15 +328,15 @@ function DetailRow(props: {
       >
         <AudienceIcon kind={audience} className="size-4" />
       </Menu>
-      <IconButton label="Remove" className="-ml-1.5" onClick={onRemove}>
+      <IconButton label={t.common.remove} className="-ml-1.5" onClick={onRemove}>
         <X className="size-4" />
       </IconButton>
       {audience === 'direct' && (
         <div className="col-start-2 flex items-center gap-2 sm:col-start-3">
           <AtSign className="size-4 shrink-0 text-muted" aria-hidden />
           <Input
-            aria-label="Domains that can see it"
-            placeholder="Who can see it: alice.example, bob.example"
+            aria-label={t.settings.domainsLabel}
+            placeholder={t.settings.domainsPlaceholder}
             value={(row.to ?? []).join(', ')}
             onChange={(event) => onChange({ to: event.target.value.split(/[\s,]+/).filter(Boolean) })}
           />
@@ -348,12 +346,12 @@ function DetailRow(props: {
         <div className="col-start-2 flex items-center gap-2 sm:col-start-3">
           <Users className="size-4 shrink-0 text-muted" aria-hidden />
           <Select
-            aria-label="Group whose members can see it"
+            aria-label={t.settings.groupLabel}
             className="flex-1"
             value={row.audience_group ?? ''}
             onChange={(event) => onChange({ audience_group: event.target.value })}
           >
-            <option value="">Choose a group…</option>
+            <option value="">{t.audience.chooseGroup}</option>
             {groups.map((g) => (
               <option key={g.url} value={g.url}>
                 {g.name}
@@ -367,7 +365,7 @@ function DetailRow(props: {
 }
 
 function DetailValue({ row, autoFocus, onChange }: { row: Row; autoFocus?: boolean; onChange: (value: string) => void }) {
-  const placeholder = definedFields.find((f) => f.field === row.field)?.placeholder
+  const placeholder = t.details.placeholders[row.field]
   switch (row.field) {
     case 'birthday':
       return <BirthdayInput value={row.value} autoFocus={autoFocus} onChange={onChange} />
@@ -378,14 +376,14 @@ function DetailValue({ row, autoFocus, onChange }: { row: Row; autoFocus?: boole
       const choose = (v: string) => onChange(v === 'other' ? ' ' : v)
       return (
         <div className="flex gap-2">
-          <Select aria-label="Gender" autoFocus={autoFocus} value={choice} onChange={(event) => choose(event.target.value)}>
-            <option value="">Choose…</option>
-            <option value="female">Female</option>
-            <option value="male">Male</option>
-            <option value="other">In my own words</option>
+          <Select aria-label={fieldName(row.field)} autoFocus={autoFocus} value={choice} onChange={(event) => choose(event.target.value)}>
+            <option value="">{t.settings.choose}</option>
+            <option value="female">{t.details.female}</option>
+            <option value="male">{t.details.male}</option>
+            <option value="other">{t.settings.ownWords}</option>
           </Select>
           {other && (
-            <Input aria-label="Gender, in your own words" className="min-w-0 flex-1" value={row.value.trim()} onChange={(event) => onChange(event.target.value || ' ')} />
+            <Input aria-label={t.settings.genderOwnWords} className="min-w-24 flex-1" value={row.value.trim()} onChange={(event) => onChange(event.target.value || ' ')} />
           )}
         </div>
       )
@@ -394,7 +392,7 @@ function DetailValue({ row, autoFocus, onChange }: { row: Row; autoFocus?: boole
       return (
         <>
           <Input
-            aria-label="Time zone"
+            aria-label={fieldName(row.field)}
             list="time-zones"
             autoFocus={autoFocus}
             placeholder={Intl.DateTimeFormat().resolvedOptions().timeZone}
@@ -411,7 +409,7 @@ function DetailValue({ row, autoFocus, onChange }: { row: Row; autoFocus?: boole
     case 'language':
       return (
         <>
-          <Input aria-label="Language" list="languages" autoFocus={autoFocus} placeholder="en, pt-BR…" value={row.value} onChange={(event) => onChange(event.target.value)} />
+          <Input aria-label={fieldName(row.field)} list="languages" autoFocus={autoFocus} placeholder="en, pt-BR…" value={row.value} onChange={(event) => onChange(event.target.value)} />
           <datalist id="languages">
             {commonLanguages.map((tag) => (
               <option key={tag} value={tag}>
@@ -424,7 +422,7 @@ function DetailValue({ row, autoFocus, onChange }: { row: Row; autoFocus?: boole
     default:
       return (
         <Input
-          aria-label={row.custom ? 'Value' : fieldName(row.field)}
+          aria-label={row.custom ? t.settings.value : fieldName(row.field)}
           type={row.field === 'link' ? 'url' : 'text'}
           autoFocus={autoFocus}
           placeholder={placeholder}
@@ -436,8 +434,6 @@ function DetailValue({ row, autoFocus, onChange }: { row: Row; autoFocus?: boole
   }
 }
 
-const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
-
 // A birthday is a year, a month and day, or both: 1990, --05-14 or 1990-05-14.
 function BirthdayInput({ value, autoFocus, onChange }: { value: string; autoFocus?: boolean; onChange: (value: string) => void }) {
   // A year being typed has fewer than four digits; saving tells if it is still short.
@@ -448,17 +444,17 @@ function BirthdayInput({ value, autoFocus, onChange }: { value: string; autoFocu
     onChange(y && date ? `${y}-${date}` : date ? `--${date}` : y)
   }
   return (
-    <div className="flex gap-2">
-      <Select aria-label="Month" autoFocus={autoFocus} className="min-w-0 flex-[3]" value={month} onChange={(event) => set(year, event.target.value, day || (event.target.value ? '01' : ''))}>
-        <option value="">Month</option>
-        {monthNames.map((name, i) => (
+    <div className="flex gap-1.5 sm:gap-2">
+      <Select compact aria-label={t.settings.month} autoFocus={autoFocus} className="min-w-0 flex-[4]" value={month} onChange={(event) => set(year, event.target.value, day || (event.target.value ? '01' : ''))}>
+        <option value="">{t.settings.month}</option>
+        {monthNames().map((name, i) => (
           <option key={name} value={String(i + 1).padStart(2, '0')}>
             {name}
           </option>
         ))}
       </Select>
-      <Select aria-label="Day" className="min-w-0 flex-[2]" value={day} onChange={(event) => set(year, month || (event.target.value ? '01' : ''), event.target.value)}>
-        <option value="">Day</option>
+      <Select compact aria-label={t.settings.day} className="min-w-0 flex-[3]" value={day} onChange={(event) => set(year, month || (event.target.value ? '01' : ''), event.target.value)}>
+        <option value="">{t.settings.day}</option>
         {Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, '0')).map((d) => (
           <option key={d} value={d}>
             {Number(d)}
@@ -466,10 +462,10 @@ function BirthdayInput({ value, autoFocus, onChange }: { value: string; autoFocu
         ))}
       </Select>
       <Input
-        aria-label="Year"
-        className="min-w-0 flex-[2]"
+        aria-label={t.settings.year}
+        className="min-w-0 flex-[3] pr-2 pl-2.5 sm:pl-3.5"
         inputMode="numeric"
-        placeholder="Year"
+        placeholder={t.settings.year}
         maxLength={4}
         value={year}
         onChange={(event) => set(event.target.value.replace(/\D/g, ''), month, day)}
@@ -497,7 +493,7 @@ function MoveSection() {
       setTo(saved.moved_to ?? '')
       setFrom((saved.moved_from ?? []).join(', '))
       await Promise.all([client.invalidateQueries({ queryKey: ['session'] }), client.invalidateQueries({ queryKey: ['public'] })])
-      toast('Saved')
+      toast(t.settings.saved)
     } catch (err) {
       setError(errorMessage(err))
     } finally {
@@ -507,19 +503,19 @@ function MoveSection() {
 
   return (
     <Section
-      title="Moving to another domain"
-      description="Your followers are told once both domains say so, and can then follow the new one. Nothing is carried over, and the old domain keeps working."
+      title={t.settings.movingTitle}
+      description={t.settings.movingText}
     >
       <div className="space-y-4">
-        <Field label="Moved to" hint="Set this on the old domain.">
+        <Field label={t.settings.movedTo} hint={t.settings.movedToHint}>
           <Input value={to} onChange={(event) => setTo(event.target.value)} placeholder="new.example" autoCapitalize="none" spellCheck={false} inputMode="url" />
         </Field>
-        <Field label="Moved from" hint="Set this on the new domain, to confirm the move.">
+        <Field label={t.settings.movedFrom} hint={t.settings.movedFromHint}>
           <Input value={from} onChange={(event) => setFrom(event.target.value)} placeholder="old.example" autoCapitalize="none" spellCheck={false} inputMode="url" />
         </Field>
         <ErrorNote>{error}</ErrorNote>
         <Button variant="primary" busy={busy} disabled={to.trim() === savedTo && from.trim() === savedFrom} onClick={save}>
-          Save
+          {t.common.save}
         </Button>
       </div>
     </Section>
@@ -545,7 +541,7 @@ function TimelineInstructions() {
       await call('curation_instructions_set', { instructions: value })
       await client.invalidateQueries({ queryKey: ['curation'] })
       setInstructions(null)
-      toast('Instructions saved')
+      toast(t.settings.instructionsSaved)
     } catch (err) {
       setError(errorMessage(err))
     } finally {
@@ -555,10 +551,8 @@ function TimelineInstructions() {
 
   return (
     <div className="mt-6 border-t border-line pt-5">
-      <h3 className="text-sm font-semibold">Timeline instructions</h3>
-      <p className="mt-1 text-sm text-muted">
-        Tell your agent, in your own words, how you want your timeline arranged. It reads this every time it goes through your timeline.
-      </p>
+      <h3 className="text-sm font-semibold">{t.settings.instructions}</h3>
+      <p className="mt-1 text-sm text-muted">{t.settings.instructionsText}</p>
       <div className="mt-4">
         {!state ? (
           curation.isError ? <ErrorNote>{errorMessage(curation.error)}</ErrorNote> : <Loading />
@@ -569,40 +563,35 @@ function TimelineInstructions() {
               onChange={(event) => setInstructions(event.target.value)}
               rows={5}
               maxLength={8000}
-              placeholder={'For example: Highlight posts from close friends and anything about sailing. Fold local news I have likely seen. Gather posts about the same event.'}
+              placeholder={t.settings.instructionsPlaceholder}
             />
             <ErrorNote className="mt-3">{error}</ErrorNote>
             <div className="mt-3 flex flex-wrap items-center gap-3">
               <Button variant="primary" busy={busy} disabled={value === state.instructions} onClick={save}>
-                Save instructions
+                {t.settings.saveInstructions}
               </Button>
               <Button variant="ghost" onClick={() => setClearing(true)}>
-                Reset the timeline
+                {t.settings.reset}
               </Button>
             </div>
             <p className="mt-4 text-[13px] text-muted">
-              {state.reviewed_until ? (
-                <>
-                  Your agent last went through the timeline <span title={fullTime(state.reviewed_until)}>{timeAgo(state.reviewed_until)}</span>
-                  {state.unreviewed > 0 ? `; ${plural(state.unreviewed, 'post')} since then.` : ' and is up to date.'}
-                </>
-              ) : (
-                'No agent has gone through your timeline yet.'
-              )}
-              {state.feedback.length > 0 && <> You gave {plural(state.feedback.length, 'piece', 'pieces')} of “more / less like this” feedback it has not taken in yet.</>}
+              {state.reviewed_until
+                ? t.settings.reviewed(<span title={fullTime(state.reviewed_until)}>{timeSince(state.reviewed_until)}</span>, state.unreviewed)
+                : t.settings.neverReviewed}
+              {state.feedback.length > 0 && <> {t.settings.feedbackWaiting(state.feedback.length)}</>}
             </p>
             <Confirm
               open={clearing}
               onClose={() => setClearing(false)}
-              title="Reset the timeline?"
-              action="Reset"
+              title={t.settings.resetTitle}
+              action={t.settings.resetAction}
               onConfirm={async () => {
                 await call('curation_clear')
                 await Promise.all([client.invalidateQueries({ queryKey: ['timeline'] }), client.invalidateQueries({ queryKey: ['curation'] })])
-                toast('Timeline reset')
+                toast(t.settings.resetDone)
               }}
             >
-              Everything your agent highlighted, folded, gathered or put in Currents is removed, and “For you” goes back to time order. Your instructions are kept.
+              {t.settings.resetText}
             </Confirm>
           </>
         )}
@@ -622,27 +611,22 @@ function DiscoverySection() {
   }
   const state = discovery.data
   return (
-    <Section
-      title="Discovery"
-      description="Find posts about any topic, from anyone. Instances that take part keep an index of public posts together: all of your public posts can be found through it, and your server keeps a share of it."
-    >
+    <Section title={t.settings.discovery} description={t.settings.discoveryText}>
       {!state ? (
         discovery.isError ? <ErrorNote>{errorMessage(discovery.error)}</ErrorNote> : <Loading />
       ) : state.enabled ? (
         <>
           <p className="text-[13px] text-muted">
-            {state.ready
-              ? `${plural(state.own, 'post')} of yours in the index, ${plural(state.kept, 'post')} kept here for others, ${plural(state.instances, 'other instance')} known.`
-              : 'Getting ready: the model that understands what posts are about is being downloaded.'}
+            {state.ready ? t.settings.discoveryState(state.own, state.kept, state.instances) : t.settings.discoveryPreparing}
           </p>
           {!state.ready && <DownloadProgress state={state} />}
           {state.networks?.map((n) => (
             <p key={n.id} className="mt-1 text-[13px] break-words text-muted">
-              Index {n.id}: {n.model}, {n.cells} cells, {n.trained}.
+              {t.settings.discoveryIndex(n)}
             </p>
           ))}
           <Button className="mt-3" onClick={() => setLeaving(true)}>
-            Turn off
+            {t.settings.turnOff}
           </Button>
         </>
       ) : (
@@ -662,14 +646,14 @@ function DiscoverySection() {
               }
             }}
           >
-            Turn on
+            {t.settings.turnOn}
           </Button>
-          <p className="mt-3 text-[13px] text-muted">Needs about 240 MB of disk, and about 300 MB of memory while it is working.</p>
+          <p className="mt-3 text-[13px] text-muted">{t.settings.discoveryNeeds}</p>
           <ErrorNote className="mt-3">{error}</ErrorNote>
         </>
       )}
-      <Confirm open={leaving} onClose={() => setLeaving(false)} title="Turn off discovery?" action="Turn off" onConfirm={() => set(false)}>
-        You can no longer search for posts beyond the people you follow. Yours drop out of the index within a week.
+      <Confirm open={leaving} onClose={() => setLeaving(false)} title={t.settings.turnOffTitle} action={t.settings.turnOff} onConfirm={() => set(false)}>
+        {t.settings.turnOffText}
       </Confirm>
     </Section>
   )
@@ -687,23 +671,9 @@ function CopyButton({ value }: { value: string }) {
       }}
     >
       {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-      {copied ? 'Copied' : 'Copy'}
+      {copied ? t.common.copied : t.common.copy}
     </Button>
   )
-}
-
-// What the owner pastes to an agent: everything it needs to connect, the
-// token included, so there is nothing else to configure.
-function agentText(domain: string, created: { token: string; mcp_url: string; api_url: string }): string {
-  const header = `Authorization: Bearer ${created.token}`
-  return `Connect to my Atoll instance, ${domain}: my account on a decentralized social network, where you act as me.
-
-MCP server (Streamable HTTP): ${created.mcp_url}
-HTTP API: POST ${created.api_url}{operation} with a JSON body; the operations are the MCP tools.
-Authenticate every request with this header: ${header}
-
-In Claude Code, add it with:
-claude mcp add --transport http atoll ${created.mcp_url} --header "${header}"`
 }
 
 function CredentialRow({ item, icon, onDelete }: { item: Credential; icon: React.ReactNode; onDelete?: () => void }) {
@@ -712,13 +682,10 @@ function CredentialRow({ item, icon, onDelete }: { item: Credential; icon: React
       <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-sunken text-soft">{icon}</span>
       <div className="min-w-0 flex-1">
         <div className="truncate text-sm font-medium">{item.name}</div>
-        <div className="truncate text-[13px] text-muted">
-          Added {timeAgo(item.created_at)}
-          {item.last_used ? ` · last used ${timeAgo(item.last_used)}` : ' · never used'}
-        </div>
+        <div className="text-[13px] text-muted">{t.settings.credential(timeSince(item.created_at), item.last_used && timeSince(item.last_used))}</div>
       </div>
       {onDelete && (
-        <Button size="sm" variant="ghost" onClick={onDelete} aria-label={`Remove ${item.name}`}>
+        <Button size="sm" variant="ghost" onClick={onDelete} aria-label={t.settings.removeCredential(item.name)}>
           <Trash2 className="size-4" />
         </Button>
       )}
@@ -766,24 +733,22 @@ function AgentsSection() {
   const data = credentials.data
   const mcpURL = viewer.baseURL + '/mcp'
   const claudeCodeCommand = `claude mcp add --transport http atoll ${mcpURL}`
-  const text = created ? agentText(viewer.domain, created) : ''
+  const text = created ? t.settings.agentText({ domain: viewer.domain, mcp: created.mcp_url, api: created.api_url, header: `Authorization: Bearer ${created.token}` }) : ''
   return (
     <section id="agents" className="scroll-mt-14 border-b border-line px-4 py-6 sm:px-6">
       <div className="flex items-center justify-between gap-3">
         <h2 className="flex items-center gap-2 text-[15px] font-semibold">
-          <Bot className="size-4.5 text-accent" /> Agents <ExpBadge />
+          <Bot className="size-4.5 text-accent" /> {t.settings.agents} <ExpBadge />
         </h2>
         <Button size="sm" onClick={() => setConnecting(true)}>
-          Connect an agent
+          {t.settings.connect}
         </Button>
       </div>
-      <p className="mt-1 text-sm text-muted">
-        Everything you can do here, an agent can do for you over MCP: publish, read and arrange your timeline, manage groups, import your history.
-      </p>
+      <p className="mt-1 text-sm text-muted">{t.settings.agentsText}</p>
       {!data ? (
         <Loading />
       ) : data.agents.length === 0 ? (
-        <p className="mt-4 text-[13px] text-muted">No agent is connected yet.</p>
+        <p className="mt-4 text-[13px] text-muted">{t.settings.noAgents}</p>
       ) : (
         <div className="mt-3 divide-y divide-line">
           {data.agents.map((agent) => (
@@ -794,29 +759,26 @@ function AgentsSection() {
 
       <TimelineInstructions />
 
-      <Dialog open={connecting} onClose={close} title={created ? 'Paste this to your agent' : 'Connect an agent'} wide={!!created}>
+      <Dialog open={connecting} onClose={close} title={created ? t.settings.pasteTitle : t.settings.connect} wide={!!created}>
         {created ? (
           <>
-            <p className="mb-3 text-sm text-soft">It holds a key that lets the agent do everything you can do here. It is shown only this once.</p>
+            <p className="mb-3 text-sm text-soft">{t.settings.pasteText}</p>
             <pre className="max-h-72 overflow-auto rounded-xl border border-line bg-sunken px-3.5 py-3 font-mono text-[12.5px] leading-relaxed whitespace-pre-wrap break-all">{text}</pre>
             <div className="mt-5 flex justify-end gap-2">
               <CopyButton value={text} />
               <Button variant="primary" onClick={close}>
-                Done
+                {t.common.done}
               </Button>
             </div>
           </>
         ) : (
           <>
-            <p className="text-sm text-soft">
-              In Claude, ChatGPT, Gemini, Grok, Claude Code, Codex and most other apps with MCP, add this address as a custom connector or MCP server. It will send you here to
-              approve it.
-            </p>
+            <p className="text-sm text-soft">{t.settings.connectText}</p>
             <div className="mt-3 flex items-center gap-2">
               <code className="min-w-0 flex-1 truncate rounded-xl border border-line bg-sunken px-3 py-2 font-mono text-[13px]">{mcpURL}</code>
               <CopyButton value={mcpURL} />
             </div>
-            <p className="mt-4 mb-2 text-[13px] text-muted">In Claude Code:</p>
+            <p className="mt-4 mb-2 text-[13px] text-muted">{t.settings.inClaudeCode}</p>
             <div className="flex items-center gap-2">
               <code className="min-w-0 flex-1 truncate rounded-xl border border-line bg-sunken px-3 py-2 font-mono text-[13px]">{claudeCodeCommand}</code>
               <CopyButton value={claudeCodeCommand} />
@@ -824,28 +786,28 @@ function AgentsSection() {
 
             {withKey ? (
               <div className="mt-6 border-t border-line pt-5">
-                <p className="mb-3 text-sm text-soft">For an agent that cannot send you to a browser, such as one running on a server, get a short text with a key of its own to paste to it.</p>
-                <Field label="Which agent is it for?" hint="So you can tell it apart here, and remove its access later.">
-                  <Input value={name} onChange={(event) => setName(event.target.value)} placeholder="Agent on my server" maxLength={100} autoFocus onKeyDown={(event) => event.key === 'Enter' && name.trim() && create()} />
+                <p className="mb-3 text-sm text-soft">{t.settings.withKeyText}</p>
+                <Field label={t.settings.whichAgent} hint={t.settings.whichAgentHint}>
+                  <Input value={name} onChange={(event) => setName(event.target.value)} placeholder={t.settings.whichAgentPlaceholder} maxLength={100} autoFocus onKeyDown={(event) => event.key === 'Enter' && name.trim() && create()} />
                 </Field>
               </div>
             ) : (
               <button type="button" className="mt-5 text-[13px] text-accent hover:underline" onClick={() => setWithKey(true)}>
-                Connect with a key instead
+                {t.settings.withKey}
               </button>
             )}
             <ErrorNote className="mt-3">{error}</ErrorNote>
             <div className="mt-5 flex justify-end gap-2">
               {withKey ? (
                 <>
-                  <Button onClick={close}>Cancel</Button>
+                  <Button onClick={close}>{t.common.cancel}</Button>
                   <Button variant="primary" busy={busy} disabled={!name.trim()} onClick={create}>
-                    Continue
+                    {t.settings.continue}
                   </Button>
                 </>
               ) : (
                 <Button variant="primary" onClick={close}>
-                  Done
+                  {t.common.done}
                 </Button>
               )}
             </div>
@@ -855,14 +817,14 @@ function AgentsSection() {
       <Confirm
         open={!!removing}
         onClose={() => setRemoving(null)}
-        title={`Disconnect ${removing?.name ?? ''}?`}
-        action="Disconnect"
+        title={t.settings.disconnectTitle(removing?.name ?? '')}
+        action={t.settings.disconnect}
         onConfirm={async () => {
           await request('DELETE', '/api/auth/agents/' + encodeURIComponent(removing!.id))
           await client.invalidateQueries({ queryKey: ['credentials'] })
         }}
       >
-        {removing?.via === 'oauth' ? 'It loses access at once. To use it again, connect it again from the app.' : 'Its key stops working at once.'}
+        {removing?.via === 'oauth' ? t.settings.disconnectOAuth : t.settings.disconnectKey}
       </Confirm>
     </section>
   )
@@ -881,9 +843,9 @@ function PasskeysSection() {
     setBusy(true)
     setError('')
     try {
-      await registerPasskey({ label: `Passkey added ${new Date().toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric' })}` })
+      await registerPasskey({ label: t.settings.passkeyName(new Date().toLocaleDateString(dateTag(), { month: 'short', day: 'numeric', year: 'numeric' })) })
       await client.invalidateQueries({ queryKey: ['credentials'] })
-      toast('Passkey added')
+      toast(t.settings.passkeyAdded)
     } catch (err) {
       setError(errorMessage(err))
     } finally {
@@ -892,13 +854,13 @@ function PasskeysSection() {
   }
 
   return (
-    <Section title="Passkeys" description="You sign in with a passkey: no password to leak. Add one for each device you use, so losing a device does not lock you out.">
+    <Section title={t.settings.passkeys} description={t.settings.passkeysText}>
       {!credentials.data ? (
         <Loading />
       ) : (
         <>
           {passkeys.length === 0 ? (
-            <p className="text-sm text-muted">No passkey yet. Without one, signing in again needs a setup link from the server.</p>
+            <p className="text-sm text-muted">{t.settings.noPasskeys}</p>
           ) : (
             <div className="divide-y divide-line">
               {passkeys.map((passkey) => (
@@ -908,21 +870,21 @@ function PasskeysSection() {
           )}
           <ErrorNote className="mt-3">{error}</ErrorNote>
           <Button className="mt-3" busy={busy} disabled={!passkeysSupported()} onClick={add}>
-            Add a passkey
+            {t.settings.addPasskey}
           </Button>
         </>
       )}
       <Confirm
         open={!!removing}
         onClose={() => setRemoving(null)}
-        title="Remove this passkey?"
-        action="Remove passkey"
+        title={t.settings.removePasskeyTitle}
+        action={t.settings.removePasskey}
         onConfirm={async () => {
           await request('DELETE', '/api/auth/passkeys/' + encodeURIComponent(removing!.id))
           await client.invalidateQueries({ queryKey: ['credentials'] })
         }}
       >
-        The device that holds it can no longer sign in here.
+        {t.settings.removePasskeyText}
       </Confirm>
     </Section>
   )
@@ -933,18 +895,26 @@ function VersionNote() {
   const [updating, setUpdating] = useState(false)
   return (
     <p className="px-4 py-5 text-[13px] text-muted sm:px-6">
-      Atoll {version}.{' '}
+      Atoll {version} ·{' '}
       {update ? (
         <button type="button" onClick={() => setUpdating(true)} className="font-medium text-accent hover:underline">
-          Version {update} is available
+          {t.update.versionAvailable(update)}
         </button>
       ) : (
         <a href={releasesURL} target="_blank" rel="noopener noreferrer" className="hover:text-ink hover:underline">
-          What’s new
+          {t.update.whatsNew}
         </a>
       )}
       <UpdateDialog open={updating} onClose={() => setUpdating(false)} />
     </p>
+  )
+}
+
+function LanguageSection() {
+  return (
+    <Section title={t.settings.language} description={t.settings.languageText}>
+      <InstanceLanguage />
+    </Section>
   )
 }
 
@@ -960,9 +930,9 @@ function SessionSection() {
     }
   }
   return (
-    <Section title="Session">
+    <Section title={t.settings.session}>
       <Button busy={busy} onClick={signOut}>
-        Sign out
+        {t.settings.signOut}
       </Button>
     </Section>
   )

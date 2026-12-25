@@ -1,0 +1,23 @@
+---
+import { useLanguage } from '../i18n'
+import Base from '../layouts/Base.astro'
+
+const { t, linked } = useLanguage(Astro.url)
+---
+
+<Base title={t.notFound.title}>
+  <div class="page">
+    <h1>{t.notFound.heading}</h1>
+    <p set:html={linked(t.notFound.text)} />
+  </div>
+</Base>
+
+<style>
+  h1 {
+    padding-top: 80px;
+    font-size: clamp(32px, 5vw, 48px);
+  }
+  p {
+    margin-top: 16px;
+  }
+</style>

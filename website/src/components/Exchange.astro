@@ -3,9 +3,9 @@
 import { Image } from 'astro:assets'
 import alice from '../assets/people/alice.jpg'
 import bob from '../assets/people/bob.jpg'
+import { useLanguage } from '../i18n'
 
-const post = 'Dusk over the Firth. Twenty geese went over…'
-const reply = 'Heard them over the bakery too.'
+const { t: { exchange: t } } = useLanguage(Astro.url)
 ---
 
 <div class="box"><div class="exchange">
@@ -16,33 +16,33 @@ const reply = 'Heard them over the bakery too.'
   <ol>
     <li>
       <div class="text">
-        <h3>Alice posts</h3>
-        <p>The post is saved on her instance. That copy is the one that counts, and she can edit or delete it at any time.</p>
+        <h3>{t.posts}</h3>
+        <p>{t.postsText}</p>
       </div>
-      <div class="lanes" aria-hidden="true"><div class="note left">{post}</div></div>
+      <div class="lanes" aria-hidden="true"><div class="note left">{t.post}</div></div>
     </li>
     <li>
       <div class="text">
-        <h3>Bob’s instance asks for news</h3>
-        <p>Bob follows Alice, so his instance checks hers every few minutes, the way a podcast app looks for new episodes.</p>
+        <h3>{t.asks}</h3>
+        <p>{t.asksText}</p>
       </div>
-      <div class="lanes" aria-hidden="true"><div class="arrow to-left"><span>Anything new? It’s bob.example.</span></div></div>
+      <div class="lanes" aria-hidden="true"><div class="arrow to-left"><span>{t.asksNote}</span></div></div>
     </li>
     <li>
       <div class="text">
-        <h3>Alice’s instance answers</h3>
-        <p>It hands over what Bob is allowed to see. If a post isn’t meant for him, the answer doesn’t mention it.</p>
+        <h3>{t.answers}</h3>
+        <p>{t.answersText}</p>
       </div>
-      <div class="lanes" aria-hidden="true"><div class="arrow to-right"><span>One new post.</span></div></div>
+      <div class="lanes" aria-hidden="true"><div class="arrow to-right"><span>{t.answersNote}</span></div></div>
     </li>
     <li>
       <div class="text">
-        <h3>Bob replies</h3>
-        <p>The reply belongs to Bob, so it’s saved on his instance. His instance tells Alice’s, which then shows it under her post.</p>
+        <h3>{t.replies}</h3>
+        <p>{t.repliesText}</p>
       </div>
       <div class="lanes" aria-hidden="true">
-        <div class="note right">{reply}</div>
-        <div class="arrow to-left"><span>Bob replied to your post.</span></div>
+        <div class="note right">{t.reply}</div>
+        <div class="arrow to-left"><span>{t.repliesNote}</span></div>
       </div>
     </li>
   </ol>

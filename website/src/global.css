@@ -98,6 +98,35 @@ p {
   text-wrap: pretty;
 }
 
+/* The tight headings suit Latin letters. Others need more room, and Figtree
+   has no Cyrillic. */
+:is(h1, h2, h3):lang(zh),
+:is(h1, h2, h3):lang(ja),
+:is(h1, h2, h3):lang(ko) {
+  letter-spacing: normal !important;
+  line-height: 1.3 !important;
+}
+:is(h1, h2, h3):lang(th) {
+  letter-spacing: normal !important;
+  line-height: 1.45 !important;
+}
+:lang(zh) {
+  text-autospace: normal;
+}
+:lang(ja) {
+  text-autospace: normal;
+}
+:is(h1, h2, h3):lang(ja) {
+  word-break: auto-phrase;
+}
+:lang(ko) {
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+:root:lang(ru) {
+  --font: ui-sans-serif, system-ui, sans-serif;
+}
+
 img,
 svg {
   display: block;

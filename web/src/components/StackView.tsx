@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { ChevronDown, Sparkle, X } from 'lucide-react'
 import { call, errorMessage, useRefresh } from '../lib/api'
-import { cx, displayName, names, plural } from '../lib/format'
+import { cx, displayName, names } from '../lib/format'
+import { t } from '../lib/i18n'
 import type { Person, Post, Stack } from '../lib/types'
 import { PostCard } from './PostCard'
 import { Avatar, IconButton, useToast } from './ui'
@@ -34,7 +35,7 @@ export function StackView({ stack }: { stack: Stack }) {
     <section className="border-b border-line px-4 py-3.5">
       <header className="flex items-start gap-3">
         <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent">
-          <Sparkle className="size-5" strokeWidth={1.8} aria-label="From your agent" />
+          <Sparkle className="size-5" strokeWidth={1.8} aria-label={t.common.fromYourAgent} />
         </span>
         <div className="min-w-0 flex-1">
           <h2 className="leading-[22px] font-semibold">{stack.title}</h2>
@@ -44,11 +45,11 @@ export function StackView({ stack }: { stack: Stack }) {
                 <Avatar key={author.domain} person={author} size={20} className="ring-2 ring-surface" />
               ))}
             </span>
-            {plural(posts.length, 'post')} from {authors.length === 1 ? displayName(authors[0]) : plural(authors.length, 'person', 'people')}
+            {t.timeline.stackFrom(posts.length, authors.length === 1 ? displayName(authors[0]) : authors.length)}
           </div>
           {stack.summary && <p className="mt-1.5 text-soft">{stack.summary}</p>}
         </div>
-        <IconButton label="Ungroup these posts" onClick={ungroup} className="-mt-1.5 -mr-2">
+        <IconButton label={t.timeline.ungroup} onClick={ungroup} className="-mt-1.5 -mr-2">
           <X className="size-4" />
         </IconButton>
       </header>
@@ -66,7 +67,7 @@ export function StackView({ stack }: { stack: Stack }) {
               <span className="flex w-10 shrink-0 justify-center">
                 <ChevronDown className={cx('size-4 transition-transform', open && 'rotate-180')} />
               </span>
-              <span className="min-w-0 truncate">{open ? 'Show less' : `${plural(rest.length, 'more post')} from ${names(authorsOf(rest), 3)}`}</span>
+              <span className="min-w-0 truncate">{open ? t.timeline.showLess : t.timeline.stackRest(rest.length, names(authorsOf(rest), 3))}</span>
             </button>
             {open &&
               rest.map((post) => (

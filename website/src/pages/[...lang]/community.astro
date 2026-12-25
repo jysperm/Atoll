@@ -1,0 +1,160 @@
+---
+import Base from '../../layouts/Base.astro'
+import { languagePaths, useLanguage } from '../../i18n'
+import { followerText } from '../../i18n/followers'
+import { defaultAvatar } from '../../lib/avatar'
+import { account } from '../../lib/links'
+import { loadPeople, type Person } from '../../lib/people'
+
+export async function getStaticPaths() {
+  const people = await loadPeople()
+  return languagePaths().map((page) => ({ ...page, props: { people } }))
+}
+const { people } = Astro.props as { people: Person[] }
+const { t, tag, linked } = useLanguage(Astro.url)
+---
+
+<Base title={t.community.title} description={t.community.description}>
+  <div class="page">
+    <h1>{t.community.heading}</h1>
+    <p class="lead">{t.community.lead}</p>
+    <ul>
+      {
+        people.map((person) => (
+          <li data-domain={person.domain}>
+            <a href={person.domain === Astro.site?.host ? account : `https://${person.domain}/`}>
+              <span class="avatar" style={`background: ${defaultAvatar(person.domain)}`}>
+                <img src={person.avatar} alt="" width="60" height="60" loading="lazy" hidden={!person.avatar} />
+              </span>
+              <span class="who">
+                <b data-name>{person.name ?? person.domain}</b>
+                <span class="domain">@{person.domain}</span>
+              </span>
+              <span class="summary" data-summary>{person.summary}</span>
+              <span class="followers" data-followers>{followerText(person.followers, tag)}</span>
+            </a>
+          </li>
+        ))
+      }
+    </ul>
+    <p class="join" set:html={linked(t.community.join)} />
+  </div>
+</Base>
+
+<script>
+  import { followerText } from '../../i18n/followers'
+  import type { Person } from '../../lib/people'
+
+  // The page holds what was true when the site was built. Bring it up to date,
+  // and leave the people alone whose instance did not answer this time.
+  async function refresh() {
+    const res = await fetch('/community.json')
+    if (!res.ok) return
+    for (const person of (await res.json()) as Person[]) {
+      const item = document.querySelector(`[data-domain="${CSS.escape(person.domain)}"]`)
+      if (!item || !person.name) continue
+      item.querySelector('[data-name]')!.textContent = person.name
+      item.querySelector('[data-summary]')!.textContent = person.summary ?? ''
+      item.querySelector('[data-followers]')!.textContent = followerText(person.followers, document.documentElement.lang)
+      const img = item.querySelector('img')!
+      if (person.avatar && img.getAttribute('src') !== person.avatar) img.src = person.avatar
+      img.hidden = !person.avatar
+    }
+  }
+  refresh().catch(() => {})
+</script>
+
+<style>
+  h1 {
+    padding-top: clamp(32px, 5vw, 64px);
+    font-size: clamp(36px, 5vw, 54px);
+    letter-spacing: -0.032em;
+  }
+  .lead {
+    max-width: 620px;
+    margin-top: 16px;
+    font-size: 18px;
+    color: var(--soft);
+  }
+  ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+    align-items: start;
+    gap: 20px;
+    margin-top: 44px;
+    padding: 0;
+    list-style: none;
+  }
+  li a {
+    display: grid;
+    grid-template-columns: 60px minmax(0, 1fr);
+    grid-template-rows: auto 1fr auto;
+    gap: 14px;
+    padding: 22px;
+    border-radius: 18px;
+    background: var(--surface);
+    box-shadow: 0 0 0 1px var(--line);
+    color: var(--ink);
+    transition: box-shadow 0.15s;
+  }
+  li a:hover {
+    text-decoration: none;
+    box-shadow: 0 0 0 1.5px var(--accent);
+  }
+  li a:focus-visible {
+    border-radius: 18px;
+  }
+  .avatar {
+    width: 60px;
+    height: 60px;
+    overflow: hidden;
+    border-radius: 50%;
+  }
+  .avatar img {
+    width: 60px;
+    height: 60px;
+    object-fit: cover;
+  }
+  .avatar img[hidden] {
+    display: none;
+  }
+  .who {
+    align-self: center;
+    line-height: 1.35;
+  }
+  .who b {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 18px;
+    font-weight: 650;
+  }
+  .domain {
+    font-size: 15px;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+  }
+  .summary {
+    grid-column: 1 / -1;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 4;
+    overflow: hidden;
+    font-size: 16px;
+    color: var(--soft);
+  }
+  .summary:empty,
+  .followers:empty {
+    display: none;
+  }
+  .followers {
+    grid-column: 1 / -1;
+    font-size: 15px;
+    color: var(--muted);
+  }
+  .join {
+    margin-top: 36px;
+    color: var(--soft);
+  }
+</style>

@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { call, errorMessage } from '../lib/api'
+import { t } from '../lib/i18n'
 import type { FollowCounts, FollowList } from '../lib/types'
 import { useViewer } from '../lib/viewer'
 import { LoadMore } from './Layout'
@@ -17,12 +18,8 @@ export function FollowNumbers({ domain, counts }: { domain: string; counts: Foll
   const close = useCallback(() => setOpen(null), [])
   const self = domain === viewer.domain
   const number = (list: List) => {
-    const label = list === 'followers' && counts.followers === 1 ? 'follower' : list
-    const text = (
-      <>
-        <b className="font-semibold text-ink">{counts[list]}</b> {label}
-      </>
-    )
+    const bold = (n: string) => <b className="font-semibold text-ink">{n}</b>
+    const text = list === 'following' ? t.people.countFollowing(counts.following, bold) : t.people.countFollowers(counts.followers, bold)
     if (self && viewer.owner) {
       // The owner's own page also has those the number leaves out.
       return (
@@ -42,7 +39,7 @@ export function FollowNumbers({ domain, counts }: { domain: string; counts: Foll
     <div className="mt-3 flex gap-4 text-sm text-muted">
       {number('following')}
       {number('followers')}
-      <Dialog open={!!open} onClose={close} title={open === 'following' ? 'Following' : 'Followers'} half>
+      <Dialog open={!!open} onClose={close} title={open === 'following' ? t.people.following : t.people.followers} half>
         {open && <People domain={domain} list={open} self={self} onLeave={close} />}
       </Dialog>
     </div>
@@ -63,7 +60,7 @@ function People({ domain, list, self, onLeave }: { domain: string; list: List; s
   if (query.isLoading) return <Loading />
   if (query.isError) return <ErrorNote>{errorMessage(query.error)}</ErrorNote>
   const people = query.data?.pages.flatMap((page) => page.people) ?? []
-  if (people.length === 0) return <Empty title="Nobody to show" />
+  if (people.length === 0) return <Empty title={t.people.nobodyToShow} />
   return (
     <>
       <ul className="space-y-3" onClick={(event) => (event.target as Element).closest('a') && onLeave()}>
@@ -74,8 +71,8 @@ function People({ domain, list, self, onLeave }: { domain: string; list: List; s
                 person={person}
                 trailing={
                   person.unconfirmed && (
-                    <span className="text-[13px] text-muted" title="They are on the list, but their own instance did not confirm it">
-                      Not confirmed
+                    <span className="text-[13px] text-muted" title={t.people.unconfirmedHint}>
+                      {t.common.notConfirmed}
                     </span>
                   )
                 }

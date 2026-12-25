@@ -1,0 +1,114 @@
+---
+layout: ../../../layouts/Docs.astro
+title: Como o Atoll funciona
+description: Como o Atoll foi projetado e como as instâncias se comunicam.
+---
+
+import Exchange from '../../../components/Exchange.astro'
+import { protocol } from '../../../lib/links'
+
+O Atoll é uma rede social sem um serviço em comum. Cada pessoa roda o Atoll no próprio domínio, no que chamamos de instância, e as instâncias trocam posts diretamente. Esta página explica o projeto do Atoll e como cada parte funciona. Para desenvolver um programa compatível, consulte a <a href={protocol}>especificação do protocolo</a>.
+
+## Princípios { #the-idea }
+
+Uma rede social precisa saber quem é cada usuário, o que publicou e quem pode ver. Em geral, tudo isso fica no banco de dados de uma empresa, que também define as regras.
+
+Para a primeira questão, a web já tem uma solução. Se `alice.example` é seu, o que é publicado ali é seu, sem precisar da aprovação de ninguém. O resto do Atoll parte dessa base:
+
+- **Seu domínio é sua identidade.** Não existe nenhuma outra conta.
+- **O original fica na instância do autor.** Todo o resto é cópia.
+- **As instâncias se comunicam diretamente.** Elas não dependem de um serviço central, então ninguém pode suspender você.
+
+Queremos que o Atoll continue simples, e o resto do projeto vem daí. Cada instância é de uma só pessoa, e todo o protocolo se baseia em três conceitos: identidade, feed e notificação.
+
+## Identidade { #identity }
+
+Cada instância publica um pequeno documento que indica de quem ela é:
+
+```json
+{
+  "atoll": 1,
+  "domain": "alice.example",
+  "name": "Alice",
+  "summary": "Pássaros, pão e tempo ruim, direto de Edimburgo."
+}
+```
+
+Ela também publica uma chave pública e assina suas requisições com a chave privada correspondente. Quando a instância do Bob recebe uma requisição da instância da Alice, ela obtém a chave pública em `alice.example` e verifica a assinatura para confirmar que veio da Alice. Isso funciona mesmo que os dois nunca tenham tido contato, e ninguém precisa de uma conta na instância do outro.
+
+## Posts e seguidores { #posts-and-followers }
+
+O que você publica aparece no seu domínio como um feed no formato aberto JSON Feed. Quando você segue alguém, sua instância consulta o feed dessa pessoa a cada poucos minutos e obtém só o que mudou.
+
+Como as requisições são assinadas, o mesmo feed pode entregar conteúdos diferentes a cada pessoa. Desconhecidos recebem só os posts públicos; as pessoas que você escolher recebem também os que você compartilha com elas.
+
+<Exchange />
+
+Podcasts e blogs funcionam assim há vinte anos. A diferença é que, no Atoll, o feed sabe quem está lendo, e quem lê pode responder.
+
+## Conversas { #conversations }
+
+Uma resposta também é um post. A resposta do Bob para a Alice fica na instância do Bob e inclui um link para o post original:
+
+```json
+{
+  "id": "9qz4jy6bs0fp",
+  "content_text": "Deu para ouvir da padaria também.",
+  "_atoll": {
+    "refs": [
+      { "rel": "reply", "url": "https://alice.example/posts/k3v9x0mq7d2a" }
+    ]
+  }
+}
+```
+
+Em seguida, a instância do Bob avisa a da Alice que há uma resposta nova. O aviso contém só dois endereços e não prova nada por si só, então a instância da Alice busca a resposta em `bob.example` e confirma que foi mesmo o Bob que a escreveu.
+
+A lista de respostas fica na instância da Alice, que pode ocultar qualquer uma delas. A resposta do Bob continua na instância dele: cada um administra o próprio conteúdo.
+
+As reações funcionam do mesmo jeito. Por padrão, são privadas e só quem publicou o post as vê. Quando alguém torna uma reação pública, o post também é compartilhado com os seguidores dessa pessoa, como um repost em outras redes. Toda reação pública pode ser conferida na instância de quem reagiu, então os números são confiáveis.
+
+## Quem pode ver o quê { #who-can-see-what }
+
+Em cada post, você escolhe quem pode ver: todo mundo, as pessoas que você segue, pessoas específicas ou os membros de um grupo. Sua instância verifica a permissão a cada requisição. Quem não tem permissão recebe a mesma resposta que receberia se o post não existisse, sem nenhum sinal de que há algo oculto.
+
+## Grupos { #groups }
+
+Um grupo consiste em um nome e uma lista de membros publicados por quem o administra; nenhum outro dado é centralizado. Cada membro publica da própria instância e indica a que grupo o post pertence, e as instâncias dos outros membros buscam o post ali.
+
+Grupos privados são invisíveis para quem está de fora. O endereço responde como se o grupo não existisse, e as instâncias dos membros não revelam que fazem parte dele.
+
+Como a instância de cada membro precisa consultar a de todos os outros, os grupos funcionam bem com até umas duzentas pessoas. Eles não foram feitos para comunidades maiores.
+
+## Descobrir { #discovery }
+
+Ao seguir alguém, você vê o que essa pessoa publica. Com o Descobrir, você encontra posts públicos de qualquer pessoa sobre um assunto, sem um buscador central. É um recurso opcional: se você ativá-lo na sua instância, poderá buscar nos posts públicos dos outros participantes, e eles, nos seus.
+
+As instâncias participantes mantêm o índice em conjunto, em uma tabela hash distribuída, uma técnica que as redes de compartilhamento de arquivos usam há muito tempo para encontrar arquivos pelo nome sem um servidor. O Atoll a usa para encontrar posts pelo significado:
+
+- **Um modelo local interpreta os posts.** Ele roda em cada instância participante e transforma o texto em uma posição em um espaço vetorial, onde posts de conteúdo parecido ficam próximos, seja qual for o idioma.
+- **Cada instância guarda uma parte do índice.** O espaço é dividido em muitas áreas, e cada uma fica com algumas instâncias. A divisão é calculada a partir dos domínios, sem que ninguém precise distribuí-la. Quando uma instância entra ou sai, as outras se reorganizam automaticamente.
+- **A busca consulta as áreas mais próximas.** Sua instância transforma a busca em uma posição do mesmo jeito e consulta as instâncias que guardam as áreas próximas.
+
+O índice contém só os endereços dos posts. Antes de mostrar um, sua instância o lê no domínio do autor, então falsificar o índice não adianta nada. As entradas são renovadas a cada poucos dias: os posts de instâncias que deixaram de existir somem sozinhos, e os antigos continuam aparecendo enquanto a instância do autor estiver ativa.
+
+## Mudança e exclusão { #moving-and-deleting }
+
+Você pode mudar sua instância para outro servidor a qualquer momento. Basta copiar um diretório e alterar o DNS do domínio; seus seguidores não vão notar nada.
+
+Mudar de domínio é um pouco mais complicado, porque o domínio é a sua identidade. É preciso informar o novo no antigo e confirmar no novo. Depois disso, seus seguidores veem um aviso para seguir o novo domínio. Posts e seguidores não são transferidos.
+
+Quando você exclui um post, ninguém mais consegue vê-lo, e no lugar fica só uma marca. As outras instâncias veem essa marca na próxima vez que buscam novidades e apagam a cópia delas. Como tudo o que você envia a alguém, não dá para obrigar outra instância a apagar. Mas os posts não são assinados: sem o original, não há mais como provar que uma cópia é sua.
+
+## Desvantagens { #the-trade-offs }
+
+Esse modelo também tem desvantagens, que assumimos de propósito.
+
+- **Você precisa de um servidor e de um domínio**, com um pequeno custo e alguma manutenção.
+- **Os posts são consultados periodicamente.** Sua instância procura novidades a cada poucos minutos, então a timeline fica com um pequeno atraso. Respostas, menções e reações são enviadas na hora.
+- **Não existe uma lista completa de usuários.** Você encontra pessoas por meio de outras ou, se elas participarem do Descobrir, pelos posts delas.
+- **Se sua instância sair do ar, você também sai.** Até ela voltar, ninguém consegue abrir sua página nem receber seus posts novos. O que já foi recebido continua disponível.
+
+## Padrões da web { #part-of-the-web }
+
+O Atoll usa padrões existentes sempre que possível: JSON Feed para os posts, Webmention para as notificações e HTTP Message Signatures para a autenticação. Por isso, qualquer leitor de RSS pode assinar seus posts públicos, e um blog compatível com Webmention pode participar de uma conversa, se você aprovar.

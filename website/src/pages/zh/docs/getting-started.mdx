@@ -1,0 +1,436 @@
+---
+layout: ../../../layouts/Docs.astro
+title: 快速开始
+description: 下载、安装并设置你自己的 Atoll 实例。
+tocDepth: 3
+---
+
+import ProxyServers from '../../../components/proxy/zh.mdx'
+import Tab from '../../../components/Tab.astro'
+import Tabs from '../../../components/Tabs.astro'
+import { railwayTemplate, releases, repo } from '../../../lib/links'
+
+Atoll 是一个运行在你自己服务器上的程序。如果已经有域名，只需要几分钟就能完成部署。你也可以先看看我们的两个示例账号：[Alice](https://alice.atoll.land/) 和 [小明](https://xiaoming.atoll.land/)。
+
+## 安装 { #install }
+
+### 准备工作 { #what-you-need }
+
+- **一个域名**，也可以是子域名。下文以 `alice.example` 为例。
+- **一个运行环境**：可以是你自己的 Linux 服务器（需要保持开机，并且 80 和 443 端口可用），也可以是 Railway、Fly.io 等托管平台。
+
+域名就是你在 Atoll 上的身份，其他实例通过域名来识别你，所以请选择一个打算长期使用的域名。Atoll 会占用整个域名，如果域名上已经有网站，请 [使用子域名](/docs/faq#can-i-use-a-domain-that-already-has-a-website)。
+
+如果使用自己的服务器，建议现在就把域名解析到服务器，因为 DNS 需要一段时间才能生效。
+
+### 开始安装 { #set-it-up }
+
+<Tabs>
+<Tab for="binary">
+
+#### 下载 { #download }
+
+从 <a href={releases}>发布页面</a> 下载 Atoll。在常见的 Linux 服务器上，可以运行：
+
+```sh
+curl -L -o atoll https://github.com/jysperm/Atoll/releases/latest/download/atoll-linux-$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
+chmod +x atoll
+sudo mv atoll /usr/local/bin/
+```
+
+<details id="try-it-on-your-own-computer">
+<summary>还没有服务器？可以先在自己的电脑上试用</summary>
+
+从 <a href={releases}>发布页面</a> 下载适合你电脑的版本。以下命令会在同一台电脑上运行两个实例，并关闭登录验证：
+
+```sh
+atoll --debug-localhost --debug-no-auth --data alice --domain localhost:8081 --listen 127.0.0.1:8081
+atoll --debug-localhost --debug-no-auth --data bob --domain localhost:8082 --listen 127.0.0.1:8082
+```
+
+在两个终端中分别运行，然后打开 `http://localhost:8081/login`，关注 `localhost:8082`。不要在公网上使用这些选项，否则任何人都能以你的身份登录。
+
+</details>
+
+#### 运行 { #run-it }
+
+在大多数 Linux 服务器上，可以用 systemd 启动 Atoll 并保持运行。将以下内容保存为 `/etc/systemd/system/atoll.service`，并把 `alice.example` 替换为你的域名：
+
+```ini strong="alice.example"
+[Unit]
+Description=Atoll
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/atoll --domain alice.example --data /var/lib/atoll
+DynamicUser=yes
+StateDirectory=atoll
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+```
+
+<details>
+<summary>已经有 Caddy 或 nginx 等 Web 服务器？</summary>
+
+可以由 Web 服务器处理 HTTPS，Atoll 只在本地端口提供 HTTP 服务。在上面的文件中，为 `ExecStart` 添加 `--listen` 参数：
+
+```ini strong="--listen 127.0.0.1:8080"
+ExecStart=/usr/local/bin/atoll --listen 127.0.0.1:8080 --domain alice.example --data /var/lib/atoll
+```
+
+<ProxyServers />
+
+</details>
+
+然后启动：
+
+```sh
+sudo systemctl enable --now atoll
+```
+
+如果没有使用其他 Web 服务器，Atoll 会自动申请 HTTPS 证书。所有数据都保存在 `/var/lib/atoll`。
+
+#### 创建通行密钥 { #create-your-passkey }
+
+首次启动时，Atoll 会在日志中输出一个一次性的设置链接，可以用以下命令查看：
+
+```sh
+sudo journalctl -u atoll | grep setup
+```
+
+链接的格式类似 `https://alice.example/setup?token=kJ2v…`。在浏览器中打开链接，填写名字并创建通行密钥。通行密钥保存在你的设备上，以后用它登录，不需要密码。
+
+链接七天内有效。如果链接过期，或者以后丢失了通行密钥，可以在服务器上运行以下命令获取新的链接：
+
+```sh
+sudo atoll setup-link --domain alice.example --data /var/lib/atoll
+```
+
+</Tab>
+<Tab for="apt dnf">
+
+#### 安装 { #install-1 }
+
+添加我们的软件源，然后安装 Atoll。
+
+</Tab>
+<Tab for="apt">
+
+```sh
+sudo curl -fsSLo /etc/apt/keyrings/atoll.asc https://releases.atoll.land/atoll.asc
+echo "deb [signed-by=/etc/apt/keyrings/atoll.asc] https://releases.atoll.land/apt stable main" | sudo tee /etc/apt/sources.list.d/atoll.list
+sudo apt update && sudo apt install atoll
+```
+
+</Tab>
+<Tab for="dnf">
+
+```sh
+sudo curl -fsSLo /etc/yum.repos.d/atoll.repo https://releases.atoll.land/rpm/atoll.repo
+sudo dnf install atoll
+```
+
+如果 dnf 询问是否导入软件包的签名密钥，请选择接受。
+
+</Tab>
+<Tab for="apt dnf">
+
+Atoll 会安装为系统服务，以后可以通过包管理器随系统一起更新。
+
+#### 运行 { #run-it-1 }
+
+在 `/etc/default/atoll` 中设置你的域名：
+
+```ini strong="alice.example"
+ATOLL_DOMAIN=alice.example
+```
+
+<details>
+<summary>已经有 Caddy 或 nginx 等 Web 服务器？</summary>
+
+可以由 Web 服务器处理 HTTPS，Atoll 只在本地端口提供 HTTP 服务。在 `/etc/default/atoll` 中添加：
+
+```ini
+ATOLL_LISTEN=127.0.0.1:8080
+```
+
+<ProxyServers />
+
+</details>
+
+然后启动：
+
+```sh
+sudo systemctl enable --now atoll
+```
+
+如果没有使用其他 Web 服务器，Atoll 会自动申请 HTTPS 证书。所有数据都保存在 `/var/lib/atoll`。
+
+#### 创建通行密钥 { #create-your-passkey-1 }
+
+首次启动时，Atoll 会在日志中输出一个一次性的设置链接，可以用以下命令查看：
+
+```sh
+sudo journalctl -u atoll | grep setup
+```
+
+链接的格式类似 `https://alice.example/setup?token=kJ2v…`。在浏览器中打开链接，填写名字并创建通行密钥。通行密钥保存在你的设备上，以后用它登录，不需要密码。
+
+链接七天内有效。如果链接过期，或者以后丢失了通行密钥，可以在服务器上运行以下命令获取新的链接：
+
+```sh
+sudo atoll setup-link
+```
+
+</Tab>
+<Tab for="docker">
+
+#### 运行 { #run-it-2 }
+
+新建一个目录，将以下内容保存为 `compose.yaml`，并把 `alice.example` 替换为你的域名：
+
+```yaml strong="alice.example"
+services:
+  atoll:
+    image: jysperm/atoll
+    restart: unless-stopped
+    ports:
+      - 80:80
+      - 443:443
+    volumes:
+      - atoll:/data
+    environment:
+      ATOLL_DOMAIN: alice.example
+
+volumes:
+  atoll:
+```
+
+<details>
+<summary>已经有 Caddy 或 nginx 等 Web 服务器？</summary>
+
+可以由 Web 服务器处理 HTTPS，Atoll 只在本地端口提供 HTTP 服务。在 `compose.yaml` 中，把 80 和 443 端口替换为一个本地端口，并添加 `ATOLL_LISTEN`：
+
+```yaml strong="127.0.0.1:8080:8080"
+    ports:
+      - 127.0.0.1:8080:8080
+    volumes:
+      - atoll:/data
+    environment:
+      ATOLL_DOMAIN: alice.example
+      ATOLL_LISTEN: 0.0.0.0:8080
+```
+
+<ProxyServers />
+
+</details>
+
+然后在这个目录中启动：
+
+```sh
+docker compose up -d
+```
+
+如果没有使用其他 Web 服务器，Atoll 会自动申请 HTTPS 证书。所有数据都保存在名为 `atoll` 的卷中。
+
+#### 创建通行密钥 { #create-your-passkey-2 }
+
+首次启动时，Atoll 会在日志中输出一个一次性的设置链接，可以用以下命令查看：
+
+```sh
+docker compose logs atoll | grep setup
+```
+
+链接的格式类似 `https://alice.example/setup?token=kJ2v…`。在浏览器中打开链接，填写名字并创建通行密钥。通行密钥保存在你的设备上，以后用它登录，不需要密码。
+
+链接七天内有效。如果链接过期，或者以后丢失了通行密钥，可以运行以下命令获取新的链接：
+
+```sh
+docker compose exec atoll atoll setup-link
+```
+
+</Tab>
+<Tab for="railway">
+
+#### 运行 { #run-it-3 }
+
+使用我们的 <a href={railwayTemplate}>Railway 模板</a> 部署 Atoll，并在 `ATOLL_DOMAIN` 中填写你的域名。模板会自动配置存储卷和端口。
+
+服务启动后，打开服务的 **Settings**，在 **Networking** 中将你的域名添加为自定义域名，然后到 DNS 服务商处添加 Railway 提供的 CNAME 记录。HTTPS 由 Railway 处理。
+
+#### 创建通行密钥 { #create-your-passkey-3 }
+
+首次启动时，Atoll 会在日志中输出一个一次性的设置链接。在 Railway 中打开 **Deploy Logs**，找到包含 `setup` 的一行。
+
+链接的格式类似 `https://alice.example/setup?token=kJ2v…`。在浏览器中打开链接，填写名字并创建通行密钥。通行密钥保存在你的设备上，以后用它登录，不需要密码。
+
+链接七天内有效。如果链接过期，或者以后丢失了通行密钥，可以用 Railway CLI 运行以下命令获取新的链接：
+
+```sh
+railway ssh -- atoll setup-link
+```
+
+</Tab>
+<Tab for="fly">
+
+#### 运行 { #run-it-4 }
+
+安装 Fly CLI，并用 `fly auth login` 登录。新建一个目录，将以下内容保存为 `fly.toml`，并把 `atoll-alice`、区域和 `alice.example` 替换为你自己的：
+
+```toml strong="alice.example"
+app = "atoll-alice"
+primary_region = "sin"
+kill_timeout = "10s"
+
+[build]
+  image = "jysperm/atoll:latest"
+
+[env]
+  ATOLL_DOMAIN = "alice.example"
+  ATOLL_LISTEN = "0.0.0.0:8080"
+  ATOLL_MANAGED_BY = "fly"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "off"
+  auto_start_machines = false
+  min_machines_running = 1
+
+[[http_service.checks]]
+  method = "GET"
+  path = "/.well-known/atoll"
+  interval = "30s"
+  timeout = "5s"
+
+[mounts]
+  source = "atoll"
+  destination = "/data"
+  initial_size = "1gb"
+
+[[vm]]
+  memory = "512mb"
+  cpu_kind = "shared"
+  cpus = 1
+```
+
+然后创建应用，部署到单台机器，并添加你的域名：
+
+```sh strong="atoll-alice"
+fly apps create atoll-alice
+fly deploy --ha=false
+fly certs add alice.example
+```
+
+按照 `fly certs add` 的输出设置 DNS。HTTPS 由 Fly.io 处理，并会免费分配一个共享的 IPv4 地址。所有数据都保存在名为 `atoll` 的卷中。
+
+#### 创建通行密钥 { #create-your-passkey-4 }
+
+首次启动时，Atoll 会在日志中输出一个一次性的设置链接，可以用以下命令查看：
+
+```sh
+fly logs --no-tail | grep setup
+```
+
+链接的格式类似 `https://alice.example/setup?token=kJ2v…`。在浏览器中打开链接，填写名字并创建通行密钥。通行密钥保存在你的设备上，以后用它登录，不需要密码。
+
+链接七天内有效。如果链接过期，或者以后丢失了通行密钥，可以运行以下命令获取新的链接：
+
+```sh
+fly ssh console -C "atoll setup-link"
+```
+
+</Tab>
+</Tabs>
+
+## 更新 { #update }
+
+更新之前请先 [备份](#back-up)。
+
+<Tabs>
+<Tab for="binary">
+
+用同样的方法下载新版本，然后重启 Atoll：
+
+```sh
+curl -L -o atoll https://github.com/jysperm/Atoll/releases/latest/download/atoll-linux-$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
+chmod +x atoll
+sudo mv atoll /usr/local/bin/
+sudo systemctl restart atoll
+```
+
+</Tab>
+<Tab for="apt">
+
+Atoll 会随系统一起更新，并自动重启：
+
+```sh
+sudo apt update && sudo apt upgrade
+```
+
+</Tab>
+<Tab for="dnf">
+
+Atoll 会随系统一起更新，并自动重启：
+
+```sh
+sudo dnf upgrade
+```
+
+</Tab>
+<Tab for="docker">
+
+在 `compose.yaml` 所在的目录中运行：
+
+```sh
+docker compose pull && docker compose up -d
+```
+
+</Tab>
+<Tab for="railway">
+
+在 Railway 中打开对应的服务，点击 **Redeploy** 即可更新到最新镜像。
+
+</Tab>
+<Tab for="fly">
+
+在 `fly.toml` 所在的目录中运行：
+
+```sh
+fly deploy --image jysperm/atoll:latest
+```
+
+</Tab>
+</Tabs>
+
+## 使用 Atoll { #use-atoll }
+
+### 关注别人 { #follow-someone }
+
+打开 **关注** 页面，输入对方的域名。可以先关注 Atoll 项目的账号 `atoll.land`，或者从 [社区页面](/community) 上选择几个人。关注后，对方会收到通知，对方的帖子也会出现在你的时间线上。
+
+访问你的域名就是你的主页，把域名告诉别人，对方就可以关注你。
+
+### 开启内容发现 { #turn-on-discovery }
+
+这一步是可选的。开启 [内容发现](/docs/how-it-works#discovery) 后，你可以搜索其他参与者的公开帖子，别人也可以搜到你的。在 **发现** 页面中即可开启，实例会下载所需的本地模型，可能需要几分钟。
+
+内容发现需要几百 MB 的磁盘空间，运行时也会占用差不多大小的内存。如果服务器配置较低，请先确认剩余空间是否足够。
+
+### 接入 AI 助手 { #connect-an-ai-assistant }
+
+这一步是可选的。在 **设置** 中选择 **连接 Agent**，将页面上显示的地址添加到 AI 助手的自定义连接器或 MCP 服务器中，然后按照提示回到你的实例上授权。Claude、ChatGPT、Gemini、Grok、Claude Code、Codex 等大多数支持 MCP 的助手都可以使用。
+
+AI 助手拥有和你相同的权限，你可以随时取消授权。
+
+### 备份 { #back-up }
+
+Atoll 的所有数据都在数据目录中，包括帖子、图片、密钥和证书。备份时先停止 Atoll，复制整个目录，再重新启动。其中包含用来证明你身份的密钥，请妥善保管，不要泄露备份。
+
+## 遇到问题？ { #found-a-problem }
+
+可以在 [Atoll users](https://atoll.land/groups/atoll-users) 群组中发帖。如果问题导致你无法使用 Atoll，请 <a href={`${repo}/issues`}>在 GitHub 上提交 issue</a>。

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { Bot, ChevronRight, CornerDownRight, Ellipsis, ExternalLink, Link2, Lock, MessageCircle, Pencil, Sparkle, ThumbsDown, ThumbsUp, Trash2, Users } from 'lucide-react'
 import { call, errorMessage, useRefresh } from '../lib/api'
 import { cx, displayName, fullTime, groupName, groupPath, hostOf, names, plainText, timeAgo } from '../lib/format'
+import { t } from '../lib/i18n'
 import { PostLink, useContentLinks, useOpenPost, useSidePost } from '../lib/side'
 import type { Post } from '../lib/types'
 import { useViewer } from '../lib/viewer'
@@ -75,19 +76,19 @@ export function PostCard({ post, curated = false, boxed = false, note }: { post:
       {annotation?.emphasis === 'highlight' && (
         <span className="flex items-start gap-1.5 font-medium text-accent">
           <Sparkle className="mt-[3px] size-3.5 shrink-0" />
-          {annotation.reason || 'Highlighted for you'}
+          {annotation.reason || t.post.highlighted}
         </span>
       )}
       {!!post.reacted_by?.length && (
         <span className="flex items-start gap-1.5">
           <span className="shrink-0 leading-[18px]">{[...new Set(post.reacted_by.map((r) => r.emoji))].slice(0, 3).join('')}</span>
-          {names(post.reacted_by.map((r) => r.person))} reacted
+          {t.post.reacted(names(post.reacted_by.map((r) => r.person)))}
         </span>
       )}
       {parent && (
         <span className="flex items-center gap-1.5">
           <MessageCircle className="size-3.5 shrink-0" />
-          {post.mine && viewer.owner ? 'You' : displayName(post.author)} replied
+          {t.post.replied(post.mine && viewer.owner ? undefined : displayName(post.author))}
         </span>
       )}
       <GroupNote post={post} />
@@ -104,7 +105,7 @@ export function PostCard({ post, curated = false, boxed = false, note }: { post:
           size="small"
           connected={i < below.length - 1}
           underParent={[lead, ...below.slice(0, i)].some((p) => p.url === replyTarget(reply))}
-          badge={chosen.has(reply.url) && <Sparkle className="size-3.5 shrink-0 text-accent" aria-label="Chosen by your agent" />}
+          badge={chosen.has(reply.url) && <Sparkle className="size-3.5 shrink-0 text-accent" aria-label={t.post.chosenByAgent} />}
         />
       ))}
       {annotation?.tags && annotation.tags.length > 0 && (
@@ -147,7 +148,7 @@ export function PostRow({ post, size = 'list', connected, underParent, omitQuote
   const here = viewer.owner || post.mine
 
   if (post.deleted) {
-    return <div className={cx('py-3 text-sm text-muted', className)}>This post was deleted by its author.</div>
+    return <div className={cx('py-3 text-sm text-muted', className)}>{t.post.deleted}</div>
   }
 
   const onClick = (event: React.MouseEvent) => {
@@ -193,7 +194,7 @@ export function PostRow({ post, size = 'list', connected, underParent, omitQuote
                 </a>
               )}
             </span>
-            {post.visibility === 'restricted' && !post.group && <Lock className="size-3.5 shrink-0 text-muted" aria-label="Not public" />}
+            {post.visibility === 'restricted' && !post.group && <Lock className="size-3.5 shrink-0 text-muted" aria-label={t.common.notPublic} />}
             <AssistedMark post={post} />
             {badge}
           </div>
@@ -217,7 +218,7 @@ export function PostRow({ post, size = 'list', connected, underParent, omitQuote
                   onDone={(created) => {
                     setReplying(false)
                     const isReply = created.refs?.some((r) => r.rel === 'reply')
-                    toast(isReply ? 'Reply posted' : 'Quote posted')
+                    toast(isReply ? t.post.replyPosted : t.post.quotePosted)
                   }}
                 />
               </div>
@@ -232,7 +233,7 @@ export function PostRow({ post, size = 'list', connected, underParent, omitQuote
 // FocusPost is the post a page is about, in full.
 export function FocusPost({ post, onReply, menuItems, onDeleted }: { post: Post; onReply: () => void; menuItems?: MenuEntry[]; onDeleted: () => void }) {
   if (post.deleted) {
-    return <div className="border-b border-line px-4 py-6 text-sm text-muted">This post was deleted by its author.</div>
+    return <div className="border-b border-line px-4 py-6 text-sm text-muted">{t.post.deleted}</div>
   }
   return (
     <article className="border-b border-line px-4 pt-4 pb-2.5">
@@ -252,7 +253,7 @@ export function FocusPost({ post, onReply, menuItems, onDeleted }: { post: Post;
             <time dateTime={post.published_at} title={fullTime(post.published_at)}>
               · {timeAgo(post.published_at)}
             </time>
-            {post.modified_at && post.modified_at !== post.published_at && <span title={fullTime(post.modified_at)}>· edited</span>}
+            {post.modified_at && post.modified_at !== post.published_at && <span title={fullTime(post.modified_at)}>· {t.post.edited}</span>}
             <AudienceNote post={post} />
             <AssistedMark post={post} />
           </div>
@@ -278,8 +279,8 @@ function PostActions({ post, focus, onReply, className }: { post: Post; focus?: 
       {viewer.owner ? (
         <button
           type="button"
-          aria-label={replies ? `Reply, ${replies} so far` : 'Reply'}
-          title="Reply"
+          aria-label={replies ? t.post.replySoFar(replies) : t.post.reply}
+          title={t.post.reply}
           onClick={onReply}
           // Without a count it is a circle; the margins take the width of a digit, so what follows lines up from post to post.
           className={cx(
@@ -313,7 +314,7 @@ function PostMenu({ post, extra, onDeleted }: { post: Post; extra?: MenuEntry[];
   const feedback = async (kind: 'more' | 'less') => {
     try {
       await call('curation_feedback_add', { url: post.url, kind })
-      toast(kind === 'more' ? 'Noted: more like this' : 'Noted: less like this')
+      toast(kind === 'more' ? t.post.notedMore : t.post.notedLess)
     } catch (err) {
       toast(errorMessage(err))
     }
@@ -322,48 +323,48 @@ function PostMenu({ post, extra, onDeleted }: { post: Post; extra?: MenuEntry[];
   return (
     <>
       <Menu
-        label="More"
+        label={t.common.more}
         items={[
           {
-            label: 'Copy link',
+            label: t.post.copyLink,
             icon: <Link2 />,
             onSelect: async () => {
               await navigator.clipboard?.writeText(post.url)
-              toast('Link copied')
+              toast(t.post.linkCopied)
             },
           },
-          !post.mine && { label: `Open on ${hostOf(post.url)}`, icon: <ExternalLink />, onSelect: () => window.open(post.url, '_blank', 'noopener') },
-          viewer.owner && !post.mine && { label: 'More like this', icon: <ThumbsUp />, onSelect: () => feedback('more') },
-          viewer.owner && !post.mine && { label: 'Less like this', icon: <ThumbsDown />, onSelect: () => feedback('less') },
+          !post.mine && { label: t.post.openOn(hostOf(post.url)), icon: <ExternalLink />, onSelect: () => window.open(post.url, '_blank', 'noopener') },
+          viewer.owner && !post.mine && { label: t.post.moreLikeThis, icon: <ThumbsUp />, onSelect: () => feedback('more') },
+          viewer.owner && !post.mine && { label: t.post.lessLikeThis, icon: <ThumbsDown />, onSelect: () => feedback('less') },
           ...(extra ?? []),
-          viewer.owner && post.mine && { label: 'Edit', icon: <Pencil />, onSelect: () => setEditing(true) },
-          viewer.owner && post.mine && { label: 'Delete', icon: <Trash2 />, danger: true, onSelect: () => setDeleting(true) },
+          viewer.owner && post.mine && { label: t.post.edit, icon: <Pencil />, onSelect: () => setEditing(true) },
+          viewer.owner && post.mine && { label: t.post.delete, icon: <Trash2 />, danger: true, onSelect: () => setDeleting(true) },
         ]}
       >
         <Ellipsis className="size-4.5" />
       </Menu>
-      <Dialog open={editing} onClose={() => setEditing(false)} title="Edit post" wide>
+      <Dialog open={editing} onClose={() => setEditing(false)} title={t.post.editTitle} wide>
         <Composer edit={post} compact autoFocus onCancel={() => setEditing(false)} onDone={() => setEditing(false)} />
       </Dialog>
       <Confirm
         open={deleting}
         onClose={() => setDeleting(false)}
-        title="Delete this post?"
-        action="Delete"
+        title={t.post.deleteTitle}
+        action={t.post.delete}
         onConfirm={async () => {
           await call('post_delete', { url: post.url })
           await refresh()
-          toast('Post deleted')
+          toast(t.post.deletedToast)
           onDeleted?.()
         }}
       >
-        Nobody can load it any more, and everyone who received it is told it is gone. Copies other people already keep cannot be recalled.
+        {t.post.deleteText}
       </Confirm>
     </>
   )
 }
 
-const assistedLabel = (post: Post) => `Assisted by ${post.assisted_by || 'AI or automation'}`
+const assistedLabel = (post: Post) => (post.assisted_by ? t.assisted.by(post.assisted_by) : t.assisted.label)
 
 // AssistedMark says that a post's author marked it as published with the help
 // of AI or automation: an icon beside the lock, since the header line is full
@@ -411,10 +412,10 @@ function AssistedMark({ post }: { post: Post }) {
 function AudienceNote({ post }: { post: Post }) {
   if (post.visibility === 'public' || post.group) return null
   const audience = post.audience
-  let text = 'Not public'
-  if (audience?.kind === 'following') text = 'Only people you follow'
-  if (audience?.kind === 'direct') text = `Only ${(audience.to ?? []).join(', ')}`
-  if (audience?.kind === 'group') text = 'Only a group’s members'
+  let text = t.common.notPublic
+  if (audience?.kind === 'following') text = t.audience.onlyFollowing
+  if (audience?.kind === 'direct') text = t.audience.onlyDirect(audience.to ?? [])
+  if (audience?.kind === 'group') text = t.audience.onlyGroup
   return (
     <span className="inline-flex items-center gap-1">
       · <Lock className="size-3.5" /> {text}
@@ -436,16 +437,19 @@ function Body({ post, underParent, omitQuoteURL, focus }: { post: Post; underPar
       {replyTo && (
         <div className="flex items-center gap-1 text-[13px] text-muted">
           <CornerDownRight className="size-3.5" />
-          Replying to{' '}
-          {viewer.owner ? (
-            <PostLink url={replyTo} className="text-accent hover:underline">
-              {hostOf(replyTo)}
-            </PostLink>
-          ) : (
-            <a href={replyTo} className="text-accent hover:underline">
-              {hostOf(replyTo)}
-            </a>
-          )}
+          <span>
+            {t.post.replyingTo(
+              viewer.owner ? (
+                <PostLink url={replyTo} className="text-accent hover:underline">
+                  {hostOf(replyTo)}
+                </PostLink>
+              ) : (
+                <a href={replyTo} className="text-accent hover:underline">
+                  {hostOf(replyTo)}
+                </a>
+              ),
+            )}
+          </span>
         </div>
       )}
       {post.title && (
@@ -472,30 +476,24 @@ function Body({ post, underParent, omitQuoteURL, focus }: { post: Post; underPar
       {truncated &&
         (viewer.owner || post.mine ? (
           <PostLink url={post.url} className={more}>
-            Read more
+            {t.post.readMore}
           </PostLink>
         ) : (
           <a href={post.url} className={more}>
-            Read more
+            {t.post.readMore}
           </a>
         ))}
       {post.media && post.media.length > 0 && <MediaGrid post={post} />}
       {quotes.length > 0 && <QuoteList quotes={quotes} />}
       {post.unsupported && (
         <div className="mt-2 rounded-xl bg-sunken px-3 py-2 text-[13px] text-soft">
-          {viewer.owner ? (
-            <>
-              This is a new kind of post ({post.type}) that your version of Atoll does not support yet, so something may be missing.{' '}
-              <UpdateLink />
-            </>
-          ) : (
-            <>
-              This is a new kind of post that cannot be shown in full here.{' '}
-              <a href={post.url} className="font-medium text-accent hover:underline">
-                See the original
-              </a>
-            </>
-          )}
+          {viewer.owner
+            ? t.post.unsupported(post.type, <UpdateLink />)
+            : t.post.unsupportedVisitor((text) => (
+                <a href={post.url} className="font-medium text-accent hover:underline">
+                  {text}
+                </a>
+              ))}
         </div>
       )}
     </>

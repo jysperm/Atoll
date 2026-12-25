@@ -4,6 +4,7 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { Bot, RefreshCw, Sparkle, X } from 'lucide-react'
 import { call, errorMessage, useRefresh } from '../lib/api'
 import { cx } from '../lib/format'
+import { t } from '../lib/i18n'
 import type { CurationState, Timeline } from '../lib/types'
 import { Composer } from '../components/Composer'
 import { LoadMore } from '../components/Layout'
@@ -64,7 +65,7 @@ export function TimelinePage() {
 
   return (
     <>
-      <PageHeader title="Timeline">
+      <PageHeader title={t.nav.timeline}>
         <Segmented<View>
           value={view}
           onChange={setView}
@@ -73,14 +74,14 @@ export function TimelinePage() {
               value: 'curated',
               label: (
                 <>
-                  <Sparkle className="size-3.5" /> For you
+                  <Sparkle className="size-3.5" /> {t.timeline.forYou}
                 </>
               ),
             },
-            { value: 'chronological', label: 'Latest' },
+            { value: 'chronological', label: t.timeline.latest },
           ]}
         />
-        <IconButton label="Check for new posts" onClick={pull} disabled={pulling} className="-mr-2">
+        <IconButton label={t.timeline.refresh} onClick={pull} disabled={pulling} className="-mr-2">
           <RefreshCw className={cx('size-4.5', pulling && 'animate-spin')} />
         </IconButton>
       </PageHeader>
@@ -93,11 +94,14 @@ export function TimelinePage() {
         <div className="flex items-start gap-3 border-b border-line bg-accent-soft/50 px-4 py-3 text-sm">
           <Bot className="mt-0.5 size-5 shrink-0 text-accent" />
           <p className="flex-1 text-soft">
-            This view is yours to shape. <Link to="/settings#agents" className="font-medium text-accent hover:underline">Connect an agent</Link> and
-            it can highlight what matters, fold what does not, and group posts about the same thing.
+            {t.timeline.agentHint((text) => (
+              <Link to="/settings#agents" className="font-medium text-accent hover:underline">
+                {text}
+              </Link>
+            ))}
           </p>
           <IconButton
-            label="Dismiss"
+            label={t.common.dismiss}
             className="-mt-1.5 -mr-2"
             onClick={() => {
               setHintDismissed(true)
@@ -118,8 +122,12 @@ export function TimelinePage() {
       ) : timeline.isError ? (
         <ErrorNote className="m-4">{errorMessage(timeline.error)}</ErrorNote>
       ) : entries.length === 0 ? (
-        <Empty title="Nothing here yet">
-          Write something above, or <Link to="/people" className="text-accent hover:underline">follow someone</Link> by their domain.
+        <Empty title={t.timeline.empty}>
+          {t.timeline.emptyText((text) => (
+            <Link to="/people" className="text-accent hover:underline">
+              {text}
+            </Link>
+          ))}
         </Empty>
       ) : (
         <>

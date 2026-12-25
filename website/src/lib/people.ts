@@ -44,7 +44,3 @@ export function loadPeople(): Promise<Person[]> {
     ),
   )
 }
-
-export function followerText(followers: number | undefined): string {
-  return followers === undefined ? '' : `${followers.toLocaleString('en')} ${followers === 1 ? 'follower' : 'followers'}`
-}

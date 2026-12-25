@@ -1,5 +1,6 @@
 ---
 import type { MarkdownHeading } from 'astro'
+import { useLanguage } from '../i18n'
 import { api, discovery, protocol } from '../lib/links'
 import Base from './Base.astro'
 
@@ -8,29 +9,29 @@ interface Props {
   headings: MarkdownHeading[]
 }
 const { frontmatter, headings } = Astro.props
-const path = Astro.url.pathname.replace(/\.html$/, '')
+const { path, t } = useLanguage(Astro.url)
 const pages = [
-  { href: '/docs/getting-started', label: 'Getting started' },
-  { href: '/docs/how-it-works', label: 'How Atoll works' },
-  { href: '/docs/faq', label: 'FAQ' },
+  { href: '/docs/getting-started', label: t.docs.gettingStarted },
+  { href: '/docs/how-it-works', label: t.docs.howItWorks },
+  { href: '/docs/faq', label: t.nav.faq },
 ]
 const sections = headings.filter((h) => h.depth >= 2 && h.depth <= (frontmatter.tocDepth ?? 2))
 ---
 
 <Base title={frontmatter.title} description={frontmatter.description}>
   <div class="page docs">
-    <nav class="pages" aria-label="Documentation">
+    <nav class="pages" aria-label={t.docs.pages}>
       {pages.map((page) => <a href={page.href} aria-current={page.href === path ? 'page' : undefined}>{page.label}</a>)}
       <hr />
-      <a href={protocol}>Protocol specification</a>
-      <a href={discovery}>Discovery protocol</a>
-      <a href={api}>Client API</a>
+      <a href={protocol}>{t.docs.protocol}</a>
+      <a href={discovery}>{t.docs.discovery}</a>
+      <a href={api}>{t.docs.api}</a>
     </nav>
     <article>
       <h1>{frontmatter.title}</h1>
       <slot />
     </article>
-    <nav class="toc" aria-label="On this page">
+    <nav class="toc" aria-label={t.docs.onThisPage}>
       {sections.map((h) => <a href={`#${h.slug}`} class:list={{ sub: h.depth > 2 }}>{h.text}</a>)}
     </nav>
   </div>

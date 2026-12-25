@@ -1,8 +1,9 @@
 ---
-// A screenshot of Atoll, in the reader's colour scheme. They are made by a
-// script outside the repository and show made-up people.
+// A screenshot of Atoll, in the reader's language and colour scheme. They are
+// made by a script outside the repository and show made-up people.
 import { getImage } from 'astro:assets'
 import type { ImageMetadata } from 'astro'
+import { useLanguage } from '../i18n'
 
 interface Props {
   name: string
@@ -12,9 +13,10 @@ interface Props {
   eager?: boolean
 }
 const { name, alt, width, eager } = Astro.props
-const files = import.meta.glob<{ default: ImageMetadata }>('../assets/shots/*.png', { eager: true })
+const { lang } = useLanguage(Astro.url)
+const files = import.meta.glob<{ default: ImageMetadata }>('../assets/shots/*/*.webp', { eager: true })
 const load = async (scheme: string) => {
-  const src = files[`../assets/shots/${name}-${scheme}.png`].default
+  const src = files[`../assets/shots/${lang}/${name}-${scheme}.webp`].default
   const at = (w: number) => getImage({ src, width: Math.min(w, src.width), format: 'webp', quality: 86 })
   const [one, two] = await Promise.all([at(width), at(width * 2)])
   return { src, one, set: `${one.src} 1x, ${two.src} 2x` }

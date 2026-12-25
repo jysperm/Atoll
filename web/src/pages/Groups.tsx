@@ -3,7 +3,8 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { ArrowLeft, Plus, UsersRound } from 'lucide-react'
 import { call, errorMessage, useRefresh } from '../lib/api'
-import { cx, displayName, groupPath, plural } from '../lib/format'
+import { cx, displayName, groupPath } from '../lib/format'
+import { t } from '../lib/i18n'
 import type { Group, PostList } from '../lib/types'
 import { useViewer } from '../lib/viewer'
 import { Composer } from '../components/Composer'
@@ -38,9 +39,7 @@ export function useGroupPosts(url: string | undefined, enabled = true) {
 // describeGroup is the line under a group's name.
 export function describeGroup(group: Group): string {
   const members = group.member_count ?? group.members?.filter((m) => m.status === 'active').length ?? 0
-  return [group.visibility === 'private' ? 'Private group' : 'Public group', members > 0 && plural(members, 'member'), `run by ${group.mine ? 'you' : displayName(group.owner)}`]
-    .filter(Boolean)
-    .join(', ')
+  return t.groups.describe({ isPrivate: group.visibility === 'private', members, owner: group.mine ? undefined : displayName(group.owner) })
 }
 
 // What was posted in all of the owner's groups.
@@ -55,9 +54,9 @@ export function GroupsPage() {
 
   return (
     <>
-      <PageHeader title="Groups">
+      <PageHeader title={t.nav.groups}>
         <Link to="/manage-groups" className="inline-flex h-8.5 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-accent transition-colors hover:bg-accent-soft">
-          Manage
+          {t.groups.manage}
           {invited > 0 && <span className="flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-accent px-1 text-[11px] font-semibold text-on-accent">{invited}</span>}
         </Link>
       </PageHeader>
@@ -66,15 +65,19 @@ export function GroupsPage() {
       ) : groups.isError || posts.isError ? (
         <ErrorNote className="m-4">{errorMessage(groups.error ?? posts.error)}</ErrorNote>
       ) : joined.length === 0 ? (
-        <Empty title="You are not in a group yet" icon={<UsersRound className="size-5" />}>
-          A group is a shared space run by one person. <Link to="/manage-groups" className="text-accent hover:underline">Start or join one</Link>, and what its members post shows up here.
+        <Empty title={t.groups.empty} icon={<UsersRound className="size-5" />}>
+          {t.groups.emptyText((text) => (
+            <Link to="/manage-groups" className="text-accent hover:underline">
+              {text}
+            </Link>
+          ))}
         </Empty>
       ) : (
         <>
           <div className="border-b border-line">
             <Composer groups={choices} />
           </div>
-          {posts.list.length === 0 && <Empty title="Nothing posted yet">Be the first to write to a group.</Empty>}
+          {posts.list.length === 0 && <Empty title={t.groups.nothingPosted}>{t.groups.firstToWrite}</Empty>}
           {posts.list.map((post) => (
             <PostCard key={post.url} post={post} />
           ))}
@@ -105,8 +108,8 @@ export function ManageGroupsPage() {
     try {
       const result = await call<Group | null>(accept ? 'group_join' : 'group_leave', { url: group.url })
       await refresh('group', 'session', 'notifications', 'timeline')
-      if (!accept) toast(group.status === 'requested' ? 'Request withdrawn' : 'Invitation declined')
-      else toast(result?.status === 'active' ? `You joined ${group.name}` : `Waiting for ${displayName(group.owner)} to let you in`)
+      if (!accept) toast(group.status === 'requested' ? t.groups.requestWithdrawn : t.groups.invitationDeclined)
+      else toast(result?.status === 'active' ? t.groups.joined(group.name) : t.groups.waitingFor(displayName(group.owner)))
     } catch (err) {
       toast(errorMessage(err))
     } finally {
@@ -118,21 +121,21 @@ export function ManageGroupsPage() {
     const url = address.trim()
     const path = groupPath(url, viewer.baseURL)
     if (path.startsWith('/')) navigate(path)
-    else toast('That is not the address of a group.')
+    else toast(t.groups.notAnAddress)
   }
 
   return (
     <>
       <PageHeader
-        title="Manage groups"
+        title={t.groups.manageTitle}
         back={
-          <IconButton label="Back" className="-ml-2" onClick={() => navigate('/groups')}>
+          <IconButton label={t.common.back} className="-ml-2" onClick={() => navigate('/groups')}>
             <ArrowLeft className="size-5" />
           </IconButton>
         }
       >
         <Button size="sm" variant="primary" onClick={() => setCreating(true)}>
-          <Plus className="size-4" /> New group
+          <Plus className="size-4" /> {t.groups.new}
         </Button>
       </PageHeader>
 
@@ -143,12 +146,12 @@ export function ManageGroupsPage() {
       ) : (
         <>
           {invitations.map((group) => (
-            <GroupRow key={group.url} group={group} note={`${displayName(group.owner)} invited you`} highlight>
+            <GroupRow key={group.url} group={group} note={t.groups.invitedYou(displayName(group.owner))} highlight>
               <Button size="sm" onClick={() => answer(group, false)}>
-                Decline
+                {t.groups.decline}
               </Button>
               <Button size="sm" variant="primary" busy={answering === group.url} onClick={() => answer(group, true)}>
-                Join
+                {t.groups.join}
               </Button>
             </GroupRow>
           ))}
@@ -158,25 +161,25 @@ export function ManageGroupsPage() {
                 to={groupPath(group.url, viewer.baseURL, true)}
                 className="inline-flex h-8 items-center rounded-full border border-line px-3.5 text-[13px] font-medium transition-colors hover:bg-sunken"
               >
-                {group.mine ? 'Settings' : 'About'}
+                {group.mine ? t.groups.settings : t.groups.about}
               </Link>
             </GroupRow>
           ))}
           {requested.map((group) => (
-            <GroupRow key={group.url} group={group} note="You asked to join">
+            <GroupRow key={group.url} group={group} note={t.groups.asked}>
               <Button size="sm" onClick={() => answer(group, false)}>
-                Withdraw
+                {t.groups.withdraw}
               </Button>
             </GroupRow>
           ))}
           {all.length === 0 && (
-            <Empty title="No groups yet" icon={<UsersRound className="size-5" />}>
-              Start a group of your own, or open one by its address below.
+            <Empty title={t.groups.none} icon={<UsersRound className="size-5" />}>
+              {t.groups.noneText}
             </Empty>
           )}
 
           <div className="px-4 py-5">
-            <Field label="Open a group by its address" hint="Paste the address someone shared with you to see the group or ask to join.">
+            <Field label={t.groups.openByAddress} hint={t.groups.openByAddressHint}>
               <div className="flex gap-2">
                 <Input
                   value={address}
@@ -186,7 +189,7 @@ export function ManageGroupsPage() {
                   inputMode="url"
                 />
                 <Button onClick={open} disabled={!address.trim()}>
-                  Open
+                  {t.groups.open}
                 </Button>
               </div>
             </Field>
@@ -207,7 +210,8 @@ function GroupRow({ group, note, highlight, children }: { group: Group; note: st
         <GroupIcon group={group} />
         <span className="min-w-0 flex-1 leading-[21px]">
           <span className="block truncate font-semibold group-hover:underline">{group.name}</span>
-          <span className="block truncate text-sm text-muted">{note}</span>
+          {/* An invitation has two buttons beside it, and says who it is from. */}
+          <span className={cx('text-sm text-muted', highlight ? 'line-clamp-2 sm:line-clamp-1' : 'block truncate')}>{note}</span>
         </span>
       </Link>
       <span className="flex shrink-0 gap-2">{children}</span>
@@ -244,13 +248,13 @@ export function GroupForm({ group, onClose, onSaved }: { group?: Group; onClose:
   }
 
   return (
-    <Dialog open onClose={onClose} title={group ? 'Group settings' : 'New group'} wide>
+    <Dialog open onClose={onClose} title={group ? t.groups.settingsTitle : t.groups.new} wide>
       <div className="space-y-4">
-        <Field label="Name">
-          <Input value={name} onChange={(event) => setName(event.target.value)} maxLength={100} autoFocus placeholder="Reef Divers" />
+        <Field label={t.groups.name}>
+          <Input value={name} onChange={(event) => setName(event.target.value)} maxLength={100} autoFocus placeholder={t.groups.namePlaceholder} />
         </Field>
         {!group && (
-          <Field label="Slug" hint={`Lowercase letters, digits and hyphens. It is part of the group’s address, ${viewer.baseURL}/groups/${slug || '…'}, and cannot be changed later.`}>
+          <Field label={t.groups.slug} hint={t.groups.slugHint(`${viewer.baseURL}/groups/${slug || '…'}`)}>
             <Input
               value={slug}
               onChange={(event) => setSlug(event.target.value.toLowerCase().replace(/[\s_]+/g, '-').replace(/[^a-z0-9-]/g, ''))}
@@ -261,31 +265,31 @@ export function GroupForm({ group, onClose, onSaved }: { group?: Group; onClose:
             />
           </Field>
         )}
-        <Field label="About">
-          <Textarea value={summary} onChange={(event) => setSummary(event.target.value)} rows={2} maxLength={500} placeholder="What the group is for" />
+        <Field label={t.groups.summary}>
+          <Textarea value={summary} onChange={(event) => setSummary(event.target.value)} rows={2} maxLength={500} placeholder={t.groups.summaryPlaceholder} />
         </Field>
         <div>
-          <div className="mb-1.5 text-[13px] font-medium text-soft">Who can read it</div>
+          <div className="mb-1.5 text-[13px] font-medium text-soft">{t.groups.whoCanRead}</div>
           <Choices
             name="visibility"
             value={visibility}
             onChange={setVisibility}
             options={[
-              { value: 'private', label: 'Members only', hint: 'Only members can see the group and what is posted in it. People join by invitation.' },
-              { value: 'public', label: 'Anyone', hint: 'Posts in the group are public. Only members can post.' },
+              { value: 'private', label: t.groups.membersOnly, hint: t.groups.privateHint },
+              { value: 'public', label: t.groups.anyone, hint: t.groups.anyoneHint },
             ]}
           />
         </div>
         {visibility === 'public' && (
           <div>
-            <div className="mb-1.5 text-[13px] font-medium text-soft">How people join</div>
+            <div className="mb-1.5 text-[13px] font-medium text-soft">{t.groups.howToJoin}</div>
             <Choices
               name="join"
               value={join}
               onChange={setJoin}
               options={[
-                { value: 'invite', label: 'By invitation', hint: 'You invite people by their domain.' },
-                { value: 'request', label: 'Invitation or request', hint: 'People can also ask to join; you approve each request.' },
+                { value: 'invite', label: t.groups.byInvitation, hint: t.groups.byInvitationHint },
+                { value: 'request', label: t.groups.invitationOrRequest, hint: t.groups.invitationOrRequestHint },
               ]}
             />
           </div>
@@ -294,16 +298,16 @@ export function GroupForm({ group, onClose, onSaved }: { group?: Group; onClose:
           <label className="flex cursor-pointer items-start gap-3">
             <input type="checkbox" className="mt-1 accent-(--color-accent)" checked={membersPublic} onChange={(event) => setMembersPublic(event.target.checked)} />
             <span>
-              <span className="block text-sm font-medium">Show the member list to everyone</span>
-              <span className="block text-[13px] text-muted">Otherwise only members can see who else is in the group.</span>
+              <span className="block text-sm font-medium">{t.groups.showMembers}</span>
+              <span className="block text-[13px] text-muted">{t.groups.showMembersHint}</span>
             </span>
           </label>
         )}
         <ErrorNote>{error}</ErrorNote>
         <div className="flex justify-end gap-2 pt-1">
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t.common.cancel}</Button>
           <Button variant="primary" busy={busy} disabled={!name.trim() || (!group && !slug)} onClick={save}>
-            {group ? 'Save' : 'Create group'}
+            {group ? t.common.save : t.groups.create}
           </Button>
         </div>
       </div>

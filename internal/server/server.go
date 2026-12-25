@@ -84,6 +84,7 @@ func (s *Server) Handler() http.Handler {
 
 	// The owner's clients.
 	mux.HandleFunc("GET /api/session", s.handleSession)
+	mux.HandleFunc("PUT /api/language", s.owner(s.handleLanguageSet))
 	mux.HandleFunc("POST /api/auth/register/begin", s.handleRegisterBegin)
 	mux.HandleFunc("POST /api/auth/register/finish", s.handleRegisterFinish)
 	mux.HandleFunc("POST /api/auth/login/begin", s.handleLoginBegin)

@@ -1,0 +1,329 @@
+---
+import Atoll from '../../components/Atoll.astro'
+import Discovery from '../../components/Discovery.astro'
+import Feeds from '../../components/Feeds.astro'
+import Networks from '../../components/Networks.astro'
+import Shot from '../../components/Shot.astro'
+import Window from '../../components/Window.astro'
+import { languagePaths, useLanguage } from '../../i18n'
+import Base from '../../layouts/Base.astro'
+
+export const getStaticPaths = languagePaths
+const { t: { home: t }, linked } = useLanguage(Astro.url)
+---
+
+<Base>
+  <Fragment slot="head">
+    {/* This is also the home page of the project's own account. */}
+    <link rel="alternate" type="application/feed+json" title="Posts by @atoll.land" href="/feed.json" />
+    <link rel="alternate" type="application/json" title="Posts by @atoll.land" href="/feed.json" />
+    <link rel="webmention" href="/webmention" />
+  </Fragment>
+  <section class="hero page">
+    <h1>{t.heading}</h1>
+    <div>
+      <p>{t.lead}</p>
+      <div class="actions">
+        <a class="button" href="/docs/getting-started">{t.setUp}</a>
+        <a class="button quiet" href={t.demoAddress}>{t.demo}</a>
+      </div>
+    </div>
+  </section>
+
+  <div class="stage">
+    <div class="sea"><div class="page"><div><Atoll /></div></div></div>
+    <div class="crop">
+      <div class="page windows">
+        <div class="wide">
+          <Window domain="alice.example"><Shot name="timeline" width={672} eager alt={t.timelineShot} /></Window>
+        </div>
+        <div class="narrow">
+          <Window domain="mei.example"><Shot name="thread" width={370} eager alt={t.threadShot} /></Window>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <section class="page">
+    <div class="intro">
+      <h2>{t.ownHeading}</h2>
+      <p>{t.ownText}</p>
+    </div>
+    <Networks />
+  </section>
+
+  <section class="page split">
+    <div>
+      <h2>{t.postsHeading}</h2>
+      <p>{t.postsText}</p>
+      <p class="more" set:html={linked(t.postsMore)} />
+    </div>
+    <Feeds />
+  </section>
+
+  <section class="page split">
+    <div>
+      <h2>{t.discoveryHeading}</h2>
+      <p>{t.discoveryText}</p>
+      <p class="more" set:html={linked(t.discoveryMore)} />
+    </div>
+    <Discovery />
+  </section>
+
+  <section class="page">
+    <div class="intro">
+      <h2>{t.featuresHeading}</h2>
+      <p>{t.featuresText}</p>
+    </div>
+    <div class="features">
+      <article class="a">
+        <div class="frame"><div><Shot name="audience" width={440} alt={t.audienceShot} /></div></div>
+        <h3>{t.audienceHeading}</h3>
+        <p>{t.audienceText}</p>
+      </article>
+      <article class="b">
+        <div class="frame"><div><Shot name="groups" width={600} alt={t.groupsShot} /></div></div>
+        <h3>{t.groupsHeading}</h3>
+        <p>{t.groupsText}</p>
+      </article>
+      <article class="c">
+        <div class="frame short"><div><Shot name="reactions" width={560} alt={t.reactionsShot} /></div></div>
+        <h3>{t.reactionsHeading}</h3>
+        <p>{t.reactionsText}</p>
+      </article>
+      <article class="d">
+        <div class="frame short"><div><Shot name="site" width={500} alt={t.siteShot} /></div></div>
+        <h3>{t.siteHeading}</h3>
+        <p set:html={linked(t.siteText)} />
+      </article>
+    </div>
+  </section>
+
+  <section class="page run">
+    <div>
+      <h2>{t.runHeading}</h2>
+      <p>{t.runText}</p>
+      <p>{t.agentText}</p>
+      <div class="actions">
+        <a class="button" href="/docs/getting-started">{t.setUp}</a>
+        <a class="button quiet" href="/docs/faq">{t.faq}</a>
+      </div>
+    </div>
+    <pre tabindex="0"><code><b>$ atoll --domain alice.example</b>
+<span>no passkey registered yet; open this link to set up the instance
+https://alice.example/setup?token=kJ2v…</span></code></pre>
+  </section>
+</Base>
+
+<style>
+  .hero {
+    display: grid;
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    gap: 28px clamp(32px, 5vw, 72px);
+    align-items: end;
+    padding-block: clamp(40px, 7vw, 88px) clamp(40px, 5vw, 64px);
+  }
+  h1 {
+    font-size: clamp(40px, 6vw, 70px);
+    line-height: 1.02;
+    letter-spacing: -0.035em;
+  }
+  /* The longest word, ソーシャルネットワーク, has to fit on a line. */
+  h1:lang(ja) {
+    font-size: min(4.5vw, 54px);
+  }
+  .hero p {
+    font-size: 19px;
+    line-height: 1.5;
+    color: var(--soft);
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 26px;
+  }
+
+  /* The atoll lies behind the header and the text as well, where its lines fade. */
+  .hero > * {
+    position: relative;
+  }
+  .hero > *::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: -4px -16px;
+    background: var(--canvas);
+    filter: blur(28px);
+    opacity: 0.85;
+  }
+  .stage {
+    --top: clamp(28px, 4.5vw, 60px);
+    position: relative;
+  }
+  .sea {
+    position: absolute;
+    inset: var(--top) 0 auto;
+    /* Only sideways: the drawing has to reach the top of the page. */
+    height: 1px;
+    overflow-x: clip;
+  }
+  .sea > .page > div {
+    position: relative;
+  }
+  .crop {
+    overflow: hidden;
+  }
+  .windows {
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    gap: clamp(20px, 4vw, 56px);
+    height: clamp(420px, 58vw, 790px);
+    padding-top: var(--top);
+  }
+  .wide {
+    flex: 0 1 672px;
+  }
+  .narrow {
+    flex: 0 1 370px;
+    margin-top: clamp(20px, 5vw, 72px);
+  }
+  section.page:not(.hero) {
+    padding-top: clamp(72px, 10vw, 128px);
+  }
+  .intro {
+    max-width: 680px;
+    margin-bottom: clamp(36px, 5vw, 56px);
+  }
+  h2 {
+    font-size: clamp(30px, 3.8vw, 42px);
+    letter-spacing: -0.028em;
+  }
+  .intro p,
+  .run p,
+  .split p:not(.more) {
+    margin-top: 16px;
+    font-size: 18px;
+    color: var(--soft);
+  }
+  .more {
+    margin-top: 28px;
+    font-weight: 600;
+  }
+
+  .features {
+    display: grid;
+    grid-template-columns: repeat(12, 1fr);
+    gap: clamp(40px, 5vw, 60px) clamp(20px, 2.6vw, 32px);
+  }
+  .a,
+  .d {
+    grid-column: span 5;
+  }
+  .b,
+  .c {
+    grid-column: span 7;
+  }
+  .frame {
+    height: 400px;
+    overflow: hidden;
+    padding: 32px 32px 0;
+    border-radius: 20px;
+    background: var(--water);
+  }
+  .frame.short {
+    height: 330px;
+  }
+  .frame > div {
+    max-width: 560px;
+    margin-inline: auto;
+    overflow: hidden;
+    border-radius: 14px;
+    box-shadow: var(--shadow), 0 0 0 1px color-mix(in srgb, var(--ink) 7%, transparent);
+  }
+  .features h3 {
+    margin-top: 20px;
+    font-size: 20px;
+    letter-spacing: -0.012em;
+  }
+  .features p {
+    max-width: 34em;
+    margin-top: 6px;
+    font-size: 16px;
+    color: var(--soft);
+  }
+
+  .run {
+    display: grid;
+    grid-template-columns: 6fr 6fr;
+    gap: 36px clamp(32px, 5vw, 72px);
+    align-items: center;
+  }
+  .split {
+    display: grid;
+    grid-template-columns: 5fr 7fr;
+    gap: 36px clamp(32px, 5vw, 72px);
+    align-items: center;
+  }
+  pre {
+    margin: 0;
+    padding: 26px 28px;
+    overflow-x: auto;
+    border-radius: 16px;
+    background: #0f2229;
+    color: #d8e6ea;
+    font: 14.5px/1.7 var(--mono);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  pre code {
+    font: inherit;
+  }
+  pre b {
+    font-weight: 600;
+    color: #fff;
+  }
+  pre span {
+    color: #93b2bb;
+  }
+
+  @media (max-width: 860px) {
+    h1:lang(ja) {
+      font-size: min(7.8vw, 54px);
+    }
+    .hero,
+    .split,
+    .run {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .a,
+    .b,
+    .c,
+    .d {
+      grid-column: span 12;
+    }
+    .frame,
+    .frame.short {
+      height: auto;
+      max-height: 400px;
+      padding: 24px 20px 0;
+    }
+  }
+  @media (max-width: 700px) {
+    /* One window fits; the second would be too small to read. */
+    .stage {
+      --top: 76px;
+    }
+    .windows {
+      height: 540px;
+    }
+    .wide {
+      display: none;
+    }
+    .narrow {
+      flex: 0 1 380px;
+      margin-top: 0;
+    }
+  }
+</style>

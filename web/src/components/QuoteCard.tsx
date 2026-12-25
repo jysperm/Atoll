@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { ExternalLink, Quote as QuoteIcon } from 'lucide-react'
 import { cx, displayName, plainText, shortURL, timeAgo } from '../lib/format'
+import { t } from '../lib/i18n'
 import { PostLink } from '../lib/side'
 import type { Quote } from '../lib/types'
 import { useViewer } from '../lib/viewer'
@@ -79,7 +80,7 @@ export function QuoteCard({
     return <LinkCard preview={preview} interactive={interactive} paddedRight={paddedRight} />
   }
 
-  const label = post?.deleted ? 'This post was deleted' : shortURL(quote.url)
+  const label = post?.deleted ? t.post.quoteDeleted : shortURL(quote.url)
   const className = cx(
     'flex items-center gap-2.5 rounded-2xl border border-line px-3.5 py-2.5 text-sm text-soft',
     paddedRight && 'pr-10',
@@ -116,7 +117,7 @@ function CompactQuote({ quote, interactive, paddedRight, note, warning }: { quot
     title = preview.title
     sub = shortURL(quote.url)
   } else if (post?.deleted) {
-    title = 'This post was deleted'
+    title = t.post.quoteDeleted
     sub = shortURL(quote.url)
   } else {
     title = shortURL(quote.url)

@@ -1,0 +1,17 @@
+그런 다음 도메인으로 들어오는 요청을 그 포트로 넘깁니다. Caddy에서는:
+
+```
+alice.example {
+    reverse_proxy 127.0.0.1:8080
+}
+```
+
+nginx에서는 도메인의 HTTPS를 처리하는 `server` 블록에 다음을 넣습니다.
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    client_max_body_size 0;
+}
+```

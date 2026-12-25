@@ -2,7 +2,8 @@ import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronDown, ExternalLink, Eye, EyeOff, Lock, Quote as QuoteIcon } from 'lucide-react'
 import { ApiError, call, errorMessage, useRefresh } from '../lib/api'
-import { cx, hostOf, itemPath, plural, shortURL } from '../lib/format'
+import { cx, hostOf, itemPath, shortURL } from '../lib/format'
+import { t } from '../lib/i18n'
 import type { Person, Post, Thread, ThreadReply } from '../lib/types'
 import { useViewer } from '../lib/viewer'
 import { Composer } from './Composer'
@@ -32,7 +33,7 @@ export function ThreadView({ url, onGone }: { url: string; onGone: () => void })
   if (!thread.data) {
     const missing = !thread.error || (thread.error instanceof ApiError && (thread.error.status === 404 || thread.error.status === 403))
     return missing ? (
-      <Empty title="This post is not available">It may have been deleted, or it is not shared with you.</Empty>
+      <Empty title={t.thread.missing}>{t.thread.missingText}</Empty>
     ) : (
       <ErrorNote className="m-4">{errorMessage(thread.error)}</ErrorNote>
     )
@@ -57,7 +58,7 @@ export function ThreadView({ url, onGone }: { url: string; onGone: () => void })
         </div>
       )}
       {replies.length === 0 ? (
-        <div className="px-4 py-10 text-center text-sm text-muted">No replies yet.</div>
+        <div className="px-4 py-10 text-center text-sm text-muted">{t.thread.noReplies}</div>
       ) : (
         <Replies replies={replies} post={post} />
       )}
@@ -90,7 +91,7 @@ function Replies({ replies, post }: { replies: ThreadReply[]; post: Post }) {
             <span className="flex w-9 shrink-0 justify-center">
               <EyeOff className="size-4" />
             </span>
-            {hidden.length.toLocaleString('en')} hidden from visitors
+            {t.thread.hiddenReplies(hidden.length)}
             <ChevronDown className={cx('size-4 transition-transform', open && 'rotate-180')} />
           </button>
           {open && hidden.map((reply) => <ReplyEntry key={replyKey(reply)} reply={reply} post={post} />)}
@@ -101,7 +102,7 @@ function Replies({ replies, post }: { replies: ThreadReply[]; post: Post }) {
 }
 
 function AuthorBadge({ of, author }: { of: Post; author: Person }) {
-  return of.author.domain === author.domain ? <Badge tone="accent">Author</Badge> : null
+  return of.author.domain === author.domain ? <Badge tone="accent">{t.thread.author}</Badge> : null
 }
 
 // A hidden entry is shown only among the hidden ones, which say so once.
@@ -147,14 +148,14 @@ function ReplyEntry({ reply, post }: { reply: ThreadReply; post: Post }) {
             reply.rel === 'quote' && (
               <span className="flex items-center gap-1.5">
                 <QuoteIcon className="size-3.5 shrink-0" />
-                Quoted
+                {t.thread.quoted}
               </span>
             )
           }
           badge={<AuthorBadge of={post} author={reply.post.author} />}
           menuItems={[
-            canModerate && !hidden && { label: 'Hide from this thread', icon: <EyeOff />, onSelect: () => moderate('hide') },
-            canModerate && hidden && { label: 'Show in this thread', icon: <Eye />, onSelect: () => moderate('show') },
+            canModerate && !hidden && { label: t.thread.hide, icon: <EyeOff />, onSelect: () => moderate('hide') },
+            canModerate && hidden && { label: t.thread.show, icon: <Eye />, onSelect: () => moderate('show') },
           ]}
         />
         {nested.map((child, i) => (
@@ -166,11 +167,11 @@ function ReplyEntry({ reply, post }: { reply: ThreadReply; post: Post }) {
           <Branch last>
             {elsewhere ? (
               <a href={reply.post.url} className="flex h-7 items-center text-sm font-medium text-accent hover:underline">
-                {plural(more, 'more reply', 'more replies')} on {hostOf(reply.post.url)}
+                {t.thread.moreRepliesOn(more, hostOf(reply.post.url))}
               </a>
             ) : (
               <button type="button" disabled={rest.isFetching} onClick={() => setAll(true)} className="flex h-7 items-center gap-2 text-sm font-medium text-accent hover:underline">
-                {plural(more, 'more reply', 'more replies')}
+                {t.thread.moreReplies(more)}
                 {rest.isFetching && <Spinner className="size-4" />}
               </button>
             )}
@@ -189,7 +190,7 @@ function ReplyEntry({ reply, post }: { reply: ThreadReply; post: Post }) {
         <span className="min-w-0">
           <span className="block truncate font-medium">{reply.title || shortURL(reply.url)}</span>
           <span className="block truncate text-[13px] text-muted">
-            {reply.rel === 'reply' ? 'Replied' : reply.rel === 'quote' ? 'Quoted this' : 'Mentioned this'} on {reply.title ? shortURL(reply.url) : hostOf(reply.url)}
+            {(reply.rel === 'reply' ? t.thread.repliedOn : reply.rel === 'quote' ? t.thread.quotedOn : t.thread.mentionedOn)(reply.title ? shortURL(reply.url) : hostOf(reply.url))}
           </span>
         </span>
       </a>
@@ -197,21 +198,21 @@ function ReplyEntry({ reply, post }: { reply: ThreadReply; post: Post }) {
         <div className="flex flex-wrap items-center gap-2 px-4 pb-3.5 pl-16 text-[13px]">
           {pending && (
             <span className="mr-1 inline-flex items-center gap-1.5 text-muted">
-              <Lock className="size-3" /> Only you can see this
+              <Lock className="size-3" /> {t.thread.onlyYouSee}
             </span>
           )}
           {pending && (
             <Button size="sm" onClick={() => moderate('approve')}>
-              Show under this post
+              {t.thread.approve}
             </Button>
           )}
           {hidden ? (
             <Button size="sm" onClick={() => moderate('show')}>
-              <Eye className="size-3.5" /> Show
+              <Eye className="size-3.5" /> {t.thread.showShort}
             </Button>
           ) : (
             <Button size="sm" variant="ghost" onClick={() => moderate('hide')}>
-              <EyeOff className="size-3.5" /> {pending ? 'Dismiss' : 'Hide'}
+              <EyeOff className="size-3.5" /> {pending ? t.thread.dismiss : t.thread.hideShort}
             </Button>
           )}
         </div>

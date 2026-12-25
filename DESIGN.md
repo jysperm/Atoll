@@ -18,7 +18,7 @@ The project owner set out to build a social network with no central service, use
 - The protocol should be simple but extensible. Third-party clients are not ruled out.
 - Simplicity comes before configurability.
 - Users are expected to use the platform with AI assistance.
-- English only for now.
+- The web interface and the website are in English and the most widely used other languages. A translation says what the text means the way a native speaker would, not word by word. Both start in English whatever the browser prefers. The owner chooses the language of the interface, at setup or in Settings, and the instance keeps it; the website has a choice of its own, kept in the visitor's browser, and the same addresses in every language. Documents in the repository, API errors, the command line and MCP are in English only.
 
 ## Identity and Federation
 

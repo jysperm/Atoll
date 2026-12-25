@@ -3,6 +3,7 @@ import { useQueries, useQuery } from '@tanstack/react-query'
 import { AtSign, Bot, ChevronDown, Ellipsis, Globe, Heading, ImagePlus, Lock, Quote as QuoteIcon, UserCheck, Users, X } from 'lucide-react'
 import { call, errorMessage, upload, useRefresh } from '../lib/api'
 import { cx, displayName } from '../lib/format'
+import { t } from '../lib/i18n'
 import type { AudienceKind, Group, GroupRef, Media, Post, Quote } from '../lib/types'
 import { useViewer } from '../lib/viewer'
 import { isShortQuote, QuoteCard } from './QuoteCard'
@@ -33,13 +34,6 @@ interface Props {
   compact?: boolean
   onDone?: (post: Post) => void
   onCancel?: () => void
-}
-
-const audienceLabels: Record<AudienceKind, string> = {
-  public: 'Everyone',
-  following: 'People I follow',
-  direct: 'Specific people',
-  group: 'A group’s members',
 }
 
 export function AudienceIcon({ kind, className }: { kind: AudienceKind; className?: string }) {
@@ -192,7 +186,7 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
     setDescribing(null)
     if (alt === item.alt) return
     if (!item.file) {
-      setError('Descriptions can only be changed on newly added media. Remove it and add it again.')
+      setError(t.composer.descriptionFixed)
       return
     }
     setAttached((list) => list.map((a) => (a.key === item.key ? { ...a, alt, uploading: true } : a)))
@@ -332,7 +326,7 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
   const groupPicker = choices && choices.length > 1 && (
     <span className="relative inline-flex">
       <select
-        aria-label="Group to post in"
+        aria-label={t.composer.pickGroup}
         value={group?.url}
         onChange={(event) => setChosenGroup(event.target.value)}
         className="h-8.5 max-w-44 cursor-pointer appearance-none truncate rounded-full border border-line bg-surface pr-8 pl-3.5 text-[13px] font-medium text-accent hover:bg-sunken"
@@ -365,9 +359,9 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
             <span>
               {replyTo.visibility === 'restricted'
                 ? !replyTo.group && !replyTo.mine
-                  ? 'Restricted post — only visible to its author by default'
-                  : 'Restricted post — kept to the same audience by default'
-                : 'Quoting on your timeline instead of replying'}
+                  ? t.composer.quotingAuthorOnly
+                  : t.composer.quotingSameAudience
+                : t.composer.quotingInstead}
             </span>
           </div>
         )}
@@ -375,7 +369,7 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
           <input
             value={title}
             onChange={(event) => setTitle(event.target.value)}
-            placeholder="Title"
+            placeholder={t.composer.title}
             maxLength={300}
             className="mb-1 w-full bg-transparent text-lg font-semibold placeholder:text-muted focus-visible:outline-none"
           />
@@ -388,13 +382,13 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
             placeholder ??
             (replyTo
               ? asQuote
-                ? 'Add a comment…'
-                : `Reply to ${displayName(replyTo.author)}`
+                ? t.composer.quotePlaceholder
+                : t.composer.replyPlaceholder(displayName(replyTo.author))
               : choices
-                ? 'Write to a group'
+                ? t.composer.groupsPlaceholder
                 : group
-                  ? `Write to ${group.name ?? 'the group'}`
-                  : 'What’s on your mind?')
+                  ? t.composer.groupPlaceholder(group.name)
+                  : t.composer.placeholder)
           }
           onChange={(event) => setContent(event.target.value)}
           onFocus={() => setFocused(true)}
@@ -435,7 +429,7 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
                 )}
                 <button
                   type="button"
-                  aria-label="Remove"
+                  aria-label={t.common.remove}
                   onClick={() => setAttached((list) => list.filter((a) => a.key !== item.key))}
                   className="absolute top-1 right-1 flex size-6 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80"
                 >
@@ -466,9 +460,9 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
               const short = isShortQuote(resolved, i > 0)
               const note =
                 !q?.isFetching && !resolved.post && !resolved.preview
-                  ? resolved.error || (q?.isError ? 'Could not load preview' : 'No preview available')
+                  ? resolved.error || (q?.isError ? t.composer.previewFailed : t.composer.noPreview)
                   : undefined
-              const warning = !!note && note !== 'No preview available'
+              const warning = !!note && note !== t.composer.noPreview
               return (
                 <div key={url} className={cx('relative', i === 0 ? 'mt-2.5' : 'mt-1.5')}>
                   <QuoteCard quote={resolved} compact={i > 0} interactive={false} paddedRight note={note} warning={warning} />
@@ -484,8 +478,8 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
                   )}
                   <button
                     type="button"
-                    aria-label="Remove quote"
-                    title="Remove quote"
+                    aria-label={t.composer.removeQuote}
+                    title={t.composer.removeQuote}
                     onClick={() => removeQuote(url)}
                     className={cx(
                       'absolute right-2 flex size-6 items-center justify-center rounded-full bg-sunken text-muted transition-colors hover:bg-line hover:text-ink',
@@ -507,7 +501,7 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
               className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-line bg-sunken/60 px-2.5 py-1 text-[13px] text-soft transition-colors hover:border-accent/40 hover:bg-accent-soft hover:text-accent"
             >
               <QuoteIcon className="size-3.5 shrink-0" />
-              <span className="truncate">Quote {linkLabel(suggestedLinks[0])}</span>
+              <span className="truncate">{t.composer.quoteLink(linkLabel(suggestedLinks[0]))}</span>
             </button>
           </div>
         )}
@@ -515,13 +509,13 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
           <div className="mt-2 flex">
             <Menu
               text
-              label="Quote a link from your post"
+              label={t.composer.quoteFromPost}
               align="start"
               className="h-7 max-w-full gap-1.5 rounded-full border border-line bg-sunken/60 px-2.5 text-[13px] font-normal text-soft hover:border-accent/40 hover:bg-accent-soft hover:text-accent"
               items={suggestedLinks.map((url) => ({ label: linkLabel(url), onSelect: () => addQuote(url) }))}
             >
               <QuoteIcon className="size-3.5 shrink-0" />
-              <span className="truncate">Quote a link</span>
+              <span className="truncate">{t.composer.quoteALink}</span>
               <ChevronDown className="size-3.5 shrink-0" />
             </Menu>
           </div>
@@ -532,12 +526,12 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
             <span className="inline-flex max-w-full items-center gap-1 rounded-full bg-sunken py-0.5 pr-0.5 pl-2.5 text-[13px] text-muted">
               <button type="button" onClick={() => setMarkingAssisted(true)} className="inline-flex min-w-0 items-center gap-1.5 hover:text-ink">
                 <Bot className="size-3.5 shrink-0" />
-                <span className="truncate">Assisted by {assisted || 'AI or automation'}</span>
+                <span className="truncate">{assisted ? t.assisted.by(assisted) : t.assisted.label}</span>
               </button>
               <button
                 type="button"
-                aria-label="Remove the mark"
-                title="Remove the mark"
+                aria-label={t.assisted.remove}
+                title={t.assisted.remove}
                 onClick={() => setAssisted(null)}
                 className="flex size-6 shrink-0 items-center justify-center rounded-full hover:bg-line hover:text-ink"
               >
@@ -562,12 +556,12 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
                 event.target.value = ''
               }}
             />
-            <IconButton label="Add photos, video or audio" onClick={() => fileInput.current?.click()} className="-ml-2 text-accent">
+            <IconButton label={t.composer.addMedia} onClick={() => fileInput.current?.click()} className="-ml-2 text-accent">
               <ImagePlus className="size-4.5" />
             </IconButton>
             {replyTo ? (
               <IconButton
-                label={asQuote ? 'Switch back to reply' : 'Quote on your timeline instead'}
+                label={asQuote ? t.composer.backToReply : t.composer.quoteInstead}
                 aria-pressed={asQuote}
                 active={asQuote}
                 onClick={() => setReplyMode(asQuote ? 'reply' : 'quote')}
@@ -575,13 +569,13 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
                 <QuoteIcon className="size-4.5" />
               </IconButton>
             ) : (
-              <IconButton label="Quote a post or web page" onClick={() => setAddingQuote(true)}>
+              <IconButton label={t.composer.quoteTitle} onClick={() => setAddingQuote(true)}>
                 <QuoteIcon className="size-4.5" />
               </IconButton>
             )}
             {!replyTo && (
               <IconButton
-                label={withTitle ? 'Remove the title' : 'Add a title, for a longer piece'}
+                label={withTitle ? t.composer.removeTitle : t.composer.addTitle}
                 active={withTitle}
                 onClick={() => setWithTitle((v) => !v)}
               >
@@ -589,11 +583,11 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
               </IconButton>
             )}
             <Menu
-              label="More options"
+              label={t.composer.moreOptions}
               align="start"
               className="text-accent"
               items={[
-                { label: 'Assisted by AI or automation', icon: <Bot />, checked: assisted !== null, onSelect: () => setMarkingAssisted(true) },
+                { label: t.assisted.label, icon: <Bot />, checked: assisted !== null, onSelect: () => setMarkingAssisted(true) },
               ]}
             >
               <Ellipsis className="size-4.5" />
@@ -604,12 +598,12 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
                 {replyTo ? (
                   replyTo.visibility === 'restricted' && (
                     <>
-                      <Lock className="size-3.5" /> Seen by the same people as the original
+                      <Lock className="size-3.5" /> {t.composer.sameAudience}
                     </>
                   )
                 ) : choices ? null : (
                   <>
-                    <Users className="size-3.5" /> {group?.name ?? edit?.group?.name ?? 'Group'}
+                    <Users className="size-3.5" /> {group?.name ?? edit?.group?.name ?? t.audience.groupField}
                   </>
                 )}
               </span>
@@ -620,7 +614,7 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
                 className="ml-1 inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-medium text-accent transition-colors hover:bg-accent-soft"
               >
                 <AudienceIcon kind={audience} />
-                {audience === 'group' && audienceGroupName ? `Members of ${audienceGroupName}` : audienceLabels[audience]}
+                {audience === 'group' && audienceGroupName ? t.audience.membersOf(audienceGroupName) : t.audience[audience]}
               </button>
             )}
 
@@ -628,11 +622,11 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
               {groupPicker}
               {onCancel && (
                 <Button size="sm" variant="ghost" onClick={onCancel}>
-                  Cancel
+                  {t.common.cancel}
                 </Button>
               )}
               <Button size="sm" variant="primary" busy={busy} disabled={empty || uploading || audienceIncomplete} onClick={submit}>
-                {edit ? 'Save' : replyTo && !asQuote ? 'Reply' : 'Post'}
+                {edit ? t.common.save : replyTo && !asQuote ? t.composer.reply : t.composer.post}
               </Button>
             </div>
           </div>
@@ -642,26 +636,26 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
         <div className="flex shrink-0 items-center gap-2">
           {groupPicker && <span className="flex max-sm:hidden">{groupPicker}</span>}
           <Button variant="primary" onClick={() => textarea.current?.focus()}>
-            {replyTo ? 'Reply' : 'Post'}
+            {replyTo ? t.composer.reply : t.composer.post}
           </Button>
         </div>
       )}
 
-      <Dialog open={picking} onClose={() => setPicking(false)} title="Who can see this?">
+      <Dialog open={picking} onClose={() => setPicking(false)} title={t.audience.title}>
         <Choices<AudienceKind>
           name="audience"
           value={audience}
           onChange={setAudience}
           options={[
-            { value: 'public', label: 'Everyone', hint: 'Shown on your site and to all who follow you.' },
-            { value: 'following', label: 'People I follow', hint: 'Only the people you follow can read it.' },
-            { value: 'direct', label: 'Specific people', hint: 'Only the people you name.' },
-            { value: 'group', label: 'A group’s members', hint: 'Shown on your own timeline, to members of one group.' },
+            { value: 'public', label: t.audience.public, hint: t.audience.publicHint },
+            { value: 'following', label: t.audience.following, hint: t.audience.followingHint },
+            { value: 'direct', label: t.audience.direct, hint: t.audience.directHint },
+            { value: 'group', label: t.audience.group, hint: t.audience.groupHint },
           ]}
         />
         {audience === 'direct' && (
           <div className="mt-4">
-            <Field label="Domains" hint="Separate several with commas.">
+            <Field label={t.audience.domains} hint={t.audience.domainsHint}>
               <Input value={to} onChange={(event) => setTo(event.target.value)} placeholder="alice.example, bob.example" autoFocus />
             </Field>
           </div>
@@ -671,15 +665,15 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
             {groups.isLoading ? (
               <Spinner />
             ) : joined.length === 0 ? (
-              <p className="text-sm text-muted">You are not in any group yet.</p>
+              <p className="text-sm text-muted">{t.audience.noGroups}</p>
             ) : (
-              <Field label="Group">
+              <Field label={t.audience.groupField}>
                 <select
                   value={audienceGroup}
                   onChange={(event) => setAudienceGroup(event.target.value)}
                   className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-[15px]"
                 >
-                  <option value="">Choose a group…</option>
+                  <option value="">{t.audience.chooseGroup}</option>
                   {joined.map((g) => (
                     <option key={g.url} value={g.url}>
                       {g.name}
@@ -692,7 +686,7 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
         )}
         <div className="mt-5 flex justify-end">
           <Button variant="primary" onClick={() => setPicking(false)}>
-            Done
+            {t.common.done}
           </Button>
         </div>
       </Dialog>
@@ -728,15 +722,15 @@ function QuoteDialog({ onClose, onAdd }: { onClose: () => void; onAdd: (url: str
   const add = () => {
     const normalized = normalizeURL(url)
     if (!normalized) {
-      setError('Enter a full web address starting with https:// or http://')
+      setError(t.composer.addressInvalid)
       return
     }
     onAdd(normalized)
   }
   return (
-    <Dialog open onClose={onClose} title="Quote a post or web page">
-      <p className="mb-4 text-sm text-soft">Paste the address of an Atoll post or any web page to quote it in your post.</p>
-      <Field label="Address">
+    <Dialog open onClose={onClose} title={t.composer.quoteTitle}>
+      <p className="mb-4 text-sm text-soft">{t.composer.quoteHint}</p>
+      <Field label={t.composer.address}>
         <Input
           value={url}
           onChange={(event) => {
@@ -755,9 +749,9 @@ function QuoteDialog({ onClose, onAdd }: { onClose: () => void; onAdd: (url: str
       </Field>
       <ErrorNote className="mt-2">{error}</ErrorNote>
       <div className="mt-5 flex justify-end gap-2">
-        <Button onClick={onClose}>Cancel</Button>
+        <Button onClick={onClose}>{t.common.cancel}</Button>
         <Button variant="primary" disabled={!url.trim()} onClick={add}>
-          Add quote
+          {t.composer.addQuote}
         </Button>
       </div>
     </Dialog>
@@ -767,9 +761,9 @@ function QuoteDialog({ onClose, onAdd }: { onClose: () => void; onAdd: (url: str
 function DescribeDialog({ item, onClose, onSave }: { item: Attached; onClose: () => void; onSave: (alt: string) => void }) {
   const [alt, setAlt] = useState(item.alt)
   return (
-    <Dialog open onClose={onClose} title="Describe this image">
+    <Dialog open onClose={onClose} title={t.composer.describeTitle}>
       {item.preview && <img src={item.preview} alt="" className="mb-4 max-h-56 w-full rounded-xl object-contain" />}
-      <Field label="Description" hint="Read aloud to people who cannot see the image.">
+      <Field label={t.composer.description} hint={t.composer.descriptionHint}>
         <textarea
           value={alt}
           onChange={(event) => setAlt(event.target.value)}
@@ -780,9 +774,9 @@ function DescribeDialog({ item, onClose, onSave }: { item: Attached; onClose: ()
         />
       </Field>
       <div className="mt-5 flex justify-end gap-2">
-        <Button onClick={onClose}>Cancel</Button>
+        <Button onClick={onClose}>{t.common.cancel}</Button>
         <Button variant="primary" onClick={() => onSave(alt.trim())}>
-          Save
+          {t.common.save}
         </Button>
       </div>
     </Dialog>
@@ -793,9 +787,9 @@ function AssistedDialog({ value, onClose, onSave }: { value: string | null; onCl
   const [name, setName] = useState(value ?? localStorage.getItem(assistedByKey) ?? '')
   const save = () => onSave(name.trim().replace(/\s+/g, ' '))
   return (
-    <Dialog open onClose={onClose} title="Assisted by AI or automation">
-      <p className="mb-4 text-sm text-soft">Readers see a mark beside the post that says AI or automation helped publish it.</p>
-      <Field label="Tool or model" hint="Optional.">
+    <Dialog open onClose={onClose} title={t.assisted.label}>
+      <p className="mb-4 text-sm text-soft">{t.assisted.hint}</p>
+      <Field label={t.assisted.name} hint={t.assisted.optional}>
         <Input
           value={name}
           onChange={(event) => setName(event.target.value)}
@@ -813,13 +807,13 @@ function AssistedDialog({ value, onClose, onSave }: { value: string | null; onCl
       <div className="mt-5 flex gap-2">
         {value !== null && (
           <Button variant="ghost" onClick={() => onSave(null)}>
-            Remove the mark
+            {t.assisted.remove}
           </Button>
         )}
         <span className="flex-1" />
-        <Button onClick={onClose}>Cancel</Button>
+        <Button onClick={onClose}>{t.common.cancel}</Button>
         <Button variant="primary" onClick={save}>
-          {value === null ? 'Add the mark' : 'Save'}
+          {value === null ? t.assisted.add : t.common.save}
         </Button>
       </div>
     </Dialog>

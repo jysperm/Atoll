@@ -1,4 +1,5 @@
 import { ApiError, request } from './api'
+import { t } from './i18n'
 
 // Passkey ceremonies. The server speaks the WebAuthn JSON forms; these helpers
 // convert to and from the binary forms the browser API takes, so the page
@@ -24,10 +25,10 @@ type Json = Record<string, any>
 function fail(err: unknown): never {
   if (err instanceof ApiError) throw err
   const name = (err as { name?: string })?.name
-  if (name === 'NotAllowedError') throw new Error('The passkey prompt was dismissed.')
-  if (name === 'InvalidStateError') throw new Error('This device already has a passkey for this instance.')
-  if (name === 'SecurityError') throw new Error('Passkeys only work on the instance’s own HTTPS address.')
-  throw new Error('The passkey could not be used on this device.')
+  if (name === 'NotAllowedError') throw new Error(t.errors.passkeyDismissed)
+  if (name === 'InvalidStateError') throw new Error(t.errors.passkeyExists)
+  if (name === 'SecurityError') throw new Error(t.errors.passkeyAddress)
+  throw new Error(t.errors.passkeyFailed)
 }
 
 export function passkeysSupported(): boolean {
@@ -39,7 +40,7 @@ interface Ceremony {
   ceremony: string
 }
 
-export async function registerPasskey(params: { token?: string; name?: string; label?: string }): Promise<void> {
+export async function registerPasskey(params: { token?: string; name?: string; language?: string; label?: string }): Promise<void> {
   const query = new URLSearchParams()
   if (params.token) query.set('token', params.token)
   const begin = await request<Ceremony>('POST', '/api/auth/register/begin?' + query)
@@ -62,6 +63,7 @@ export async function registerPasskey(params: { token?: string; name?: string; l
 
   query.set('ceremony', begin.ceremony)
   if (params.name) query.set('name', params.name)
+  if (params.language) query.set('language', params.language)
   if (params.label) query.set('label', params.label)
   await request('POST', '/api/auth/register/finish?' + query, {
     id: credential.id,

@@ -76,6 +76,22 @@ body {
   text-rendering: optimizeLegibility;
 }
 
+/* Korean breaks lines between words, and Chinese and Japanese get a little air
+   around Latin words and digits. */
+:root:lang(ko) {
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+:root:lang(zh),
+:root:lang(ja) {
+  text-autospace: normal;
+}
+/* Thai has marks above and below its letters. */
+:root:lang(th) :is(h1, h2, h3) {
+  letter-spacing: normal;
+  line-height: 1.45;
+}
+
 /* In the base layer, so that a cursor-* class on a button wins. */
 @layer base {
   button,

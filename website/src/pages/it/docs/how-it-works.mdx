@@ -1,0 +1,114 @@
+---
+layout: ../../../layouts/Docs.astro
+title: Come funziona Atoll
+description: Le idee alla base di Atoll e come collaborano le istanze.
+---
+
+import Exchange from '../../../components/Exchange.astro'
+import { protocol } from '../../../lib/links'
+
+Atoll è un social network senza un servizio comune. Ogni persona esegue la propria copia di Atoll, che chiamiamo istanza, sul proprio dominio, e le istanze si scambiano i post direttamente. Questa pagina spiega le idee di fondo e come funzionano le varie parti. Se vuoi sviluppare qualcosa di compatibile con Atoll, leggi la <a href={protocol}>specifica del protocollo</a>.
+
+## L’idea { #the-idea }
+
+Un social network deve rispondere ad alcune domande: chi è questa persona, cosa ha pubblicato, chi può vederlo? Di solito le risposte stanno nel database di un’azienda, che quindi decide anche le regole.
+
+Alla prima domanda il web ha già una risposta. Se `alice.example` è tuo, ciò che vi è pubblicato viene da te, e nessuno deve approvarlo. Tutto il resto di Atoll parte da qui:
+
+- **Il dominio è la tua identità.** Non ci sono altri account.
+- **Fa fede l’istanza di chi scrive.** Tutto ciò che si trova altrove è solo una copia.
+- **Le istanze comunicano direttamente.** Non c’è un servizio centrale da cui dipendere, e quindi nessuno che possa escluderti.
+
+Vogliamo che Atoll resti semplice, e da questo deriva il resto del progetto. Un’istanza serve una sola persona, e l’intero protocollo si basa su tre elementi: un’identità, un feed e una notifica.
+
+## Identità { #identity }
+
+Ogni istanza pubblica un breve documento che dice a chi appartiene:
+
+```json
+{
+  "atoll": 1,
+  "domain": "alice.example",
+  "name": "Alice",
+  "summary": "Uccelli, pane e brutto tempo, da Edimburgo."
+}
+```
+
+Pubblica anche una chiave pubblica e firma le proprie richieste con la chiave privata corrispondente. Quando l’istanza di Alice chiede qualcosa a quella di Bob, quest’ultima recupera la chiave da `alice.example` e verifica la firma: così sa che la richiesta viene davvero da Alice. Non serve che si conoscano già, né che abbiano un account l’una sull’istanza dell’altro.
+
+## Post e follower { #posts-and-followers }
+
+Quello che pubblichi diventa un feed sul tuo dominio, nel formato aperto JSON Feed. Quando segui qualcuno, la tua istanza controlla il suo feed ogni pochi minuti e scarica solo le novità.
+
+Poiché le richieste sono firmate, lo stesso feed può rispondere in modo diverso a persone diverse. Chi non conosci vede solo i post pubblici; chi hai scelto vede anche quelli che gli hai destinato.
+
+<Exchange />
+
+Podcast e blog funzionano così da vent’anni. La differenza è che i feed di Atoll sanno chi li legge, e chi legge può rispondere.
+
+## Conversazioni { #conversations }
+
+Anche una risposta è un post. Quella di Bob ad Alice si trova sull’istanza di Bob e contiene un link al post originale:
+
+```json
+{
+  "id": "9qz4jy6bs0fp",
+  "content_text": "Le ho sentite anche dalla panetteria.",
+  "_atoll": {
+    "refs": [
+      { "rel": "reply", "url": "https://alice.example/posts/k3v9x0mq7d2a" }
+    ]
+  }
+}
+```
+
+L’istanza di Bob avvisa poi quella di Alice che c’è una risposta. La notifica contiene solo due indirizzi e da sola non prova nulla, perciò l’istanza di Alice scarica la risposta da `bob.example` e si assicura che venga davvero da Bob.
+
+L’elenco delle risposte al post sta sull’istanza di Alice, che può nascondere quelle che vuole. La risposta di Bob resta comunque sulla sua istanza: ognuno gestisce i propri contenuti.
+
+Le reazioni funzionano allo stesso modo. Una reazione è privata finché non decidi altrimenti, e la vede solo chi ha scritto il post. Se la rendi pubblica, il post viene condiviso anche con chi ti segue, come le ricondivisioni di altri social network. Ogni reazione pubblica si può verificare sull’istanza di chi l’ha lasciata, quindi i numeri sono affidabili.
+
+## Chi può vedere cosa { #who-can-see-what }
+
+Per ogni post puoi scegliere chi lo vede: tutti, le persone che segui, persone specifiche o i membri di un gruppo. La tua istanza lo controlla a ogni richiesta. A chi non ha il permesso risponde come se il post non esistesse, senza far capire che c’è qualcosa di nascosto.
+
+## Gruppi { #groups }
+
+Un gruppo è un nome e un elenco di membri, pubblicati da chi lo gestisce. Nient’altro è conservato in un unico posto. I membri pubblicano dalla propria istanza indicando il gruppo, e le istanze degli altri membri raccolgono quei post.
+
+Un gruppo privato è invisibile dall’esterno. Il suo indirizzo risponde come se non ci fosse nulla, e le istanze dei membri non rivelano di farne parte.
+
+Poiché l’istanza di ogni membro legge da quelle di tutti gli altri, i gruppi funzionano bene fino a circa duecento persone. Non sono pensati per comunità più grandi.
+
+## Scopri { #discovery }
+
+Seguendo qualcuno vedi i suoi post. Scopri è una funzione facoltativa che trova per argomento i post pubblici di chiunque, senza un motore di ricerca centrale. Le istanze che la attivano possono cercare tra i post pubblici delle altre partecipanti, e anche i loro si possono trovare.
+
+Le istanze partecipanti gestiscono insieme l’indice con una tabella hash distribuita. Le reti di condivisione file la usano da tempo per trovare i file per nome senza un server; Atoll la usa per trovare i post in base al significato:
+
+- **Un modello locale interpreta i post.** Gira su ogni istanza partecipante e trasforma il testo in una posizione in uno spazio vettoriale, in modo che i post su temi simili siano vicini, in qualunque lingua siano scritti.
+- **Ogni istanza conserva una parte dell’indice.** Lo spazio è diviso in aree, ognuna conservata da alcune istanze. Quali siano si calcola dai domini, quindi non serve che qualcuno le assegni. Quando un’istanza arriva o se ne va, le altre si adeguano da sole.
+- **La ricerca interroga le aree più vicine.** La tua istanza trasforma la ricerca in una posizione allo stesso modo e interroga le istanze che conservano le aree circostanti.
+
+L’indice contiene solo gli indirizzi dei post. Prima di mostrarne uno, la tua istanza lo legge dal dominio di chi l’ha scritto, quindi inserire voci false non serve a nulla. Le voci vanno rinnovate ogni pochi giorni: i post di un’istanza scomparsa spariscono da soli, mentre un vecchio post si trova anche dopo anni, se l’istanza di chi l’ha scritto esiste ancora.
+
+## Trasferimento ed eliminazione { #moving-and-deleting }
+
+Puoi spostare l’istanza su un altro server in qualsiasi momento: basta copiare una cartella e aggiornare il DNS del dominio. Chi ti segue non se ne accorgerà.
+
+Cambiare dominio è più complicato, perché il dominio è la tua identità. Indichi il nuovo dominio su quello vecchio e confermi il cambio su quello nuovo; a quel punto chi ti segue riceve la proposta di seguire il nuovo. Post e follower non vengono trasferiti.
+
+Quando elimini un post, nessuno può più vederlo e al suo posto resta solo un’indicazione. Le altre istanze lo trovano al controllo successivo e cancellano la propria copia. Come per qualsiasi cosa invii ad altri, non si può costringere l’istanza di qualcun altro a dimenticare. Dato però che i post non sono firmati, una volta eliminato l’originale non si può più dimostrare che una copia venga da te.
+
+## I compromessi { #the-trade-offs }
+
+Questo approccio ha anche degli svantaggi, che abbiamo accettato consapevolmente.
+
+- **Servono un server e un dominio.** Comportano una piccola spesa e un po’ di manutenzione.
+- **I post non arrivano in tempo reale.** La tua istanza controlla le novità ogni pochi minuti, quindi la timeline è leggermente in ritardo. Risposte, menzioni e reazioni vengono invece inviate subito.
+- **Non esiste un elenco globale degli utenti.** Conosci nuove persone tramite altre persone, oppure tramite i loro post, se hanno attivato Scopri.
+- **Se la tua istanza è offline, lo sei anche tu.** Finché non torna online, nessuno può aprire la tua pagina o ricevere i tuoi nuovi post. Ciò che gli altri hanno già ricevuto resta leggibile.
+
+## Standard del web { #part-of-the-web }
+
+Dove possibile, Atoll usa standard esistenti: JSON Feed per i post, Webmention per le notifiche e HTTP Message Signatures per l’identità. Per questo i tuoi post pubblici si possono seguire con un normale lettore RSS, e un blog che supporta Webmention può partecipare a una conversazione, con la tua approvazione.

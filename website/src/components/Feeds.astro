@@ -5,17 +5,20 @@ import { Image } from 'astro:assets'
 import alice from '../assets/people/alice.jpg'
 import bob from '../assets/people/bob.jpg'
 import mei from '../assets/people/mei.jpg'
+import { useLanguage } from '../i18n'
+
+const { t: { feeds: t } } = useLanguage(Astro.url)
 
 const items = [
-  { name: 'Alice', domain: 'alice.example', face: alice, time: '5h', text: 'Twenty geese went over the Firth while I looked for my gloves.', replies: 1 },
-  { name: 'Bob', domain: 'bob.example', face: bob, time: '4h', text: 'Heard them over the bakery too.', reply: true },
-  { name: 'Mei', domain: 'mei.example', face: mei, time: '6h', text: 'A night heron among the old lotus stems. It did not move.' },
+  { name: 'Alice', domain: 'alice.example', face: alice, time: t.hours(5), text: t.alice, replies: 1 },
+  { name: 'Bob', domain: 'bob.example', face: bob, time: t.hours(4), text: t.bob, reply: true },
+  { name: 'Mei', domain: 'mei.example', face: mei, time: t.hours(6), text: t.mei },
 ]
 ---
 
 <div class="wrap" aria-hidden="true"><div class="feeds">
   <div class="card"></div>
-  <div class="title">Timeline</div>
+  <div class="title">{t.title}</div>
   {
     items.map(({ name, domain, face, time, text, replies, reply }, i) => (
       <>
@@ -29,7 +32,7 @@ const items = [
         <div class:list={['item', { reply, replied: replies }]} style={`--row: ${i + 2}`}>
           <div class="face"><Image src={face} alt="" width={reply ? 28 : 40} height={reply ? 28 : 40} densities={[1, 2]} /></div>
           <div class="text">
-            <p class="who"><b>{name}</b> <span class="meta">{reply ? time : `@${domain} · ${time}`}</span></p>
+            <p class="who"><b>{name}</b> {!reply && <span class="meta">@{domain}</span>} <span class="time">{reply ? time : `· ${time}`}</span></p>
             <p>{text}</p>
             {replies && (
               <p class="actions">
@@ -106,12 +109,17 @@ const items = [
     min-width: 0;
   }
   .who {
-    overflow: hidden;
-    text-overflow: ellipsis;
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
     white-space: nowrap;
   }
   .meta {
-    margin-left: 2px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .meta,
+  .time {
     font-size: 13.5px;
     color: var(--muted);
   }

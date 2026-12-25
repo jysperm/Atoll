@@ -3,7 +3,8 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, Ellipsis, Globe, ImagePlus, Link2, Lock, Pencil, Settings, Trash2, UserPlus } from 'lucide-react'
 import { ApiError, call, errorMessage, upload, useRefresh } from '../lib/api'
-import { cx, displayName, groupPath, personPath, plural, urlAt } from '../lib/format'
+import { cx, displayName, groupPath, personPath, urlAt } from '../lib/format'
+import { t } from '../lib/i18n'
 import type { Connection, Group, GroupMember, PostList } from '../lib/types'
 import { useViewer } from '../lib/viewer'
 import { Composer } from '../components/Composer'
@@ -25,7 +26,7 @@ export function GroupPage({ about = false }: { about?: boolean }) {
   const url = urlAt(viewer.baseURL, 'groups', params.slug ?? '', params.domain)
 
   const back = (
-    <IconButton label="Back" className="-ml-2" onClick={() => (window.history.length > 1 ? navigate(-1) : navigate(viewer.owner ? '/groups' : viewer.profilePath))}>
+    <IconButton label={t.common.back} className="-ml-2" onClick={() => (window.history.length > 1 ? navigate(-1) : navigate(viewer.owner ? '/groups' : viewer.profilePath))}>
       <ArrowLeft className="size-5" />
     </IconButton>
   )
@@ -42,15 +43,15 @@ function GroupHeader({ group, children }: { group: Group; children?: React.React
         <div className="min-w-0 flex-1">
           <h2 className="text-xl leading-tight font-bold tracking-tight">{group.name}</h2>
           <div className="mt-0.5 text-sm text-muted">
-            Run by {group.mine && viewer.owner ? 'you' : displayName(group.owner)}
-            {members > 0 && <> · {plural(members, 'member')}</>}
+            {t.groups.runBy(group.mine && viewer.owner ? undefined : displayName(group.owner))}
+            {members > 0 && <> · {t.groups.members(members)}</>}
           </div>
           <div className="mt-2 flex flex-wrap gap-1.5">
             <Badge>
               {group.visibility === 'private' ? <Lock className="size-3" /> : <Globe className="size-3" />}
-              {group.visibility === 'private' ? 'Members only' : 'Public'}
+              {group.visibility === 'private' ? t.groups.membersOnly : t.groups.public}
             </Badge>
-            <Badge>{group.join === 'request' ? 'Open to requests' : 'By invitation'}</Badge>
+            <Badge>{group.join === 'request' ? t.groups.openToRequests : t.groups.byInvitation}</Badge>
           </div>
         </div>
       </div>
@@ -70,9 +71,9 @@ function VisitorGroup({ slug, back }: { slug: string; back: React.ReactNode }) {
   if (!group.data) {
     return (
       <>
-        <PageHeader title="Group" back={back} />
-        <Empty title="This group is not available" icon={<Lock className="size-5" />}>
-          It may be private, or it no longer exists.
+        <PageHeader title={t.groups.group} back={back} />
+        <Empty title={t.groups.missing} icon={<Lock className="size-5" />}>
+          {t.groups.missingText}
         </Empty>
       </>
     )
@@ -83,7 +84,7 @@ function VisitorGroup({ slug, back }: { slug: string; back: React.ReactNode }) {
       <PageHeader title={group.data.group.name} back={back} />
       <GroupHeader group={group.data.group} />
       {posts.length === 0 ? (
-        <Empty title="No posts yet">Nothing has been posted in this group.</Empty>
+        <Empty title={t.groups.noPosts}>{t.groups.noPostsText}</Empty>
       ) : (
         posts.map((post) => <PostCard key={post.url} post={post} />)
       )}
@@ -112,7 +113,7 @@ function OwnerGroup({ url, about, back }: { url: string; about: boolean; back: R
   if (detail.isLoading) {
     return (
       <>
-        <PageHeader title="Group" back={back} />
+        <PageHeader title={t.groups.group} back={back} />
         <Loading />
       </>
     )
@@ -121,8 +122,8 @@ function OwnerGroup({ url, about, back }: { url: string; about: boolean; back: R
     const missing = detail.error instanceof ApiError && detail.error.status === 404
     return (
       <>
-        <PageHeader title="Group" back={back} />
-        {missing || !detail.error ? <Empty title="No group at this address">Check the address and try again.</Empty> : <ErrorNote className="m-4">{errorMessage(detail.error)}</ErrorNote>}
+        <PageHeader title={t.groups.group} back={back} />
+        {missing || !detail.error ? <Empty title={t.groups.notFound}>{t.groups.notFoundText}</Empty> : <ErrorNote className="m-4">{errorMessage(detail.error)}</ErrorNote>}
       </>
     )
   }
@@ -161,8 +162,8 @@ function OwnerGroup({ url, about, back }: { url: string; about: boolean; back: R
         <PageHeader title={group.name} back={back}>
           <Link
             to={groupPath(url, viewer.baseURL, true)}
-            aria-label={group.mine ? 'Group settings and members' : 'About this group'}
-            title={group.mine ? 'Group settings and members' : 'About this group'}
+            aria-label={group.mine ? t.groups.settingsAndMembers : t.groups.aboutThis}
+            title={group.mine ? t.groups.settingsAndMembers : t.groups.aboutThis}
             className="relative inline-flex size-8.5 items-center justify-center rounded-full text-muted transition-colors hover:bg-sunken hover:text-ink"
           >
             <Settings className="size-4.5" />
@@ -178,7 +179,7 @@ function OwnerGroup({ url, about, back }: { url: string; about: boolean; back: R
         ) : posts.isError ? (
           <ErrorNote className="m-4">{errorMessage(posts.error)}</ErrorNote>
         ) : posts.list.length === 0 ? (
-          <Empty title="Nothing posted yet">Be the first to post in {group.name}.</Empty>
+          <Empty title={t.groups.nothingPosted}>{t.groups.firstToPost(group.name)}</Empty>
         ) : (
           <>
             {posts.list.map((post) => (
@@ -195,19 +196,19 @@ function OwnerGroup({ url, about, back }: { url: string; about: boolean; back: R
     <>
       <PageHeader title={group.name} back={back}>
         <Menu
-          label="Group options"
+          label={t.groups.options}
           items={[
             {
-              label: 'Copy group address',
+              label: t.groups.copyAddress,
               icon: <Link2 />,
               onSelect: async () => {
                 await navigator.clipboard?.writeText(group.url)
-                toast('Address copied')
+                toast(t.groups.addressCopied)
               },
             },
-            group.mine && { label: 'Group settings', icon: <Pencil />, onSelect: () => setEditing(true) },
-            group.mine && { label: 'Change icon', icon: <ImagePlus />, onSelect: () => fileInput.current?.click() },
-            group.mine && { label: 'Delete group', icon: <Trash2 />, danger: true, onSelect: () => setDeleting(true) },
+            group.mine && { label: t.groups.settingsTitle, icon: <Pencil />, onSelect: () => setEditing(true) },
+            group.mine && { label: t.groups.changeIcon, icon: <ImagePlus />, onSelect: () => fileInput.current?.click() },
+            group.mine && { label: t.groups.delete, icon: <Trash2 />, danger: true, onSelect: () => setDeleting(true) },
           ]}
         >
           <Ellipsis className="size-5" />
@@ -227,70 +228,70 @@ function OwnerGroup({ url, about, back }: { url: string; about: boolean; back: R
       <GroupHeader group={group}>
         {group.mine ? (
           <Button variant="primary" onClick={() => setInviting(true)}>
-            <UserPlus className="size-4" /> Invite
+            <UserPlus className="size-4" /> {t.groups.invite}
           </Button>
         ) : group.status === 'active' ? (
-          <Button onClick={() => setLeaving(true)}>Leave group</Button>
+          <Button onClick={() => setLeaving(true)}>{t.groups.leave}</Button>
         ) : group.status === 'invited' ? (
           <>
-            <Button variant="primary" busy={busy} onClick={() => act('group_join', `You joined ${group.name}`)}>
-              Accept invitation
+            <Button variant="primary" busy={busy} onClick={() => act('group_join', t.groups.joined(group.name))}>
+              {t.groups.accept}
             </Button>
-            <Button busy={busy} onClick={() => act('group_leave', 'Invitation declined')}>
-              Decline
+            <Button busy={busy} onClick={() => act('group_leave', t.groups.invitationDeclined)}>
+              {t.groups.decline}
             </Button>
           </>
         ) : group.status === 'requested' ? (
           <>
-            <Badge tone="accent">Waiting for {displayName(group.owner)} to approve</Badge>
-            <Button size="sm" variant="ghost" busy={busy} onClick={() => act('group_leave', 'Request withdrawn')}>
-              Withdraw request
+            <Badge tone="accent">{t.groups.waitingFor(displayName(group.owner))}</Badge>
+            <Button size="sm" variant="ghost" busy={busy} onClick={() => act('group_leave', t.groups.requestWithdrawn)}>
+              {t.groups.withdrawRequest}
             </Button>
           </>
         ) : group.join === 'request' ? (
-          <Button variant="primary" busy={busy} onClick={() => act('group_join', 'Request sent')}>
-            Ask to join
+          <Button variant="primary" busy={busy} onClick={() => act('group_join', t.groups.requestSent)}>
+            {t.groups.ask}
           </Button>
         ) : (
-          <span className="text-sm text-muted">Joining is by invitation from {displayName(group.owner)}.</span>
+          <span className="text-sm text-muted">{t.groups.invitationOnly(displayName(group.owner))}</span>
         )}
       </GroupHeader>
 
       {inside || members.length > 0 ? (
         <Members group={group} />
       ) : (
-        <Empty title={group.visibility === 'private' ? 'Members only' : 'Join to take part'} icon={<Lock className="size-5" />}>
-          {group.visibility === 'private' ? 'Posts and members are shown once you are a member.' : 'Members can post here once they have joined.'}
+        <Empty title={group.visibility === 'private' ? t.groups.membersOnly : t.groups.joinToTakePart} icon={<Lock className="size-5" />}>
+          {group.visibility === 'private' ? t.groups.membersOnlyText : t.groups.joinToTakePartText}
         </Empty>
       )}
 
       {inviting && <InviteDialog group={group} onClose={() => setInviting(false)} />}
-      {editing && <GroupForm group={group} onClose={() => setEditing(false)} onSaved={() => toast('Group updated')} />}
+      {editing && <GroupForm group={group} onClose={() => setEditing(false)} onSaved={() => toast(t.groups.updated)} />}
       <Confirm
         open={deleting}
         onClose={() => setDeleting(false)}
-        title={`Delete ${group.name}?`}
-        action="Delete group"
+        title={t.groups.deleteTitle(group.name)}
+        action={t.groups.delete}
         onConfirm={async () => {
           await call('group_delete', { url })
           await refresh('group', 'timeline')
           navigate('/groups')
         }}
       >
-        The group ends for everyone. Members keep what they posted on their own instances, but stop seeing each other’s group posts.
+        {t.groups.deleteText}
       </Confirm>
       <Confirm
         open={leaving}
         onClose={() => setLeaving(false)}
-        title={`Leave ${group.name}?`}
-        action="Leave"
+        title={t.groups.leaveTitle(group.name)}
+        action={t.groups.leaveAction}
         onConfirm={async () => {
           await call('group_leave', { url })
           await refresh('group', 'timeline')
           navigate('/groups')
         }}
       >
-        You stop receiving the group’s posts, and members stop receiving yours. You can be invited again later.
+        {t.groups.leaveText}
       </Confirm>
     </>
   )
@@ -312,7 +313,7 @@ function Members({ group }: { group: Group }) {
   }
 
   if (members.length === 0) {
-    return <Empty title="The member list is private">Only members can see who is in this group.</Empty>
+    return <Empty title={t.groups.membersPrivate}>{t.groups.membersPrivateText}</Empty>
   }
   return (
     <div>
@@ -321,21 +322,21 @@ function Members({ group }: { group: Group }) {
           <Link to={member.domain === viewer.domain ? '/' : personPath(member.domain)} className="min-w-0 flex-1">
             <PersonLine person={member} />
           </Link>
-          {member.domain === group.owner.domain && <Badge tone="accent">Owner</Badge>}
-          {member.status === 'invited' && <Badge>Invited</Badge>}
+          {member.domain === group.owner.domain && <Badge tone="accent">{t.groups.owner}</Badge>}
+          {member.status === 'invited' && <Badge>{t.groups.invited}</Badge>}
           {group.mine && member.status === 'requested' && (
             <>
               <Button size="sm" variant="ghost" onClick={() => set(member, 'reject')}>
-                Decline
+                {t.groups.decline}
               </Button>
               <Button size="sm" variant="primary" onClick={() => set(member, 'approve')}>
-                Approve
+                {t.groups.approve}
               </Button>
             </>
           )}
           {group.mine && member.status !== 'requested' && member.domain !== group.owner.domain && (
             <Button size="sm" variant="ghost" onClick={() => set(member, 'remove')}>
-              {member.status === 'invited' ? 'Cancel' : 'Remove'}
+              {member.status === 'invited' ? t.common.cancel : t.common.remove}
             </Button>
           )}
         </div>
@@ -377,7 +378,7 @@ function InviteDialog({ group, onClose }: { group: Group; onClose: () => void })
     try {
       await call('group_invite', { url: group.url, domain: domain.trim() })
       await refresh('group')
-      toast(`Invitation sent to ${domain.trim()}`)
+      toast(t.groups.invitationSent(domain.trim()))
       onClose()
     } catch (err) {
       setError(errorMessage(err))
@@ -410,8 +411,8 @@ function InviteDialog({ group, onClose }: { group: Group; onClose: () => void })
   }
 
   return (
-    <Dialog open onClose={onClose} title={`Invite to ${group.name}`}>
-      <Field label="Their domain" hint={open ? undefined : 'They get a notification on their own instance and become a member once they accept.'}>
+    <Dialog open onClose={onClose} title={t.groups.inviteTitle(group.name)}>
+      <Field label={t.groups.inviteDomain} hint={open ? undefined : t.groups.inviteHint}>
         <Input
           value={domain}
           onChange={(event) => type(event.target.value)}
@@ -431,7 +432,7 @@ function InviteDialog({ group, onClose }: { group: Group; onClose: () => void })
       {open && (
         // Inline rather than floating: on phones the keyboard moves the visible
         // part of the page, and a floating list lost track of the field.
-        <div id="invite-suggestions" role="listbox" aria-label="People you follow" className="mt-1.5 overflow-hidden rounded-xl border border-line py-1">
+        <div id="invite-suggestions" role="listbox" aria-label={t.groups.peopleYouFollow} className="mt-1.5 overflow-hidden rounded-xl border border-line py-1">
           {suggestions.map((person, i) => (
             <button
               key={person.domain}
@@ -455,9 +456,9 @@ function InviteDialog({ group, onClose }: { group: Group; onClose: () => void })
       )}
       <ErrorNote className="mt-3">{error}</ErrorNote>
       <div className="mt-5 flex justify-end gap-2">
-        <Button onClick={onClose}>Cancel</Button>
+        <Button onClick={onClose}>{t.common.cancel}</Button>
         <Button variant="primary" busy={busy} disabled={!domain.trim()} onClick={invite}>
-          Send invitation
+          {t.groups.sendInvitation}
         </Button>
       </div>
     </Dialog>

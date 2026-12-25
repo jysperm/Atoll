@@ -2,7 +2,10 @@
 // A lookup in the distributed hash table: the search asks one instance, which
 // points it to those that keep the part it needs, neighbours on the ring.
 // Drawn like Networks.astro and Exchange.astro.
+import { useLanguage } from '../i18n'
 import { avatarColours } from '../lib/avatar'
+
+const { t } = useLanguage(Astro.url)
 
 // Clockwise from the top. The search stands at the gap.
 const names = ['alice', 'noor', 'lin', 'ivy', 'eli', 'aiko', 'lena', 'mei', 'tomas', '', 'carol', 'sam']
@@ -42,7 +45,7 @@ const search = at(names.indexOf(''))
   <g transform={`translate(${search.x} ${search.y})`}>
     <rect class="keeper" x="-82" y="-21" width="164" height="42" rx="21" />
     <path transform="translate(-66 -7.5)" d="M10.6 10.6 14 14M12 7A5 5 0 1 1 2 7a5 5 0 0 1 10 0Z" />
-    <text x="-42" y="5">birds in winter</text>
+    <text x="-42" y="5">{t.query}</text>
   </g>
 </svg>
 </div>

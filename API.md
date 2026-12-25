@@ -86,9 +86,10 @@ An instance has one user, its owner. A request acts as the owner when it carries
 | `POST /api/auth/logout` | End the session |
 | `GET /api/auth/credentials` | `passkeys` and `agents`, each with `id`, `name`, `created_at` and `last_used?`; agents also with `via`, `token` or `oauth` |
 | `POST /api/auth/tokens` | Connect an agent with an access token that does not expire, given a `name?`. Returns `token`, shown only this once, `name`, `mcp_url` and `api_url` |
+| `PUT /api/language` | Set the `language` of the web interface, a tag such as `en` or `zh-CN` |
 | `DELETE /api/auth/agents/{id}`, `DELETE /api/auth/passkeys/{id}` | Remove one; a removed agent's tokens stop working |
 
-The passkey endpoints follow WebAuthn. `begin` returns `options` for the authenticator and a `ceremony` id; `finish` takes the authenticator's response as its body and the id as `?ceremony=`. Both steps of adding a passkey also take the setup link's `token` in the query, and the last one a `label` for the passkey and, during setup, the owner's `name`. See `web/src/lib/webauthn.ts`.
+The passkey endpoints follow WebAuthn. `begin` returns `options` for the authenticator and a `ceremony` id; `finish` takes the authenticator's response as its body and the id as `?ceremony=`. Both steps of adding a passkey also take the setup link's `token` in the query, and the last one a `label` for the passkey and, during setup, the owner's `name` and the `language` of the interface. See `web/src/lib/webauthn.ts`.
 
 ### OAuth
 
