@@ -30,7 +30,8 @@ type Config struct {
 	DebugNoAuth bool
 	// ManagedBy names what updates this copy of Atoll, such as apt, dnf or
 	// docker, so that the update notice can say how. The packages and the
-	// image set it; empty means it is updated by hand.
+	// image set it; empty means it is updated by hand. Someone who hosts it for
+	// the owner sets hosted, which hides the notice.
 	ManagedBy    string
 	PollInterval time.Duration
 	// Seeds are instances to find others through when discovery is on, in

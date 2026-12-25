@@ -21,6 +21,8 @@ function updateWay(managedBy: string | undefined, update: string | undefined): {
         text: 'Atoll runs on Fly.io. To update it, run this where its fly.toml is:',
         command: `fly deploy --image jysperm/atoll:${update || 'latest'}`,
       }
+    case 'hosted':
+      return { text: 'Your Atoll is hosted for you. Your host takes care of updates.' }
   }
 }
 

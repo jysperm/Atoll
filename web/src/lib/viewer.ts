@@ -17,8 +17,8 @@ export interface Viewer {
   version?: string
   // The version of a newer release, if there is one.
   update?: string
-  // What updates this copy of Atoll: apt, dnf or docker; none when the owner
-  // does it by hand.
+  // What updates this copy of Atoll, such as apt or docker, or hosted when
+  // someone else runs it for the owner; none when the owner does it by hand.
   managedBy?: string
 }
 

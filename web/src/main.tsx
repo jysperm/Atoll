@@ -62,7 +62,8 @@ function App() {
     profile: data.profile,
     unread: data.unread ?? 0,
     version: data.version,
-    update: data.update,
+    // An owner whose instance someone else hosts cannot act on a new release.
+    update: data.managed_by === 'hosted' ? undefined : data.update,
     managedBy: data.managed_by,
   }
   return (
