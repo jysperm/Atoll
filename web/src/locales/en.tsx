@@ -198,6 +198,8 @@ export const en = {
     ),
     unsupportedVisitor: (link: Mark) => <>This is a new kind of post that cannot be shown in full here. {link('See the original')}</>,
     image: 'Image',
+    video: 'Video',
+    audio: 'Audio',
     imageNumber: (n: number) => `Image ${n}`,
     openAsPage: 'Open as a page',
   },

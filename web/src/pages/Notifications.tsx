@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowRightLeft, AtSign, Bell, Link2, MessageCircle, Quote, SmilePlus, UserPlus, UsersRound } from 'lucide-react'
 import { call, errorMessage } from '../lib/api'
-import { cx, displayName, groupName, groupPath, hostOf, names, personPath, plainText, timeAgo } from '../lib/format'
+import { cx, displayName, groupName, groupPath, hostOf, names, personPath, previewText, timeAgo } from '../lib/format'
 import { t } from '../lib/i18n'
 import type { Notification, NotificationList } from '../lib/types'
 import { PostLink, useSidePost } from '../lib/side'
@@ -27,16 +27,16 @@ function describe(n: Notification, baseURL: string): Shape {
   const groupTo = n.group ? groupPath(n.group.url, baseURL) : '/groups'
   switch (n.kind) {
     case 'reply':
-      return { icon: <MessageCircle />, text: t.notifications.replied(who), excerpt: n.post && (n.post.title || plainText(n.post)), to: postTo }
+      return { icon: <MessageCircle />, text: t.notifications.replied(who), excerpt: n.post && previewText(n.post), to: postTo }
     case 'mention':
-      return { icon: <AtSign />, text: t.notifications.mentioned(who), excerpt: n.post && (n.post.title || plainText(n.post)), to: postTo }
+      return { icon: <AtSign />, text: t.notifications.mentioned(who), excerpt: n.post && previewText(n.post), to: postTo }
     case 'quote':
-      return { icon: <Quote />, text: t.notifications.quoted(who), excerpt: n.post && (n.post.title || plainText(n.post)), to: postTo }
+      return { icon: <Quote />, text: t.notifications.quoted(who), excerpt: n.post && previewText(n.post), to: postTo }
     case 'reaction':
       return {
         icon: <SmilePlus />,
         text: t.notifications.reacted(names((n.reactors ?? []).map((r) => r.person)), (text) => <b className="font-semibold">{text}</b>),
-        excerpt: n.target && (n.target.title || plainText(n.target)),
+        excerpt: n.target && previewText(n.target),
         to: n.target?.url,
       }
     case 'follow':
@@ -57,7 +57,7 @@ function describe(n: Notification, baseURL: string): Shape {
       return {
         icon: <Link2 />,
         text: t.notifications.linked(<b className="font-semibold">{n.url ? hostOf(n.url) : t.notifications.aPage}</b>),
-        excerpt: n.target && (n.target.title || plainText(n.target)),
+        excerpt: n.target && previewText(n.target),
         to: n.target?.url,
       }
     default:

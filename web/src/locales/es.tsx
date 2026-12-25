@@ -194,6 +194,8 @@ export const es: Messages = {
     ),
     unsupportedVisitor: (link) => <>Es un tipo de publicación nuevo que aquí no se puede mostrar completo. {link('Ver el original')}</>,
     image: 'Imagen',
+    video: 'Vídeo',
+    audio: 'Audio',
     imageNumber: (n) => `Imagen ${n}`,
     openAsPage: 'Abrir en su propia página',
   },

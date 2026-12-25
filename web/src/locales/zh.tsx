@@ -198,6 +198,8 @@ export const zh: Messages = {
     ),
     unsupportedVisitor: (link) => <>这是新的帖子类型，在这里无法完整显示。{link('查看原帖')}</>,
     image: '图片',
+    video: '视频',
+    audio: '音频',
     imageNumber: (n) => `第 ${n} 张图片`,
     openAsPage: '在独立页面打开',
   },

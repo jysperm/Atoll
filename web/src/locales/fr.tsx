@@ -195,6 +195,8 @@ export const fr: Messages = {
     ),
     unsupportedVisitor: (link) => <>Ce nouveau type de publication ne peut pas être affiché entièrement ici. {link('Voir l’original')}</>,
     image: 'Image',
+    video: 'Vidéo',
+    audio: 'Audio',
     imageNumber: (n) => `Image ${n}`,
     openAsPage: 'Ouvrir sur sa propre page',
   },

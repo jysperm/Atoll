@@ -193,6 +193,8 @@ export const it: Messages = {
     ),
     unsupportedVisitor: (link) => <>È un nuovo tipo di post che qui non si può mostrare per intero. {link('Vedi l’originale')}</>,
     image: 'Immagine',
+    video: 'Video',
+    audio: 'Audio',
     imageNumber: (n) => `Immagine ${n}`,
     openAsPage: 'Apri in una pagina a parte',
   },

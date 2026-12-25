@@ -2,7 +2,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Maximize2, Sparkle, X } from 'lucide-react'
 import { call } from '../lib/api'
-import { displayName, fullTime, groupPath, inGroups, itemPath, plainText, timeAgo, timeSince } from '../lib/format'
+import { displayName, fullTime, groupPath, inGroups, itemPath, previewText, timeAgo, timeSince } from '../lib/format'
 import { t } from '../lib/i18n'
 import { PostLink, useSidePost } from '../lib/side'
 import type { Group, Post, PostList, Topics } from '../lib/types'
@@ -75,7 +75,7 @@ function Excerpt({ post }: { post: Post }) {
     <PostLink url={post.url} className="group flex gap-2.5 text-[14px] leading-5">
       <Avatar person={post.author} size={20} />
       <span className="line-clamp-2 text-muted">
-        <b className="font-semibold text-ink group-hover:underline">{displayName(post.author)}</b> {post.title || plainText(post)}
+        <b className="font-semibold text-ink group-hover:underline">{displayName(post.author)}</b> {previewText(post)}
       </span>
     </PostLink>
   )
@@ -110,7 +110,7 @@ function YourGroups() {
                     {post && <span className="text-[13px] text-muted">{timeAgo(post.published_at)}</span>}
                   </span>
                   <span className="block truncate text-[13px] text-muted">
-                    {post ? `${displayName(post.author)}: ${post.title || plainText(post)}` : group.summary || t.groups.nothingPosted}
+                    {post ? `${displayName(post.author)}: ${previewText(post)}` : group.summary || t.groups.nothingPosted}
                   </span>
                 </span>
               </Link>

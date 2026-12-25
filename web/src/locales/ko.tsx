@@ -193,6 +193,8 @@ export const ko: Messages = {
     ),
     unsupportedVisitor: (link) => <>새로운 유형의 게시물이라 여기에서는 전체를 표시할 수 없습니다. {link('원본 보기')}</>,
     image: '이미지',
+    video: '동영상',
+    audio: '오디오',
     imageNumber: (n) => `이미지 ${n}`,
     openAsPage: '별도 페이지에서 열기',
   },

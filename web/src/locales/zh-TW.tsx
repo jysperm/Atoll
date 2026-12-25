@@ -199,6 +199,8 @@ export const zhTW: Messages = {
     ),
     unsupportedVisitor: (link) => <>這是新的貼文類型，無法在這裡完整顯示。{link('查看原文')}</>,
     image: '圖片',
+    video: '影片',
+    audio: '音訊',
     imageNumber: (n) => `第 ${n} 張圖片`,
     openAsPage: '在獨立頁面開啟',
   },

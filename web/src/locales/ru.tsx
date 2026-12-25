@@ -193,6 +193,8 @@ export const ru: Messages = {
     ),
     unsupportedVisitor: (link) => <>Это новый тип поста, и здесь его нельзя показать полностью. {link('Открыть оригинал')}</>,
     image: 'Изображение',
+    video: 'Видео',
+    audio: 'Аудио',
     imageNumber: (n) => `Изображение ${n}`,
     openAsPage: 'Открыть на отдельной странице',
   },

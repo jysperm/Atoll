@@ -192,6 +192,8 @@ export const pt: Messages = {
     ),
     unsupportedVisitor: (link) => <>Este é um novo tipo de post que não pode ser mostrado por completo aqui. {link('Ver o original')}</>,
     image: 'Imagem',
+    video: 'Vídeo',
+    audio: 'Áudio',
     imageNumber: (n) => `Imagem ${n}`,
     openAsPage: 'Abrir em página própria',
   },

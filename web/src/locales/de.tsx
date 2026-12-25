@@ -192,6 +192,8 @@ export const de: Messages = {
     ),
     unsupportedVisitor: (link) => <>Diese neue Art von Beitrag lässt sich hier nicht vollständig anzeigen. {link('Original ansehen')}</>,
     image: 'Bild',
+    video: 'Video',
+    audio: 'Audio',
     imageNumber: (n) => `Bild ${n}`,
     openAsPage: 'Auf eigener Seite öffnen',
   },

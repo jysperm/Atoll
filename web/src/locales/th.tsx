@@ -193,6 +193,8 @@ export const th: Messages = {
     ),
     unsupportedVisitor: (link) => <>นี่เป็นโพสต์ชนิดใหม่ที่แสดงแบบเต็มที่นี่ไม่ได้ {link('ดูโพสต์ต้นฉบับ')}</>,
     image: 'รูปภาพ',
+    video: 'วิดีโอ',
+    audio: 'เสียง',
     imageNumber: (n) => `รูปภาพที่ ${n}`,
     openAsPage: 'เปิดเป็นหน้าแยก',
   },

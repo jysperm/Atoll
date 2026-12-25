@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { ExternalLink, Quote as QuoteIcon } from 'lucide-react'
-import { cx, displayName, plainText, shortURL, timeAgo } from '../lib/format'
+import { cx, displayName, plainText, previewText, shortURL, timeAgo } from '../lib/format'
 import { t } from '../lib/i18n'
 import { PostLink } from '../lib/side'
 import type { Quote } from '../lib/types'
@@ -109,7 +109,7 @@ function CompactQuote({ quote, interactive, paddedRight, note, warning }: { quot
   let icon: ReactNode = <ExternalLink className="size-4 shrink-0 text-muted" />
 
   if (post && !post.deleted) {
-    title = post.title || plainText(post) || shortURL(post.url)
+    title = previewText(post) || shortURL(post.url)
     sub = `${displayName(post.author)} · ${shortURL(post.url)}`
     inApp = viewer.owner || post.mine
     icon = <QuoteIcon className="size-4 shrink-0 text-muted" />

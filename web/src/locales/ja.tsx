@@ -192,6 +192,8 @@ export const ja: Messages = {
     ),
     unsupportedVisitor: (link) => <>新しい種類の投稿のため、ここではすべてを表示できません。{link('元の投稿を見る')}</>,
     image: '画像',
+    video: '動画',
+    audio: '音声',
     imageNumber: (n) => `画像${n}`,
     openAsPage: '別ページで開く',
   },

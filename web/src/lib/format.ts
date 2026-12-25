@@ -159,6 +159,15 @@ export function plainText(post: Pick<Post, 'content' | 'html'>): string {
   return (doc.body.textContent ?? '').replace(/\s+/g, ' ').trim()
 }
 
+// What stands for a post in a line or two: its title, its text or, without
+// either, what it carries, such as "[Image]".
+export function previewText(post: Pick<Post, 'title' | 'content' | 'html' | 'media'>): string {
+  const text = post.title || plainText(post)
+  const mime = post.media?.[0]?.mime
+  if (text || !mime) return text
+  return `[${mime.startsWith('image/') ? t.post.image : mime.startsWith('video/') ? t.post.video : t.post.audio}]`
+}
+
 // Days such as "2026-12-14", which the server counts in its own time zone.
 export function shiftDay(day: string, n: number): string {
   const date = new Date(day + 'T00:00:00Z')

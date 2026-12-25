@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Bot, ChevronRight, CornerDownRight, Ellipsis, ExternalLink, Link2, Lock, MessageCircle, Pencil, Sparkle, ThumbsDown, ThumbsUp, Trash2, Users } from 'lucide-react'
 import { call, errorMessage, useRefresh } from '../lib/api'
-import { cx, displayName, fullTime, groupName, groupPath, hostOf, names, plainText, timeAgo } from '../lib/format'
+import { cx, displayName, fullTime, groupName, groupPath, hostOf, names, plainText, previewText, timeAgo } from '../lib/format'
 import { t } from '../lib/i18n'
 import { PostLink, useContentLinks, useOpenPost, useSidePost } from '../lib/side'
 import type { Post } from '../lib/types'
@@ -64,7 +64,7 @@ export function PostCard({ post, curated = false, boxed = false, note }: { post:
         <ChevronRight className="size-4 shrink-0" />
         <Avatar person={post.author} size={20} />
         <span className="shrink-0 font-medium text-soft">{displayName(post.author)}</span>
-        <span className="min-w-0 flex-1 truncate">{post.title || plainText(post)}</span>
+        <span className="min-w-0 flex-1 truncate">{previewText(post)}</span>
         {annotation.reason && <span className="hidden max-w-[40%] shrink-0 truncate italic sm:block">{annotation.reason}</span>}
       </button>
     )
