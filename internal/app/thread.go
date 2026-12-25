@@ -144,8 +144,19 @@ func (a *App) fillReplies(ctx context.Context, replies []ThreadReply) {
 	}
 	a.fetchItems(ctx, fetch, true)
 
+	nested, _ := a.listedReplies(ctx, ids)
+	a.placeReplies(ctx, replies, nested, true)
+}
+
+// listedReplies returns the replies to each item that its author lists, which
+// leaves out those they hid, and the owner's own, which the author's instance
+// may not have seen yet.
+func (a *App) listedReplies(ctx context.Context, ids []string) (map[string][]string, error) {
 	nested := map[string][]string{}
-	lists, _ := a.storedReplies(ctx, ids)
+	lists, err := a.storedReplies(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
 	for id, list := range lists {
 		for _, r := range list {
 			if r.Rel == wire.RelReply && a.hostOf(r.URL) != "" && r.Title == "" {
@@ -153,14 +164,8 @@ func (a *App) fillReplies(ctx context.Context, replies []ThreadReply) {
 			}
 		}
 	}
-	var own []string
-	for _, id := range ids {
-		if p := cached[id]; p != nil && p.Mine && !p.Deleted {
-			own = append(own, id)
-		}
-	}
-	a.each(ctx, `SELECT target, source FROM mentions WHERE target IN (`+placeholders(len(own))+`)
-		AND rel = 'reply' AND external = 0 AND status = 'visible' ORDER BY published_at, id`, anys(own), func(s scanner) error {
+	err = a.each(ctx, `SELECT target, source FROM mentions WHERE target IN (`+placeholders(len(ids))+`)
+		AND rel = 'reply' AND external = 0 AND status = 'visible' ORDER BY published_at, id`, anys(ids), func(s scanner) error {
 		var target, source string
 		if err := s.Scan(&target, &source); err != nil {
 			return err
@@ -168,16 +173,21 @@ func (a *App) fillReplies(ctx context.Context, replies []ThreadReply) {
 		nested[target] = append(nested[target], source)
 		return nil
 	})
-	if mine, err := a.cachedReplies(ctx, ids, true); err == nil {
-		for id, list := range mine {
-			for _, r := range list {
-				if !slices.Contains(nested[id], r) {
-					nested[id] = append(nested[id], r)
-				}
+	if err != nil {
+		return nil, err
+	}
+	mine, err := a.cachedReplies(ctx, ids, true)
+	if err != nil {
+		return nil, err
+	}
+	for id, list := range mine {
+		for _, r := range list {
+			if !slices.Contains(nested[id], r) {
+				nested[id] = append(nested[id], r)
 			}
 		}
 	}
-	a.placeReplies(ctx, replies, nested, true)
+	return nested, nil
 }
 
 // placeReplies loads what is now known about a list of replies and the
@@ -346,6 +356,13 @@ func (a *App) PublicThread(ctx context.Context, id string) (*Thread, error) {
 	nested, err := a.cachedReplies(ctx, ids, false)
 	if err != nil {
 		return nil, err
+	}
+	listed, err := a.listedReplies(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for id, list := range nested {
+		nested[id] = slices.DeleteFunc(list, func(r string) bool { return !slices.Contains(listed[id], r) })
 	}
 	if err := a.placeReplies(ctx, t.Replies, nested, false); err != nil {
 		return nil, err

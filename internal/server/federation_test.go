@@ -535,3 +535,87 @@ func TestAssistedMarkTravelsWithThePost(t *testing.T) {
 		t.Error("a name of 65 characters was accepted")
 	}
 }
+
+// A reply to the owner's own reply is shown under both posts, and hiding it
+// takes it from both.
+func TestHiddenReplyIsHiddenEverywhere(t *testing.T) {
+	w := newWorld(t, "alice", "bob")
+	alice, bob := w.get("alice"), w.get("bob")
+	must[*app.Connection](t)(alice.app.Follow(ctx, "bob.test", new(false)))
+	reply := func(in *instance, to *app.Post, text string) *app.Post {
+		return must[*app.Post](t)(in.app.CreatePost(ctx, app.PostInput{Content: text, Refs: []wire.Ref{{Rel: wire.RelReply, URL: to.URL}}}))
+	}
+	parent := must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "parent"}))
+	own := reply(alice, parent, "my addition")
+	w.settle()
+	reply(bob, own, "rude words")
+	reply(bob, own, "kind words")
+	w.settle()
+
+	shown := func(want bool) {
+		t.Helper()
+		for _, post := range []*app.Post{own, parent} {
+			page, _ := io.ReadAll(w.fetch("GET", post.URL, "", "").Body)
+			api := string(must[[]byte](t)(json.Marshal(must[*app.Thread](t)(alice.app.PublicThread(ctx, post.URL)))))
+			if strings.Contains(string(page), "rude words") != want || strings.Contains(api, "rude words") != want {
+				t.Errorf("under %q the reply is on the page: %v, in the API: %v, want %v", post.Content,
+					strings.Contains(string(page), "rude words"), strings.Contains(api, "rude words"), want)
+			}
+			if !strings.Contains(string(page), "kind words") {
+				t.Errorf("under %q the other reply is gone", post.Content)
+			}
+		}
+	}
+	shown(true)
+	var id int64
+	for _, r := range must[*app.Thread](t)(alice.app.Thread(ctx, own.URL)).Replies {
+		if r.Post != nil && r.Post.Content == "rude words" {
+			id = r.MentionID
+		}
+	}
+	check(t, alice.app.ModerateMention(ctx, id, "hide"))
+	shown(false)
+	check(t, alice.app.ModerateMention(ctx, id, "show"))
+	shown(true)
+}
+
+// What someone hides under their own reply is not shown there by others either.
+func TestReplyHiddenByItsTargetsAuthor(t *testing.T) {
+	w := newWorld(t, "alice", "bob", "carol")
+	alice, bob, carol := w.get("alice"), w.get("bob"), w.get("carol")
+	must[*app.Connection](t)(alice.app.Follow(ctx, "bob.test", new(false)))
+	must[*app.Connection](t)(alice.app.Follow(ctx, "carol.test", new(false)))
+	reply := func(in *instance, to *app.Post, text string) *app.Post {
+		return must[*app.Post](t)(in.app.CreatePost(ctx, app.PostInput{Content: text, Refs: []wire.Ref{{Rel: wire.RelReply, URL: to.URL}}}))
+	}
+	parent := must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "parent"}))
+	w.settle()
+	bobs := reply(bob, parent, "bob's reply")
+	w.settle()
+	reply(carol, bobs, "rude words")
+	reply(alice, bobs, "thanks, bob")
+	w.settle()
+
+	shown := func(want bool) {
+		t.Helper()
+		page, _ := io.ReadAll(w.fetch("GET", parent.URL, "", "").Body)
+		for text, want := range map[string]bool{"rude words": want, "thanks, bob": true} {
+			if got := strings.Contains(string(page), text); got != want {
+				t.Errorf("a visitor sees %q: %v, want %v", text, got, want)
+			}
+		}
+	}
+	shown(true)
+	var id int64
+	for _, r := range must[*app.Thread](t)(bob.app.Thread(ctx, bobs.URL)).Replies {
+		if r.Post != nil && r.Post.Content == "rude words" {
+			id = r.MentionID
+		}
+	}
+	check(t, bob.app.ModerateMention(ctx, id, "hide"))
+	w.settle()
+	shown(false)
+	check(t, bob.app.ModerateMention(ctx, id, "show"))
+	w.settle()
+	shown(true)
+}
