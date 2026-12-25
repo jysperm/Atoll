@@ -203,10 +203,14 @@ func (a *App) doJSON(ctx context.Context, r request, out any) (int, error) {
 		return res.StatusCode, errors.New("response is too large")
 	}
 	if err := json.Unmarshal(data, out); err != nil {
-		return res.StatusCode, fmt.Errorf("%s: %w", r.url, err)
+		return res.StatusCode, errNotJSON{fmt.Errorf("%s: %w", r.url, err)}
 	}
 	return res.StatusCode, nil
 }
+
+// errNotJSON is an answer of 200 with something else, such as from a site
+// that has a page for every address.
+type errNotJSON struct{ error }
 
 // FetchJSON reads a JSON document from anywhere on the public internet,
 // unsigned and without following redirects, as an OAuth client's metadata

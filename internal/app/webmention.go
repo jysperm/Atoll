@@ -100,26 +100,32 @@ func (a *App) deliver(ctx context.Context, source, target string) error {
 	form := []byte(url.Values{"source": {source}, "target": {target}}.Encode())
 	var endpoint string
 	signed := false
+	// Set when the host may be an ordinary site, or an instance with some
+	// proxy's page in front of it for now.
+	var unsure error
 	if a.hostOf(target) != "" {
 		peer, err := a.peer(ctx, host, peerDocMaxAge)
-		if err != nil {
+		var notJSON errNotJSON
+		switch {
+		case errors.As(err, &notJSON):
+			unsure = err
+		case err != nil:
 			return err
-		}
-		if peer.Atoll != 0 {
+		case peer.Atoll != 0:
 			endpoint, signed = a.origin(host)+"/webmention", true
 		}
 	}
 	if endpoint == "" {
 		// Outside Atoll only public content can be verified, by reading the page.
 		if !a.wasPublic(ctx, source) {
-			return nil
+			return unsure
 		}
 		found, err := a.discoverWebmention(ctx, target)
 		if err != nil {
 			return err
 		}
 		if found == "" {
-			return nil // the site does not take Webmentions
+			return unsure // or else the site does not take Webmentions
 		}
 		endpoint = found
 	}

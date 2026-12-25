@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -322,6 +323,58 @@ func TestWebmentionOutsideAtoll(t *testing.T) {
 		if !strings.Contains(page, want) {
 			t.Errorf("the reply's page lacks %q", want)
 		}
+	}
+}
+
+// Some sites answer every address with a page, the one an Atoll instance
+// describes itself at included.
+func TestWebmentionToSiteWithPageForEverything(t *testing.T) {
+	w := newWorld(t, "alice")
+	alice := w.get("alice")
+	var mu sync.Mutex
+	received := map[string]int{}
+	site := func(head string) http.Handler {
+		return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodPost {
+				mu.Lock()
+				received[r.Host+r.URL.Path]++
+				mu.Unlock()
+				rw.WriteHeader(http.StatusAccepted)
+				return
+			}
+			rw.Header().Set("Content-Type", "text/html")
+			io.WriteString(rw, `<html><head><title>A page</title>`+head+`</head></html>`)
+		})
+	}
+	w.hosts["blog.test"] = site(`<link rel="webmention" href="/wm">`)
+	w.hosts["plain.test"] = site(``)
+	quote := func(url, audience string) {
+		must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "worth reading", Audience: audience, Refs: []wire.Ref{{Rel: wire.RelQuote, URL: url}}}))
+	}
+	quote("https://blog.test/article", "")
+	quote("https://plain.test/article", "")
+	quote("https://blog.test/private", "following")
+	for range 3 {
+		w.settle()
+		w.advance(24 * time.Hour)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(received) != 1 || received["blog.test/wm"] != 1 {
+		t.Errorf("webmentions received = %v, want one at blog.test/wm for the public post", received)
+	}
+	// The page may stand in for an instance that is there but cannot be
+	// reached now, so the ones that led nowhere are tried again.
+	asked := 0
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for _, r := range w.requests {
+		if r == "GET plain.test/.well-known/atoll" {
+			asked++
+		}
+	}
+	if asked < 2 {
+		t.Errorf("plain.test was asked %d times, want a retry", asked)
 	}
 }
 
