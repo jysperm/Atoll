@@ -39,11 +39,7 @@ func (a *App) Profile(ctx context.Context) Profile {
 		p.Name = a.cfg.Domain
 	}
 	if id := a.setting(ctx, "profile_avatar"); id != "" {
-		m := Media{ID: id}
-		var ext string
-		if a.db.QueryRowContext(ctx, `SELECT ext, mime, width, height FROM media WHERE id = ?`, id).Scan(&ext, &m.Mime, &m.Width, &m.Height) == nil {
-			p.Avatar = cmp.Or(a.thumbnailURL(&m, ext, avatarSize), a.mediaURL(id, ext))
-		}
+		p.Avatar, _ = a.avatarURL(ctx, id)
 	}
 	return p
 }
@@ -133,6 +129,17 @@ func (a *App) UpdateProfile(ctx context.Context, in ProfileUpdate) (Profile, err
 		}
 	}
 	return a.Profile(ctx), nil
+}
+
+// avatarURL is the address of an image as an avatar or group icon.
+func (a *App) avatarURL(ctx context.Context, id string) (string, error) {
+	m := Media{ID: id}
+	var ext string
+	err := a.db.QueryRowContext(ctx, `SELECT ext, mime, width, height FROM media WHERE id = ?`, id).Scan(&ext, &m.Mime, &m.Width, &m.Height)
+	if err != nil {
+		return "", err
+	}
+	return cmp.Or(a.thumbnailURL(&m, ext, avatarSize), a.mediaURL(id, ext)), nil
 }
 
 // publishMedia marks an image as public, for avatars and group icons, which

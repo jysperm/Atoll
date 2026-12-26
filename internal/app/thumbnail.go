@@ -10,6 +10,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 
 	"github.com/jysperm/Atoll/internal/wire"
@@ -23,7 +24,7 @@ const (
 	// The longer side. Enough for an image as wide as a post on a sharp
 	// screen. It is in the file's name, so that another size has another address.
 	thumbnailSize = 1200
-	// Avatars are shown small, but also serve as the picture of shared links.
+	// Avatars and group icons are shown small, but also serve as the picture of shared links.
 	avatarSize       = 512
 	thumbnailQuality = 82
 	maxThumbnails    = 10 // kept of someone else's image
@@ -112,13 +113,14 @@ func thumbnail(data []byte, size int) ([]byte, image.Point, error) {
 	_, keepProfile := src.(*image.YCbCr)
 
 	// Halving averages every pixel, which scaling down at once with a cheap
-	// filter does not, and takes less memory than doing so with a good one.
+	// filter does not, and takes less memory than doing so with a good one. The
+	// rest takes a good one, or thin lines come out uneven and some vanish.
 	for max(src.Bounds().Dx(), src.Bounds().Dy()) > 2*size {
-		src = scaled(src, src.Bounds().Dx()/2, src.Bounds().Dy()/2)
+		src = scaled(src, src.Bounds().Dx()/2, src.Bounds().Dy()/2, draw.ApproxBiLinear)
 	}
 	if w, h := src.Bounds().Dx(), src.Bounds().Dy(); max(w, h) > size {
 		scale := float64(size) / float64(max(w, h))
-		src = scaled(src, max(1, int(float64(w)*scale+0.5)), max(1, int(float64(h)*scale+0.5)))
+		src = scaled(src, max(1, int(float64(w)*scale+0.5)), max(1, int(float64(h)*scale+0.5)), draw.CatmullRom)
 	}
 	orientation, profile := jpegMeta(data)
 	src = oriented(src, orientation)
@@ -129,7 +131,8 @@ func thumbnail(data []byte, size int) ([]byte, image.Point, error) {
 		if err := png.Encode(&out, src); err != nil {
 			return nil, image.Point{}, err
 		}
-		return out.Bytes(), image.Pt(w, h), nil
+		// After the signature and the header, which comes first.
+		return slices.Insert(out.Bytes(), 8+12+13, pngColours(data)...), image.Pt(w, h), nil
 	}
 	if err := jpeg.Encode(&out, src, &jpeg.Options{Quality: thumbnailQuality}); err != nil {
 		return nil, image.Point{}, err
@@ -144,9 +147,9 @@ func thumbnail(data []byte, size int) ([]byte, image.Point, error) {
 }
 
 // scaled draws an image at another size.
-func scaled(src image.Image, w, h int) image.Image {
+func scaled(src image.Image, w, h int, filter draw.Scaler) image.Image {
 	dst := image.NewRGBA(image.Rect(0, 0, w, h))
-	draw.ApproxBiLinear.Scale(dst, dst.Bounds(), src, src.Bounds(), draw.Src, nil)
+	filter.Scale(dst, dst.Bounds(), src, src.Bounds(), draw.Src, nil)
 	return dst
 }
 
@@ -229,6 +232,31 @@ func jpegMeta(data []byte) (orientation int, profile []byte) {
 		i = end
 	}
 	return orientation, profile
+}
+
+// pngColours returns the chunks of a PNG that say how its colours are meant.
+// The standard library ignores them, and so leaves the values as they are.
+func pngColours(data []byte) []byte {
+	var chunks []byte
+	for i := 8; i+12 <= len(data); {
+		end := i + 12 + int(binary.BigEndian.Uint32(data[i:]))
+		if end > len(data) || end < i {
+			break
+		}
+		switch string(data[i+4 : i+8]) {
+		case "iCCP":
+			// The profile of a grey image does not fit its thumbnail, which is RGB.
+			if colourType := data[8+8+9]; colourType&2 != 0 {
+				chunks = append(chunks, data[i:end]...)
+			}
+		case "cICP", "sRGB", "gAMA", "cHRM":
+			chunks = append(chunks, data[i:end]...)
+		case "IDAT":
+			return chunks
+		}
+		i = end
+	}
+	return chunks
 }
 
 func exifOrientation(tiff []byte) int {

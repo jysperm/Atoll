@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -57,6 +58,13 @@ func (a *App) group(ctx context.Context, groupURL string) (*Group, error) {
 		return nil, err
 	}
 	g.Owner = a.person(ctx, g.Owner.Domain)
+	if g.Mine && g.Icon != "" {
+		// Stored as the address of the original.
+		id, _, _ := strings.Cut(path.Base(g.Icon), ".")
+		if small, err := a.avatarURL(ctx, id); err == nil {
+			g.Icon = small
+		}
+	}
 	return g, nil
 }
 
@@ -192,6 +200,7 @@ func groupSettings(visibility, joinMode, defaultVisibility, defaultJoin string) 
 	return visibility, joinMode, nil
 }
 
+// groupIcon returns what to store as the icon of a group.
 func (a *App) groupIcon(ctx context.Context, mediaID string) (string, error) {
 	if mediaID == "" {
 		return "", nil
@@ -229,10 +238,13 @@ func (a *App) UpdateGroup(ctx context.Context, in GroupUpdate) (*Group, error) {
 	if in.Summary != nil {
 		g.Summary = clip(strings.TrimSpace(*in.Summary), 1000)
 	}
+	var icon *string // null leaves it as it is
 	if in.Icon != nil {
-		if g.Icon, err = a.groupIcon(ctx, *in.Icon); err != nil {
+		stored, err := a.groupIcon(ctx, *in.Icon)
+		if err != nil {
 			return nil, err
 		}
+		icon = &stored
 	}
 	if in.Visibility != nil {
 		if g.Visibility = *in.Visibility; g.Visibility == "private" {
@@ -252,8 +264,8 @@ func (a *App) UpdateGroup(ctx context.Context, in GroupUpdate) (*Group, error) {
 	}
 	err = a.tx(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `
-			UPDATE groups SET name = ?, summary = ?, icon = ?, visibility = ?, join_mode = ?, members_public = ? WHERE url = ?`,
-			g.Name, g.Summary, g.Icon, g.Visibility, g.JoinMode, g.MembersPublic, g.URL)
+			UPDATE groups SET name = ?, summary = ?, icon = COALESCE(?, icon), visibility = ?, join_mode = ?, members_public = ? WHERE url = ?`,
+			g.Name, g.Summary, icon, g.Visibility, g.JoinMode, g.MembersPublic, g.URL)
 		if err != nil || g.Visibility == "public" {
 			return err
 		}

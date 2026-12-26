@@ -124,6 +124,20 @@ func TestAvatarSize(t *testing.T) {
 		if c.small && !strings.HasSuffix(p.Avatar, ".512.png") {
 			t.Errorf("%s: the avatar is at %s", c.name, p.Avatar)
 		}
+		g := must[*app.Group](t)(alice.app.CreateGroup(ctx, app.GroupInput{Slug: strings.ReplaceAll(c.name, " ", "-"), Name: c.name, Visibility: "public", Icon: m.ID}))
+		if g.Icon != p.Avatar {
+			t.Errorf("%s: the icon is at %s", c.name, g.Icon)
+		}
+		if doc := readJSON[wire.Group](t, w.fetch("GET", g.URL+".json", "", "")); doc.Icon != p.Avatar {
+			t.Errorf("%s: others are told the icon is at %s", c.name, doc.Icon)
+		}
+		name, none := "Renamed", ""
+		if g = must[*app.Group](t)(alice.app.UpdateGroup(ctx, app.GroupUpdate{URL: g.URL, Name: &name})); g.Icon != p.Avatar {
+			t.Errorf("%s: after renaming the icon is at %s", c.name, g.Icon)
+		}
+		if g = must[*app.Group](t)(alice.app.UpdateGroup(ctx, app.GroupUpdate{URL: g.URL, Icon: &none})); g.Icon != "" {
+			t.Errorf("%s: the icon was not removed", c.name)
+		}
 		// Made the first time, read from the disk the second.
 		for range 2 {
 			res := w.fetch("GET", p.Avatar, "", "")
