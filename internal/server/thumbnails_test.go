@@ -6,6 +6,7 @@ import (
 	"image"
 	"image/color"
 	"image/jpeg"
+	"image/png"
 	"io"
 	"net/http"
 	"strings"
@@ -80,5 +81,60 @@ func TestThumbnails(t *testing.T) {
 	read := must[*app.Thread](t)(bob.app.Thread(ctx, post))
 	if m := read.Post.Media[0]; m.Thumbnail != large.Thumbnail || m.Width != 1600 || m.Height != 3200 {
 		t.Errorf("bob gets %+v", m)
+	}
+}
+
+func TestAvatarSize(t *testing.T) {
+	w := newWorld(t, "alice")
+	alice := w.get("alice")
+	drawing := func(size int, background color.Color) []byte {
+		img := image.NewNRGBA(image.Rect(0, 0, size, size))
+		for i := range size * size {
+			img.Set(i%size, i/size, background)
+			if i%size > size/2 {
+				img.Set(i%size, i/size, color.NRGBA{200, 0, 0, 255})
+			}
+		}
+		var b bytes.Buffer
+		check(t, png.Encode(&b, img))
+		return b.Bytes()
+	}
+	for _, c := range []struct {
+		name  string
+		data  []byte
+		small bool
+		mime  string
+		left  color.NRGBA
+	}{
+		{"transparent", drawing(1300, color.Transparent), true, "image/png", color.NRGBA{}},
+		{"opaque", drawing(1300, color.White), true, "image/png", color.NRGBA{255, 255, 255, 255}},
+		{"as large as needed", drawing(512, color.Transparent), false, "image/png", color.NRGBA{}},
+	} {
+		m := must[*app.Media](t)(alice.app.SaveMedia(ctx, bytes.NewReader(c.data), ""))
+		p := must[app.Profile](t)(alice.app.UpdateProfile(ctx, app.ProfileUpdate{Avatar: &m.ID}))
+		if res := w.fetch("GET", strings.TrimSuffix(m.URL, ".png")+".512.jpg", "", ""); res.StatusCode != http.StatusNotFound {
+			t.Errorf("%s: another format answered %d", c.name, res.StatusCode)
+		}
+		if (p.Avatar != m.URL) != c.small {
+			t.Errorf("%s: the avatar is at %s", c.name, p.Avatar)
+		}
+		if doc := readJSON[wire.Instance](t, w.fetch("GET", "https://alice.test/.well-known/atoll", "", "")); doc.Avatar != p.Avatar {
+			t.Errorf("%s: others are told %s", c.name, doc.Avatar)
+		}
+		if c.small && !strings.HasSuffix(p.Avatar, ".512.png") {
+			t.Errorf("%s: the avatar is at %s", c.name, p.Avatar)
+		}
+		// Made the first time, read from the disk the second.
+		for range 2 {
+			res := w.fetch("GET", p.Avatar, "", "")
+			if got := res.Header.Get("Content-Type"); got != c.mime {
+				t.Errorf("%s: served as %s", c.name, got)
+			}
+			img, _, err := image.Decode(res.Body)
+			check(t, err)
+			if img.Bounds().Dx() != 512 || color.NRGBAModel.Convert(img.At(50, 50)) != c.left {
+				t.Errorf("%s: got %v, %v", c.name, img.Bounds(), img.At(50, 50))
+			}
+		}
 	}
 }

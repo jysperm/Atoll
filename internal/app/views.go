@@ -182,7 +182,7 @@ func (a *App) loadOwn(ctx context.Context, tail string, args ...any) ([]*Post, e
 			return err
 		}
 		m.URL = a.mediaURL(m.ID, ext)
-		m.Thumbnail = a.thumbnailURL(&m)
+		m.Thumbnail = a.thumbnailURL(&m, ext, thumbnailSize)
 		if !byLocal[id].Deleted {
 			byLocal[id].Media = append(byLocal[id].Media, m)
 		}

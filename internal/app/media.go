@@ -84,7 +84,7 @@ func (a *App) SaveMedia(ctx context.Context, r io.Reader, alt string) (*Media, e
 		return nil, err
 	}
 	m.URL = a.mediaURL(m.ID, ext)
-	m.Thumbnail = a.thumbnailURL(m)
+	m.Thumbnail = a.thumbnailURL(m, ext, thumbnailSize)
 	return m, nil
 }
 
@@ -117,7 +117,12 @@ func (a *App) OpenMedia(ctx context.Context, name string, owner bool) (*MediaFil
 	if !ok || strings.ContainsAny(name, "/\\") {
 		return nil, ErrNotFound
 	}
-	thumbnail := ext == thumbnailExt
+	var size int // of a thumbnail
+	if before, after, ok := strings.Cut(ext, "."); ok {
+		if size, ext = thumbnailSizes[before], after; size == 0 {
+			return nil, ErrNotFound
+		}
+	}
 	var mime, storedExt string
 	var width, height int
 	var inUse bool
@@ -125,24 +130,24 @@ func (a *App) OpenMedia(ctx context.Context, name string, owner bool) (*MediaFil
 		SELECT mime, ext, width, height, public OR EXISTS (
 			SELECT 1 FROM item_media im JOIN items i ON i.id = im.item_id WHERE im.media_id = media.id AND i.deleted_at IS NULL)
 		FROM media WHERE id = ?`, id).Scan(&mime, &storedExt, &width, &height, &inUse)
-	if errors.Is(err, sql.ErrNoRows) || (err == nil && ((storedExt != ext && !thumbnail) || (!inUse && !owner))) {
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && (storedExt != ext || (!inUse && !owner))) {
 		return nil, ErrNotFound
 	}
 	if err != nil {
 		return nil, err
 	}
 	file := &MediaFile{Path: filepath.Join(a.cfg.DataDir, "media", id+"."+storedExt), Mime: mime, Private: !inUse}
-	if thumbnail {
-		if a.thumbnailURL(&Media{ID: id, Mime: mime, Width: width, Height: height}) == "" {
+	if size != 0 {
+		if a.thumbnailURL(&Media{ID: id, Mime: mime, Width: width, Height: height}, ext, size) == "" {
 			return nil, ErrNotFound
 		}
-		path, err := a.makeThumbnail(ctx, id, file)
+		path, err := a.makeThumbnail(ctx, id, ext, file, size)
 		if err != nil {
 			// The original serves as well, only slower.
 			a.log.Warn("making a thumbnail", "media", id, "error", err)
 			return file, nil
 		}
-		file.Path, file.Mime = path, "image/jpeg"
+		file.Path = path
 	}
 	return file, nil
 }

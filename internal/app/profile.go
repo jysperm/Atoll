@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -38,9 +39,10 @@ func (a *App) Profile(ctx context.Context) Profile {
 		p.Name = a.cfg.Domain
 	}
 	if id := a.setting(ctx, "profile_avatar"); id != "" {
+		m := Media{ID: id}
 		var ext string
-		if a.db.QueryRowContext(ctx, `SELECT ext FROM media WHERE id = ?`, id).Scan(&ext) == nil {
-			p.Avatar = a.mediaURL(id, ext)
+		if a.db.QueryRowContext(ctx, `SELECT ext, mime, width, height FROM media WHERE id = ?`, id).Scan(&ext, &m.Mime, &m.Width, &m.Height) == nil {
+			p.Avatar = cmp.Or(a.thumbnailURL(&m, ext, avatarSize), a.mediaURL(id, ext))
 		}
 	}
 	return p

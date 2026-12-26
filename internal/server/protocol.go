@@ -258,7 +258,9 @@ func (s *Server) handleMedia(w http.ResponseWriter, r *http.Request) {
 	if file.Private {
 		h.Set("Cache-Control", "private, no-store")
 	} else {
-		h.Set("Cache-Control", "public, max-age=86400")
+		// What is at an address never changes. Shared caches keep it for a day
+		// only, so that a deleted file does not stay reachable for long.
+		h.Set("Cache-Control", "public, max-age=2592000, s-maxage=86400, immutable")
 	}
 	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
 	h.Set("Cross-Origin-Resource-Policy", "cross-origin")

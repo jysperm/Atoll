@@ -6,10 +6,11 @@ import (
 	"encoding/binary"
 	"errors"
 	"image"
-	"image/color"
 	"image/jpeg"
+	"image/png"
 	"os"
 	"path/filepath"
+	"strconv"
 
 	"github.com/jysperm/Atoll/internal/wire"
 	"golang.org/x/image/draw"
@@ -21,26 +22,31 @@ import (
 const (
 	// The longer side. Enough for an image as wide as a post on a sharp
 	// screen. It is in the file's name, so that another size has another address.
-	thumbnailSize    = 1200
+	thumbnailSize = 1200
+	// Avatars are shown small, but also serve as the picture of shared links.
+	avatarSize       = 512
 	thumbnailQuality = 82
-	thumbnailExt     = "1200.jpg"
 	maxThumbnails    = 10 // kept of someone else's image
 	// Decoding takes up to 4 bytes per pixel.
 	maxThumbnailPixels = 80_000_000
 )
 
-// thumbnailURL is empty for images that are small already, and for those that
-// may be animated.
-func (a *App) thumbnailURL(m *Media) string {
+// thumbnailSizes are the sizes there are, as written in the address.
+var thumbnailSizes = map[string]int{strconv.Itoa(thumbnailSize): thumbnailSize, strconv.Itoa(avatarSize): avatarSize}
+
+// thumbnailURL is empty for images that are small already, and for formats
+// that are left alone: GIF and WebP may be animated, and Go cannot write WebP.
+// A thumbnail has the format of its original.
+func (a *App) thumbnailURL(m *Media, ext string, size int) string {
 	switch m.Mime {
-	case "image/jpeg", "image/png", "image/webp":
+	case "image/jpeg", "image/png":
 	default:
 		return ""
 	}
-	if max(m.Width, m.Height) <= thumbnailSize || m.Width*m.Height > maxThumbnailPixels {
+	if max(m.Width, m.Height) <= size || m.Width*m.Height > maxThumbnailPixels {
 		return ""
 	}
-	return a.mediaURL(m.ID, thumbnailExt)
+	return a.mediaURL(m.ID, strconv.Itoa(size)+"."+ext)
 }
 
 // pickThumbnail chooses among those another instance offers: the smallest that
@@ -56,8 +62,8 @@ func pickThumbnail(list []wire.Thumbnail) string {
 }
 
 // makeThumbnail returns the path of an image's thumbnail, making it if need be.
-func (a *App) makeThumbnail(ctx context.Context, id string, original *MediaFile) (string, error) {
-	path := filepath.Join(a.cfg.DataDir, "media", id+"."+thumbnailExt)
+func (a *App) makeThumbnail(ctx context.Context, id, ext string, original *MediaFile, size int) (string, error) {
+	path := filepath.Join(a.cfg.DataDir, "media", id+"."+strconv.Itoa(size)+"."+ext)
 	if _, err := os.Stat(path); err == nil {
 		return path, nil
 	}
@@ -73,13 +79,13 @@ func (a *App) makeThumbnail(ctx context.Context, id string, original *MediaFile)
 	if err != nil {
 		return "", err
 	}
-	small, size, err := thumbnail(data)
+	small, shown, err := thumbnail(data, size)
 	if err != nil {
 		return "", err
 	}
 	// Uploads from before thumbnails were stored with the size they had
 	// before being turned.
-	if _, err := a.db.ExecContext(ctx, `UPDATE media SET width = ?, height = ? WHERE id = ?`, size.X, size.Y, id); err != nil {
+	if _, err := a.db.ExecContext(ctx, `UPDATE media SET width = ?, height = ? WHERE id = ?`, shown.X, shown.Y, id); err != nil {
 		return "", err
 	}
 	part := path + ".part"
@@ -89,9 +95,9 @@ func (a *App) makeThumbnail(ctx context.Context, id string, original *MediaFile)
 	return path, os.Rename(part, path)
 }
 
-// thumbnail scales an image down to a JPEG, and also returns the size at which
-// the original is shown.
-func thumbnail(data []byte) ([]byte, image.Point, error) {
+// thumbnail scales a JPEG or PNG down, and also returns the size at which the
+// original is shown.
+func thumbnail(data []byte, size int) ([]byte, image.Point, error) {
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
 		return nil, image.Point{}, err
@@ -99,7 +105,7 @@ func thumbnail(data []byte) ([]byte, image.Point, error) {
 	if cfg.Width*cfg.Height > maxThumbnailPixels {
 		return nil, image.Point{}, errors.New("the image is too large")
 	}
-	src, _, err := image.Decode(bytes.NewReader(data))
+	src, format, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
 		return nil, image.Point{}, err
 	}
@@ -107,17 +113,24 @@ func thumbnail(data []byte) ([]byte, image.Point, error) {
 
 	// Halving averages every pixel, which scaling down at once with a cheap
 	// filter does not, and takes less memory than doing so with a good one.
-	for max(src.Bounds().Dx(), src.Bounds().Dy()) > 2*thumbnailSize {
+	for max(src.Bounds().Dx(), src.Bounds().Dy()) > 2*size {
 		src = scaled(src, src.Bounds().Dx()/2, src.Bounds().Dy()/2)
 	}
-	if w, h := src.Bounds().Dx(), src.Bounds().Dy(); max(w, h) > thumbnailSize {
-		scale := float64(thumbnailSize) / float64(max(w, h))
+	if w, h := src.Bounds().Dx(), src.Bounds().Dy(); max(w, h) > size {
+		scale := float64(size) / float64(max(w, h))
 		src = scaled(src, max(1, int(float64(w)*scale+0.5)), max(1, int(float64(h)*scale+0.5)))
 	}
 	orientation, profile := jpegMeta(data)
 	src = oriented(src, orientation)
+	w, h := turnedSize(orientation, cfg.Width, cfg.Height)
 
 	var out bytes.Buffer
+	if format == "png" {
+		if err := png.Encode(&out, src); err != nil {
+			return nil, image.Point{}, err
+		}
+		return out.Bytes(), image.Pt(w, h), nil
+	}
 	if err := jpeg.Encode(&out, src, &jpeg.Options{Quality: thumbnailQuality}); err != nil {
 		return nil, image.Point{}, err
 	}
@@ -127,15 +140,13 @@ func thumbnail(data []byte) ([]byte, image.Point, error) {
 		// without the profile that says so.
 		small = append(append(append([]byte{}, small[:2]...), profile...), small[2:]...)
 	}
-	w, h := turnedSize(orientation, cfg.Width, cfg.Height)
 	return small, image.Pt(w, h), nil
 }
 
-// scaled draws an image at another size, on white where it is transparent.
+// scaled draws an image at another size.
 func scaled(src image.Image, w, h int) image.Image {
 	dst := image.NewRGBA(image.Rect(0, 0, w, h))
-	draw.Draw(dst, dst.Bounds(), image.NewUniform(color.White), image.Point{}, draw.Src)
-	draw.ApproxBiLinear.Scale(dst, dst.Bounds(), src, src.Bounds(), draw.Over, nil)
+	draw.ApproxBiLinear.Scale(dst, dst.Bounds(), src, src.Bounds(), draw.Src, nil)
 	return dst
 }
 
