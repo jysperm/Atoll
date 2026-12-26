@@ -1,7 +1,6 @@
 package server
 
 import (
-	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -129,9 +128,33 @@ func (s *Server) handleProfile(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.app.ProfileDocument(r.Context(), requester))
 }
 
-// pageOrData serves the page of an item or group at its URL, and its data at
-// the same URL followed by ".json".
-func (s *Server) pageOrData(data func(ctx context.Context, id, requester string) (any, error)) http.HandlerFunc {
+func (s *Server) handleCollections(w http.ResponseWriter, r *http.Request) {
+	if !s.limit(w, r, "feed", 600) {
+		return
+	}
+	requester, ok := s.requester(w, r, nil)
+	if !ok {
+		return
+	}
+	doc, err := s.app.CollectionsDocument(r.Context(), requester)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	h := w.Header()
+	if requester == "" {
+		h.Set("Access-Control-Allow-Origin", "*")
+		h.Set("Cache-Control", "public, max-age=60")
+	} else {
+		h.Set("Cache-Control", "private, no-store")
+	}
+	h.Set("Vary", "Signature-Agent")
+	writeJSON(w, http.StatusOK, doc)
+}
+
+// pageOrData serves the page of an item, group or collection at its URL, and
+// its data at the same URL followed by ".json".
+func (s *Server) pageOrData(data func(r *http.Request, id, requester string) (any, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, ok := strings.CutSuffix(r.PathValue("id"), ".json")
 		if !ok {
@@ -145,7 +168,7 @@ func (s *Server) pageOrData(data func(ctx context.Context, id, requester string)
 		if !ok {
 			return
 		}
-		doc, err := data(r.Context(), id, requester)
+		doc, err := data(r, id, requester)
 		if errors.Is(err, app.ErrNotFound) {
 			writeError(w, http.StatusNotFound, wire.NotFound(r.URL.Path))
 			return
@@ -159,11 +182,17 @@ func (s *Server) pageOrData(data func(ctx context.Context, id, requester string)
 		}
 		w.Header().Set("Cache-Control", "private, no-store")
 		w.Header().Set("Vary", "Signature-Agent")
+		if _, ok := doc.(*wire.Feed); ok {
+			w.Header().Set("Content-Type", wire.FeedContentType+"; charset=utf-8")
+			json.NewEncoder(w).Encode(doc)
+			return
+		}
 		writeJSON(w, http.StatusOK, doc)
 	}
 }
 
-func (s *Server) handleItem(ctx context.Context, id, requester string) (any, error) {
+func (s *Server) handleItem(r *http.Request, id, requester string) (any, error) {
+	ctx := r.Context()
 	item, err := s.app.Item(ctx, id, requester)
 	if err != nil {
 		return nil, err
@@ -172,8 +201,12 @@ func (s *Server) handleItem(ctx context.Context, id, requester string) (any, err
 	return item, nil
 }
 
-func (s *Server) handleGroup(ctx context.Context, id, requester string) (any, error) {
-	return s.app.GroupDocument(ctx, s.cfg.BaseURL()+"/groups/"+id, requester)
+func (s *Server) handleGroup(r *http.Request, id, requester string) (any, error) {
+	return s.app.GroupDocument(r.Context(), s.cfg.BaseURL()+"/groups/"+id, requester)
+}
+
+func (s *Server) handleCollection(r *http.Request, id, requester string) (any, error) {
+	return s.app.CollectionFeed(r.Context(), id, requester, r.URL.Query().Get("after"))
 }
 
 func (s *Server) handleWebmention(w http.ResponseWriter, r *http.Request) {

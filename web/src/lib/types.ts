@@ -12,6 +12,7 @@ export interface Profile {
   domain: string
   name: string
   summary: string
+  summary_html?: string
   avatar?: string
   moved_to?: string
   moved_from?: string[]
@@ -236,6 +237,7 @@ export interface Group {
   mine: boolean
   name: string
   summary?: string
+  summary_html?: string
   icon?: string
   visibility: 'public' | 'private'
   join: 'invite' | 'request'
@@ -245,7 +247,36 @@ export interface Group {
   member_count?: number
 }
 
+export type CollectionLayout = 'photos' | 'cards' | 'list' | 'timeline'
+
+export type CollectionOrder = 'manual' | 'newest' | 'oldest'
+
+export interface Collection {
+  url: string
+  owner: Person
+  mine: boolean
+  name: string
+  summary?: string
+  summary_html?: string
+  layout: CollectionLayout
+  // The owner's own only.
+  order?: CollectionOrder
+  count: number
+  // For a cover: its first pictures, and the titles or opening words of its first posts.
+  images?: string[]
+  titles?: string[]
+  // Whether the post asked about is in it.
+  contains?: boolean
+}
+
+export interface CollectionPage {
+  collection: Collection
+  posts: Post[]
+  next?: string
+}
+
 export interface Connection extends Person {
+  summary_html?: string
   atoll: boolean
   self?: boolean
   following: boolean

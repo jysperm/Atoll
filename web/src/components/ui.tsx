@@ -398,7 +398,7 @@ export function Dialog(props: {
             <X className="size-4.5" />
           </IconButton>
         </div>
-        <div className="overflow-y-auto px-5 pt-1 pb-5">{props.children}</div>
+        <div className="overflow-y-auto rounded-b-[inherit] px-5 pt-1 pb-5">{props.children}</div>
       </div>
     </div>,
     document.body,
@@ -653,14 +653,15 @@ export function useTitle(title: string | undefined) {
   }, [title])
 }
 
-export function PageHeader({ title, badge, back, children }: { title: string; badge?: ReactNode; back?: ReactNode; children?: ReactNode }) {
+// wrap gives a title that people write two lines, where it can be too long for one.
+export function PageHeader({ title, badge, back, wrap, children }: { title: string; badge?: ReactNode; back?: ReactNode; wrap?: boolean; children?: ReactNode }) {
   useTitle(`${title} · Atoll`)
   const { wide, enabled, setEnabled } = useSide()
   return (
     <header className="sticky top-0 z-20 flex h-13 items-center gap-2 border-b border-line bg-surface/85 px-4 backdrop-blur-md">
       {back}
       <h1 className="flex min-w-0 flex-1 items-center gap-2 text-[17px] font-semibold">
-        <span className="truncate">{title}</span>
+        <span className={wrap ? 'line-clamp-2 leading-5 [overflow-wrap:anywhere]' : 'truncate'}>{title}</span>
         {badge}
       </h1>
       {children}

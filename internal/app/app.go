@@ -246,6 +246,10 @@ func (a *App) remoteItemID(domain, itemURL string) (string, bool) {
 
 func (a *App) groupURL(slug string) string { return a.cfg.BaseURL() + "/groups/" + slug }
 
+func (a *App) collectionURLAt(domain, id string) string {
+	return a.origin(domain) + "/collections/" + id
+}
+
 func (a *App) mediaURL(id, ext string) string { return a.cfg.BaseURL() + "/media/" + id + "." + ext }
 
 func (a *App) origin(domain string) string { return a.cfg.Scheme() + "://" + domain }

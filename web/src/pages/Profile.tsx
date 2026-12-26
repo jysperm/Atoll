@@ -1,23 +1,28 @@
 import { useCallback, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { Copy, Rss } from 'lucide-react'
+import { Copy, GalleryHorizontalEnd, Rss } from 'lucide-react'
 import { call, errorMessage } from '../lib/api'
-import { banner, displayName } from '../lib/format'
+import { banner, collectionPath, displayName } from '../lib/format'
 import { t } from '../lib/i18n'
 import type { PersonDetail, PostList, PublicProfile } from '../lib/types'
 import { useTab } from '../lib/tab'
 import { useViewer } from '../lib/viewer'
 import { DetailList } from '../components/Details'
+import { CollectionForm, CollectionShelf, useCollections } from '../components/Collections'
 import { FollowNumbers } from '../components/Follows'
 import { LoadMore } from '../components/Layout'
 import { PostCard } from '../components/PostCard'
-import { Avatar, Button, Dialog, Empty, ErrorNote, Loading, MovedNote, Tabs, useTitle, useToast } from '../components/ui'
+import { Summary } from '../components/Summary'
+import { Avatar, Button, Dialog, Empty, ErrorNote, IconButton, Loading, MovedNote, Tabs, useTitle, useToast } from '../components/ui'
 
 export function ProfilePage() {
   const viewer = useViewer()
   const toast = useToast()
+  const navigate = useNavigate()
   const [following, setFollowing] = useState(false)
+  const [creating, setCreating] = useState(false)
+  const collections = useCollections()
   const [tab, setTab] = useTab(['posts', 'groups', 'replies'] as const)
 
   const profile = useQuery({ queryKey: ['public', 'profile'], queryFn: () => call<PublicProfile>('public_profile') })
@@ -61,6 +66,12 @@ export function ProfilePage() {
                 <Rss className="size-4" />
               </a>
             )}
+            {/* With the first one, the row of collections has this button. */}
+            {viewer.owner && collections.data?.length === 0 && (
+              <IconButton label={t.collections.new} onClick={() => setCreating(true)} className="size-9.5 border border-line text-soft">
+                <GalleryHorizontalEnd className="size-4" />
+              </IconButton>
+            )}
             {viewer.owner ? (
               <Link to="/settings" className="inline-flex h-9.5 items-center rounded-full border border-line px-4.5 text-sm font-medium transition-colors hover:bg-sunken">
                 {t.people.editProfile}
@@ -74,7 +85,7 @@ export function ProfilePage() {
         </div>
         <h1 className="mt-3 text-[22px] leading-tight font-bold tracking-tight">{displayName(person)}</h1>
         <div className="text-muted">@{person.domain}</div>
-        {person.summary && <p className="mt-3 whitespace-pre-wrap text-[15px]">{person.summary}</p>}
+        <Summary of={person} className="mt-3" />
         {details && <DetailList details={details} domain={person.domain} own />}
         {person.moved_to && (
           <MovedNote name={displayName(person)}>
@@ -85,6 +96,9 @@ export function ProfilePage() {
         )}
         {profile.data && <FollowNumbers domain={person.domain} counts={profile.data} />}
       </div>
+
+      <CollectionShelf collections={collections.data} onCreate={viewer.owner ? () => setCreating(true) : undefined} />
+      {creating && <CollectionForm onClose={() => setCreating(false)} onSaved={(c) => navigate(collectionPath(c.url, viewer.baseURL))} />}
 
       <Tabs
         value={tab}

@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQueries, useQuery } from '@tanstack/react-query'
-import { AtSign, Bot, ChevronDown, Ellipsis, Globe, Heading, ImagePlus, Lock, Quote as QuoteIcon, UserCheck, Users, X } from 'lucide-react'
+import { AtSign, Bot, ChevronDown, Ellipsis, GalleryHorizontalEnd, Globe, Heading, ImagePlus, Lock, Quote as QuoteIcon, UserCheck, Users, X } from 'lucide-react'
 import { call, errorMessage, upload, useRefresh } from '../lib/api'
 import { cx, displayName } from '../lib/format'
 import { t } from '../lib/i18n'
-import type { AudienceKind, Group, GroupRef, Media, Post, Quote } from '../lib/types'
+import type { AudienceKind, Collection, Group, GroupRef, Media, Post, Quote } from '../lib/types'
 import { useViewer } from '../lib/viewer'
+import { CollectionPicker } from './Collections'
 import { isShortQuote, QuoteCard } from './QuoteCard'
 import { Avatar, Button, Choices, Dialog, ErrorNote, Field, IconButton, Input, Menu, Spinner } from './ui'
 
@@ -140,6 +141,8 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
   // null without the mark of AI or automation; otherwise what helped, which may be empty.
   const [assisted, setAssisted] = useState<string | null>(edit?.assisted ? (edit.assisted_by ?? '') : null)
   const [markingAssisted, setMarkingAssisted] = useState(false)
+  const [collections, setCollections] = useState<Collection[]>([])
+  const [collecting, setCollecting] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [focused, setFocused] = useState(!!autoFocus || !!edit)
@@ -302,6 +305,7 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
           group: group?.url,
           assisted: assisted !== null || undefined,
           assisted_by: assisted || undefined,
+          collections: collections.length > 0 ? collections.map((c) => c.url) : undefined,
           ...(fixedAudience ? {} : { audience, to: parseDomains(to), audience_group: audienceGroup || undefined }),
         })
         setContent('')
@@ -311,6 +315,7 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
         setQuotes([])
         setAsQuote(false)
         setAssisted(null)
+        setCollections([])
         setFocused(false)
       }
       await refresh()
@@ -541,6 +546,26 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
           </div>
         )}
 
+        {collections.length > 0 && (
+          <div className="mt-2 flex">
+            <span className="inline-flex max-w-full items-center gap-1 rounded-full bg-sunken py-0.5 pr-0.5 pl-2.5 text-[13px] text-muted">
+              <button type="button" onClick={() => setCollecting(true)} className="inline-flex min-w-0 items-center gap-1.5 hover:text-ink">
+                <GalleryHorizontalEnd className="size-3.5 shrink-0" />
+                <span className="truncate">{t.common.list(collections.map((c) => c.name))}</span>
+              </button>
+              <button
+                type="button"
+                aria-label={t.common.remove}
+                title={t.common.remove}
+                onClick={() => setCollections([])}
+                className="flex size-6 shrink-0 items-center justify-center rounded-full hover:bg-line hover:text-ink"
+              >
+                <X className="size-3.5" />
+              </button>
+            </span>
+          </div>
+        )}
+
         <ErrorNote className="mt-2">{error}</ErrorNote>
 
         {expanded && (
@@ -588,6 +613,7 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
               className="text-accent"
               items={[
                 { label: t.assisted.label, icon: <Bot />, checked: assisted !== null, onSelect: () => setMarkingAssisted(true) },
+                !edit && { label: t.collections.addTo, icon: <GalleryHorizontalEnd />, checked: collections.length > 0, onSelect: () => setCollecting(true) },
               ]}
             >
               <Ellipsis className="size-4.5" />
@@ -709,6 +735,13 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
             setAssisted(name)
             if (name !== null) localStorage.setItem(assistedByKey, name)
           }}
+        />
+      )}
+      {collecting && (
+        <CollectionPicker
+          chosen={(c) => collections.some((other) => other.url === c.url)}
+          onToggle={(c, on) => setCollections((list) => (on ? [...list, c] : list.filter((other) => other.url !== c.url)))}
+          onClose={() => setCollecting(false)}
         />
       )}
       {describing && <DescribeDialog item={describing} onClose={() => setDescribing(null)} onSave={(alt) => describe(describing, alt)} />}

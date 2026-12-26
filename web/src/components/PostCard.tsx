@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { Bot, ChevronRight, CornerDownRight, Ellipsis, ExternalLink, Link2, Lock, MessageCircle, Pencil, Sparkle, ThumbsDown, ThumbsUp, Trash2, Users } from 'lucide-react'
+import { Bot, ChevronRight, CornerDownRight, Ellipsis, ExternalLink, GalleryHorizontalEnd, Link2, Lock, MessageCircle, Pencil, Sparkle, ThumbsDown, ThumbsUp, Trash2, Users } from 'lucide-react'
 import { call, errorMessage, useRefresh } from '../lib/api'
 import { cx, displayName, fullTime, groupName, groupPath, hostOf, names, plainText, previewText, timeAgo } from '../lib/format'
 import { t } from '../lib/i18n'
 import { PostLink, useContentLinks, useOpenPost, useSidePost } from '../lib/side'
 import type { Post } from '../lib/types'
 import { useViewer } from '../lib/viewer'
+import { AddToCollection } from './Collections'
 import { Composer } from './Composer'
 import { MediaGrid } from './Media'
 import { PersonAnchor } from './PersonAnchor'
@@ -310,6 +311,7 @@ function PostMenu({ post, extra, onDeleted }: { post: Post; extra?: MenuEntry[];
   const toast = useToast()
   const [editing, setEditing] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [collecting, setCollecting] = useState(false)
 
   const feedback = async (kind: 'more' | 'less') => {
     try {
@@ -337,12 +339,14 @@ function PostMenu({ post, extra, onDeleted }: { post: Post; extra?: MenuEntry[];
           viewer.owner && !post.mine && { label: t.post.moreLikeThis, icon: <ThumbsUp />, onSelect: () => feedback('more') },
           viewer.owner && !post.mine && { label: t.post.lessLikeThis, icon: <ThumbsDown />, onSelect: () => feedback('less') },
           ...(extra ?? []),
+          viewer.owner && post.mine && { label: t.collections.addTo, icon: <GalleryHorizontalEnd />, onSelect: () => setCollecting(true) },
           viewer.owner && post.mine && { label: t.post.edit, icon: <Pencil />, onSelect: () => setEditing(true) },
           viewer.owner && post.mine && { label: t.post.delete, icon: <Trash2 />, danger: true, onSelect: () => setDeleting(true) },
         ]}
       >
         <Ellipsis className="size-4.5" />
       </Menu>
+      {collecting && <AddToCollection post={post.url} onClose={() => setCollecting(false)} />}
       <Dialog open={editing} onClose={() => setEditing(false)} title={t.post.editTitle} wide>
         <Composer edit={post} compact autoFocus onCancel={() => setEditing(false)} onDone={() => setEditing(false)} />
       </Dialog>

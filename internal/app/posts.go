@@ -56,6 +56,7 @@ type PostInput struct {
 	PublishedAt   string     `json:"published_at,omitempty" jsonschema:"RFC 3339 time the content was originally written, for imported history. Posts older than a day do not notify the people they refer to."`
 	Assisted      bool       `json:"assisted,omitempty" jsonschema:"mark the post as published with the help of AI or automation. Readers see the mark beside the post."`
 	AssistedBy    string     `json:"assisted_by,omitempty" jsonschema:"the tool or model that helped, as readers should see it, such as Claude Opus 5.5; implies assisted. Plain text, at most 64 characters."`
+	Collections   []string   `json:"collections,omitempty" jsonschema:"URLs of the owner's collections to add it to"`
 }
 
 const maxAssistedBy = 64
@@ -85,10 +86,23 @@ func (a *App) CreatePost(ctx context.Context, in PostInput) (*Post, error) {
 	if err != nil {
 		return nil, err
 	}
+	var collections []string
+	for _, u := range in.Collections {
+		c, err := a.ownCollection(ctx, u)
+		if err != nil {
+			return nil, err
+		}
+		collections = append(collections, c.id)
+	}
 	var id string
 	err = a.tx(ctx, func(tx *sql.Tx) error {
 		if id, err = a.insertItem(ctx, tx, spec); err != nil {
 			return err
+		}
+		for _, c := range collections {
+			if err := addToCollection(ctx, tx, c, []string{id}); err != nil {
+				return err
+			}
 		}
 		for _, ref := range spec.refs {
 			if ref.Rel == wire.RelReply {

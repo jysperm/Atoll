@@ -186,7 +186,7 @@ func (a *App) doJSON(ctx context.Context, r request, out any) (int, error) {
 		// A reverse proxy whose instance is down may answer 404 to everything,
 		// which does not mean that the item or group asked for is gone.
 		path := res.Request.URL.Path
-		if r.protocol && res.StatusCode == http.StatusNotFound && (strings.HasPrefix(path, "/posts/") || strings.HasPrefix(path, "/groups/")) {
+		if r.protocol && res.StatusCode == http.StatusNotFound && (strings.HasPrefix(path, "/posts/") || strings.HasPrefix(path, "/groups/") || strings.HasPrefix(path, "/collections/")) {
 			var missing wire.Error
 			json.Unmarshal(body, &missing)
 			if missing.Error != wire.NotFound(path) {

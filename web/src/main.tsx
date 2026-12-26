@@ -10,6 +10,7 @@ import { ViewerContext, type Viewer } from './lib/viewer'
 import { OwnerOnly, Panel, SiteLayout } from './components/Layout'
 import { Button, ErrorNote, Spinner, ToastProvider } from './components/ui'
 import { ConsentPage, LoginPage, SetupPage } from './pages/Auth'
+import { CollectionPage } from './pages/Collection'
 import { DiscoverPage } from './pages/Discover'
 import { GroupPage } from './pages/Group'
 import { GroupsPage, ManageGroupsPage } from './pages/Groups'
@@ -25,6 +26,10 @@ const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 20_000,
+      // What the browser takes for being offline says nothing about reaching an
+      // instance on the same computer or network, and would hold requests back.
+      networkMode: 'always',
+      refetchOnReconnect: true,
       // Asking again does not help when the answer was "no".
       retry: (count, error) => !(error instanceof ApiError && error.status >= 400 && error.status < 500) && count < 2,
     },
@@ -84,6 +89,7 @@ function App() {
             <Route path="/posts/:id" element={<ThreadPage />} />
             <Route path="/groups/:slug" element={<GroupPage />} />
             <Route path="/groups/:slug/about" element={<GroupPage about />} />
+            <Route path="/collections/:id" element={<CollectionPage />} />
           </Route>
 
           <Route element={<OwnerOnly />}>
@@ -97,6 +103,7 @@ function App() {
             <Route path="/people/:domain/posts/:id" element={<ThreadPage />} />
             <Route path="/people/:domain/groups/:slug" element={<GroupPage />} />
             <Route path="/people/:domain/groups/:slug/about" element={<GroupPage about />} />
+            <Route path="/people/:domain/collections/:id" element={<CollectionPage />} />
             <Route path="/insights" element={<InsightsPage />} />
             <Route path="/settings" element={<SettingsPage />} />
           </Route>

@@ -52,7 +52,7 @@ func (a *App) Feed(ctx context.Context, q FeedQuery) (*wire.Feed, error) {
 		Title:       profile.Name,
 		HomePageURL: a.cfg.ProfileURL(),
 		FeedURL:     a.cfg.BaseURL() + "/feed.json",
-		Description: profile.Summary,
+		Description: a.PlainText(ctx, profile.Summary),
 		Icon:        profile.Avatar,
 		Authors:     []wire.Author{{Name: profile.Name, URL: a.cfg.ProfileURL(), Avatar: profile.Avatar}},
 		Items:       []wire.Item{},
@@ -113,26 +113,12 @@ func (a *App) Feed(ctx context.Context, q FeedQuery) (*wire.Feed, error) {
 	}
 	more := len(posts) > feedPageSize
 	posts = posts[:min(len(posts), feedPageSize)]
-	replies, err := a.replyLists(ctx, posts, q.Requester)
+	items, full, err := a.wireItems(ctx, posts, q.Requester)
 	if err != nil {
 		return nil, err
 	}
-	size := 0
-	for i, p := range posts {
-		item := a.wireItem(ctx, p)
-		if !p.Deleted {
-			item.Atoll.Replies = replies[p.URL]
-		}
-		feed.Items = append(feed.Items, item)
-		encoded, err := json.Marshal(item)
-		if err != nil {
-			return nil, err
-		}
-		if size += len(encoded); size > feedPageBytes && i < len(posts)-1 {
-			more = true
-			break
-		}
-	}
+	feed.Items = append(feed.Items, items...)
+	more = more || full
 	if more {
 		last := posts[len(feed.Items)-1]
 		localID, _ := a.localItemID(last.URL)
@@ -140,6 +126,31 @@ func (a *App) Feed(ctx context.Context, q FeedQuery) (*wire.Feed, error) {
 		feed.NextURL = a.cfg.BaseURL() + "/feed.json?" + query.Encode()
 	}
 	return feed, nil
+}
+
+// wireItems returns posts as the items of a feed's page. full means that the
+// page got too large and the last ones were left out.
+func (a *App) wireItems(ctx context.Context, posts []*Post, requester string) (items []wire.Item, full bool, err error) {
+	replies, err := a.replyLists(ctx, posts, requester)
+	if err != nil {
+		return nil, false, err
+	}
+	size := 0
+	for i, p := range posts {
+		item := a.wireItem(ctx, p)
+		if !p.Deleted {
+			item.Atoll.Replies = replies[p.URL]
+		}
+		items = append(items, item)
+		encoded, err := json.Marshal(item)
+		if err != nil {
+			return nil, false, err
+		}
+		if size += len(encoded); size > feedPageBytes && i < len(posts)-1 {
+			return items, true, nil
+		}
+	}
+	return items, false, nil
 }
 
 // Item returns one of the owner's items as a requester may see it.

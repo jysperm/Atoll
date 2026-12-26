@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { groupPath, itemPath, personPath } from './format'
+import { collectionPath, groupPath, itemPath, personPath } from './format'
 import { useViewer } from './viewer'
 
 // Where a post opens: on its own page, or in the right column beside what is
@@ -77,7 +77,7 @@ export function useOpenPost() {
 }
 
 // PostLink is a link to a post that opens where posts currently open.
-export function PostLink({ url, children, ...rest }: { url: string; children: ReactNode; className?: string; title?: string; 'data-stop'?: boolean }) {
+export function PostLink({ url, children, label, ...rest }: { url: string; children?: ReactNode; label?: string; className?: string; title?: string; 'data-stop'?: boolean }) {
   const viewer = useViewer()
   const open = useOpenPost()
   const onClick = (event: MouseEvent) => {
@@ -89,13 +89,13 @@ export function PostLink({ url, children, ...rest }: { url: string; children: Re
   if (!path.startsWith('/')) {
     // Not a post but a page elsewhere, which a post can refer to as well.
     return (
-      <a href={url} target="_blank" rel="noopener noreferrer" {...rest}>
+      <a href={url} target="_blank" rel="noopener noreferrer" aria-label={label} {...rest}>
         {children}
       </a>
     )
   }
   return (
-    <Link to={path} onClick={onClick} {...rest}>
+    <Link to={path} onClick={onClick} aria-label={label} {...rest}>
       {children}
     </Link>
   )
@@ -103,7 +103,7 @@ export function PostLink({ url, children, ...rest }: { url: string; children: Re
 
 // useContentLinks opens the links in a post's text that the server marked as
 // leading to Atoll (data-atoll) within the interface, like any other link to
-// a person, post or group. A visitor can only be shown the owner's own, so
+// a person, post, group or collection. A visitor can only be shown the owner's own, so
 // links to other instances take them to those sites.
 export function useContentLinks() {
   const viewer = useViewer()
@@ -121,6 +121,8 @@ export function useContentLinks() {
         return navigate(self ? viewer.profilePath : personPath(link.host))
       case 'group':
         return navigate(groupPath(link.href, viewer.baseURL))
+      case 'collection':
+        return navigate(collectionPath(link.href, viewer.baseURL))
       default:
         return open(link.href)
     }

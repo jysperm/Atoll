@@ -232,6 +232,24 @@ body {
   padding: 0 16px;
 }
 
+/* The row of collections says that there is more to the side: macOS hides the
+   scrollbar of anything that is not being scrolled. */
+.shelf::-webkit-scrollbar {
+  height: 6px;
+}
+.shelf::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: var(--color-line);
+}
+.shelf:hover::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--color-muted) 45%, transparent);
+}
+@supports not selector(::-webkit-scrollbar) {
+  .shelf {
+    scrollbar-width: thin;
+  }
+}
+
 @keyframes rise {
   from {
     opacity: 0;

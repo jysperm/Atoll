@@ -6,11 +6,13 @@ import { ApiError, call, errorMessage, useRefresh } from '../lib/api'
 import { displayName, personPath, profileURL } from '../lib/format'
 import { t } from '../lib/i18n'
 import { useTab } from '../lib/tab'
-import type { Connection, FollowCounts, PersonDetail, PostList } from '../lib/types'
+import type { Collection, Connection, FollowCounts, PersonDetail, PostList } from '../lib/types'
+import { CollectionShelf } from '../components/Collections'
 import { DetailList } from '../components/Details'
 import { FollowNumbers } from '../components/Follows'
 import { LoadMore } from '../components/Layout'
 import { PostCard } from '../components/PostCard'
+import { Summary } from '../components/Summary'
 import { Avatar, Badge, Button, Empty, ErrorNote, IconButton, Input, Loading, Menu, MovedNote, PageHeader, PersonLine, Segmented, Tabs, useToast } from '../components/ui'
 
 function cleanDomain(value: string): string {
@@ -130,6 +132,12 @@ export function PersonPage() {
     enabled: !!person.data?.atoll,
     retry: false,
   })
+  const collections = useQuery({
+    queryKey: ['collections', 'person', address],
+    queryFn: () => call<{ collections: Collection[] }>('person_collections', { domain: address }).then((r) => r.collections),
+    enabled: !!person.data?.atoll,
+    retry: false,
+  })
   const { fetchNextPage, hasNextPage, isFetchingNextPage } = posts
   const loadMore = useCallback(() => void fetchNextPage(), [fetchNextPage])
 
@@ -238,7 +246,7 @@ export function PersonPage() {
           @{who.domain}
           {who.follows_you && <Badge>{t.people.followsYou}</Badge>}
         </div>
-        {who.summary && <p className="mt-3 whitespace-pre-wrap text-[15px]">{who.summary}</p>}
+        <Summary of={who} className="mt-3" />
         {details.data && <DetailList details={details.data.details} domain={who.domain} own={who.self} />}
         {counts.data && <FollowNumbers domain={address} counts={counts.data} />}
         {who.moved_to && (
@@ -253,6 +261,7 @@ export function PersonPage() {
         )}
       </div>
 
+      <CollectionShelf collections={collections.data} inset="px-4" className="pt-3.5" />
       {who.atoll && (
         <Tabs
           value={tab}

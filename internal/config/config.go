@@ -40,7 +40,7 @@ type Config struct {
 }
 
 var reservedProfileRoots = []string{
-	"api", "assets", "discover", "discovery", "groups", "insights",
+	"api", "assets", "collections", "discover", "discovery", "groups", "insights",
 	"login", "manage-groups", "mcp", "media", "notifications",
 	"people", "posts", "settings", "setup", "timeline", "webmention",
 }

@@ -10,6 +10,7 @@ import { useViewer } from '../lib/viewer'
 import { Composer } from '../components/Composer'
 import { GroupIcon } from '../components/GroupIcon'
 import { PostCard } from '../components/PostCard'
+import { Summary } from '../components/Summary'
 import { Avatar, Badge, Button, Confirm, Dialog, Empty, ErrorNote, Field, IconButton, Input, Loading, Menu, PageHeader, PersonLine, useToast } from '../components/ui'
 import { describeGroup, GroupForm, useGroupPosts } from './Groups'
 
@@ -55,7 +56,7 @@ function GroupHeader({ group, children }: { group: Group; children?: React.React
           </div>
         </div>
       </div>
-      {group.summary && <p className="mt-3 whitespace-pre-wrap text-[15px]">{group.summary}</p>}
+      <Summary of={group} className="mt-3" />
       {children && <div className="mt-4 flex flex-wrap items-center gap-2">{children}</div>}
     </div>
   )

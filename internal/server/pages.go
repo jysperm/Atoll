@@ -185,7 +185,7 @@ func (s *Server) pageContent(ctx context.Context, urlPath string, query url.Valu
 	case urlPath == s.cfg.ProfilePath:
 		found = true
 		meta.title = profile.Name + " (@" + profile.Domain + ")"
-		meta.description = profile.Summary
+		meta.description = s.app.PlainText(ctx, profile.Summary)
 		meta.image = profile.Avatar
 		meta.kind = "profile"
 		tab, page := query.Get("tab"), url.Values{}
@@ -195,7 +195,15 @@ func (s *Server) pageContent(ctx context.Context, urlPath string, query url.Valu
 			page.Set("tab", tab)
 		}
 		var b strings.Builder
-		b.WriteString(`<main class="h-feed">` + authorCard(profile, s.app.ProfileDocument(ctx, "").Details, s.cfg.ProfilePath) + `<h2>` + tabHeadings[tab] + `</h2>`)
+		b.WriteString(`<main class="h-feed">` + authorCard(profile, s.app.RenderSummary(ctx, profile.Summary), s.app.ProfileDocument(ctx, "").Details, s.cfg.ProfilePath))
+		if list, err := s.app.PublicCollections(ctx); err == nil && len(list) > 0 {
+			b.WriteString(`<h2>Collections</h2><ul>`)
+			for _, c := range list {
+				b.WriteString(`<li><a href="` + html.EscapeString(c.URL) + `">` + html.EscapeString(c.Name) + `</a></li>`)
+			}
+			b.WriteString(`</ul>`)
+		}
+		b.WriteString(`<h2>` + tabHeadings[tab] + `</h2>`)
 		if list, err := s.app.PublicTimeline(ctx, tab, query.Get("before"), 20); err == nil {
 			for _, p := range list.Posts {
 				b.WriteString(staticPost(&p.Post, entry{}))
@@ -274,19 +282,56 @@ func (s *Server) pageContent(ctx context.Context, urlPath string, query url.Valu
 		}
 		found = true
 		meta.title = g.Group.Name + " · a group by " + profile.Name
-		meta.description = g.Group.Summary
+		meta.description = s.app.PlainText(ctx, g.Group.Summary)
 		meta.image = g.Group.Icon
 		meta.url = g.Group.URL
 		var b strings.Builder
 		b.WriteString(`<main class="h-feed"><header><h1 class="p-name">` + html.EscapeString(g.Group.Name) + `</h1>`)
-		if g.Group.Summary != "" {
-			b.WriteString(`<p class="p-summary">` + html.EscapeString(g.Group.Summary) + `</p>`)
+		if g.Group.SummaryHTML != "" {
+			b.WriteString(`<div class="p-summary">` + g.Group.SummaryHTML + `</div>`)
 		}
 		b.WriteString(`<p class="meta">A group by <a rel="author" href="` + html.EscapeString(s.cfg.ProfileURL()) + `">` + html.EscapeString(profile.Name) + `</a></p></header>`)
 		for _, p := range g.Posts {
 			b.WriteString(staticPost(&p.Post, entry{inGroup: true}))
 		}
 		b.WriteString(olderLink(g.Group.URL, url.Values{}, g.Next))
+		b.WriteString(`</main>`)
+		root = b.String()
+
+	case strings.HasPrefix(urlPath, "/collections/"):
+		after := query.Get("after")
+		page, err := s.app.PublicCollection(ctx, strings.TrimPrefix(urlPath, "/collections/"), after, 0)
+		if err != nil {
+			break
+		}
+		found = true
+		c := page.Collection
+		meta.title = c.Name + " · " + profile.Name
+		meta.description = s.app.PlainText(ctx, c.Summary)
+		if meta.description == "" {
+			meta.description = strings.Join(c.Titles, " · ")
+		}
+		if len(c.Images) > 0 {
+			meta.image = c.Images[0]
+			meta.kind = "article"
+		}
+		meta.url = c.URL
+		if after != "" {
+			meta.url = withQuery(c.URL, url.Values{"after": {after}})
+		}
+		feedURL = c.URL + ".json"
+		var b strings.Builder
+		b.WriteString(`<main class="h-feed"><header><h1 class="p-name">` + html.EscapeString(c.Name) + `</h1>`)
+		if c.SummaryHTML != "" {
+			b.WriteString(`<div class="p-summary">` + c.SummaryHTML + `</div>`)
+		}
+		b.WriteString(`<p class="meta">A collection by <a rel="author" href="` + html.EscapeString(s.cfg.ProfileURL()) + `">` + html.EscapeString(profile.Name) + `</a></p></header>`)
+		for _, p := range page.Posts {
+			b.WriteString(staticPost(&p.Post, entry{}))
+		}
+		if page.Next != "" {
+			b.WriteString(`<p><a rel="next" href="` + html.EscapeString(withQuery(c.URL, url.Values{"after": {page.Next}})) + `">More posts</a></p>`)
+		}
 		b.WriteString(`</main>`)
 		root = b.String()
 
@@ -314,7 +359,7 @@ var detailNames = map[string]string{"alt-name": "Also known as", "gender": "Gend
 	"location": "Lives in", "hometown": "From", "timezone": "Time zone", "job-title": "Job title", "company": "Company",
 	"school": "School", "major": "Studied", "language": "Speaks", "link": "Link"}
 
-func authorCard(profile app.Profile, details []wire.Detail, profilePath string) string {
+func authorCard(profile app.Profile, summary string, details []wire.Detail, profilePath string) string {
 	e := html.EscapeString
 	var b strings.Builder
 	b.WriteString(`<header class="p-author h-card">`)
@@ -322,8 +367,8 @@ func authorCard(profile app.Profile, details []wire.Detail, profilePath string) 
 		b.WriteString(`<img class="u-photo" src="` + e(profile.Avatar) + `" alt="" width="96" height="96">`)
 	}
 	b.WriteString(`<h1><a class="p-name u-url" rel="author" href="` + e(profilePath) + `">` + e(profile.Name) + `</a></h1>`)
-	if profile.Summary != "" {
-		b.WriteString(`<p class="p-note">` + e(profile.Summary) + `</p>`)
+	if summary != "" {
+		b.WriteString(`<div class="p-note">` + summary + `</div>`)
 	}
 	if len(details) > 0 {
 		b.WriteString(`<ul class="meta">`)

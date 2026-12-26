@@ -32,6 +32,20 @@ var sanitizer = func() *bluemonday.Policy {
 	return p
 }()
 
+// What a summary may look like: a few lines beside a name, not a post.
+var summarySanitizer = func() *bluemonday.Policy {
+	p := bluemonday.NewPolicy()
+	p.AllowStandardURLs()
+	p.AllowElements("p", "br", "strong", "em", "del", "code", "ul", "ol", "li")
+	p.AllowAttrs("href").OnElements("a")
+	p.RequireNoFollowOnLinks(true)
+	p.RequireNoReferrerOnLinks(true)
+	p.AddTargetBlankToFullyQualifiedLinks(true)
+	p.AllowAttrs(atollAttr).Matching(atollAttrValues).OnElements("a")
+	p.AddSpaceWhenStrippingTag(true)
+	return p
+}()
+
 func sanitizeHTML(s string) string { return strings.TrimSpace(sanitizer.Sanitize(s)) }
 
 var (
@@ -100,6 +114,40 @@ func (a *App) renderMarkdown(ctx context.Context, source string) (rendered strin
 	return sanitizeHTML(out.String()), mentions
 }
 
+// RenderSummary renders the summary of a person, a group or a collection. Of
+// formatting that has no place there, the text is left.
+func (a *App) RenderSummary(ctx context.Context, source string) string {
+	if ctx.Value(markdownOnlyKey{}) != nil {
+		return ""
+	}
+	rendered, _ := a.renderMarkdown(ctx, source)
+	root := &xhtml.Node{Type: xhtml.ElementNode, Data: "div", DataAtom: atom.Div}
+	nodes, err := xhtml.ParseFragment(strings.NewReader(rendered), root)
+	if err != nil {
+		return ""
+	}
+	var walk func(n *xhtml.Node)
+	walk = func(n *xhtml.Node) {
+		if n.Type == xhtml.ElementNode {
+			switch n.DataAtom {
+			case atom.H1, atom.H2, atom.H3, atom.H4, atom.H5, atom.H6, atom.Pre, atom.Tr:
+				n.Data, n.DataAtom = "p", atom.P
+			case atom.Img:
+				*n = xhtml.Node{Type: xhtml.TextNode, Data: attr(n, "alt"), Parent: n.Parent, PrevSibling: n.PrevSibling, NextSibling: n.NextSibling}
+			}
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c)
+		}
+	}
+	var out bytes.Buffer
+	for _, n := range nodes {
+		walk(n)
+		xhtml.Render(&out, n)
+	}
+	return strings.TrimSpace(summarySanitizer.Sanitize(out.String()))
+}
+
 // linkMentions replaces each "@domain" in text with a link, returning the
 // links, which carry the domain in atollAttr until markAtollLinks sets them.
 func linkMentions(parent, text *xhtml.Node, pattern *regexp.Regexp) []*xhtml.Node {
@@ -129,14 +177,14 @@ func linkMentions(parent, text *xhtml.Node, pattern *regexp.Regexp) []*xhtml.Nod
 	return links
 }
 
-// atollAttr marks a link to a person, post or group on an Atoll instance,
+// atollAttr marks a link to a person, post, group or collection on an Atoll instance,
 // which the owner's interface opens within itself instead of on the other
 // site. Only links to domains known to run Atoll are marked, since a blog's
 // /posts/... looks the same; identifyMentioned learns about the people
 // mentioned in what the owner reads.
 const atollAttr = "data-atoll"
 
-var atollAttrValues = regexp.MustCompile(`^(person|post|group)$`)
+var atollAttrValues = regexp.MustCompile(`^(person|post|group|collection)$`)
 
 // markAtollLinks marks the links to Atoll instances, mentions included, and
 // points mentions at each person's profile page, from what this instance already knows of the
@@ -188,6 +236,8 @@ func (a *App) markAtollLinks(ctx context.Context, links, mentionLinks []*xhtml.N
 			kind = "post"
 		case len(parts) == 2 && parts[0] == "groups" && itemIDPattern.MatchString(parts[1]):
 			kind = "group"
+		case len(parts) == 2 && parts[0] == "collections" && itemIDPattern.MatchString(parts[1]):
+			kind = "collection"
 		}
 		setAttr(link, atollAttr, kind)
 	}

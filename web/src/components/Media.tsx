@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { cx } from '../lib/format'
 import { t } from '../lib/i18n'
+import { PostLink } from '../lib/side'
 import type { Media, Post } from '../lib/types'
 import { useScrollLock } from './ui'
 
@@ -51,7 +52,7 @@ export function MediaGrid({ post }: { post: Post }) {
           <audio key={m.url} src={m.url} controls preload="metadata" className="w-full" />
         ),
       )}
-      {open !== null && <Lightbox images={images} start={open} onClose={() => setOpen(null)} />}
+      {open !== null && <Lightbox images={images.map((media) => ({ media }))} start={open} onClose={() => setOpen(null)} />}
     </div>
   )
 }
@@ -61,8 +62,9 @@ const slide = 320
 
 // The images sit side by side in a scroll-snapping strip, so on a phone they
 // follow the finger and a swipe moves one image; the keys, the buttons and the
-// dots scroll the same strip.
-function Lightbox({ images, start, onClose }: { images: Media[]; start: number; onClose: () => void }) {
+// dots scroll the same strip. post is the URL of the post an image is from,
+// where that is not what the reader came from.
+export function Lightbox({ images, start, onClose }: { images: { media: Media; post?: string }[]; start: number; onClose: () => void }) {
   const [index, setIndex] = useState(start)
   const strip = useRef<HTMLDivElement>(null)
   const track = useRef<HTMLDivElement>(null)
@@ -125,9 +127,9 @@ function Lightbox({ images, start, onClose }: { images: Media[]; start: number; 
           className="flex h-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none]"
         >
           <div ref={track} className="flex h-full w-full will-change-transform">
-            {images.map((media, i) => (
+            {images.map(({ media }, i) => (
               <div key={i} className="flex h-full w-full shrink-0 snap-center snap-always items-center justify-center p-4 [container-type:size]">
-                {/* Only what is near: the originals are large. */}
+                {/* Only what is near: a collection can have hundreds. */}
                 {Math.abs(i - index) <= 2 && <FullImage media={media} />}
               </div>
             ))}
@@ -136,10 +138,22 @@ function Lightbox({ images, start, onClose }: { images: Media[]; start: number; 
         {index > 0 && <StepButton label={t.post.previousImage} side="left" onClick={() => step(-1)} />}
         {index < images.length - 1 && <StepButton label={t.post.nextImage} side="right" onClick={() => step(1)} />}
       </div>
-      {(image.alt || images.length > 1) && (
+      {(image.media.alt || image.post || images.length > 1) && (
         <div className="px-6 pb-6 text-center text-sm text-white/80" onClick={(event) => event.stopPropagation()}>
-          {image.alt}
-          {images.length > 1 && (
+          {image.media.alt}
+          {image.post && (
+            <div className="mt-1.5" onClick={onClose}>
+              <PostLink url={image.post} className="font-medium text-white hover:underline">
+                {t.collections.viewPost}
+              </PostLink>
+            </div>
+          )}
+          {images.length > 20 && (
+            <div className="mt-1.5 tabular-nums">
+              {index + 1} / {images.length}
+            </div>
+          )}
+          {images.length > 1 && images.length <= 20 && (
             <div className="mt-2 flex justify-center gap-1.5">
               {images.map((_, i) => (
                 <button

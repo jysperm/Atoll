@@ -108,6 +108,8 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
+	profile := s.app.Profile(ctx)
+	profile.SummaryHTML = s.app.RenderSummary(ctx, profile.Summary)
 	out := map[string]any{
 		"owner":        s.isOwner(r),
 		"setup":        s.passkeyCount(ctx) == 0,
@@ -115,7 +117,7 @@ func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
 		"domain":       s.cfg.Domain,
 		"base_url":     s.cfg.BaseURL(),
 		"profile_path": s.cfg.ProfilePath,
-		"profile":      s.app.Profile(ctx),
+		"profile":      profile,
 	}
 	if out["owner"].(bool) {
 		out["unread"] = s.app.UnreadNotifications(ctx)

@@ -29,6 +29,7 @@ type Group struct {
 	Mine          bool          `json:"mine" jsonschema:"the owner of this instance runs the group"`
 	Name          string        `json:"name"`
 	Summary       string        `json:"summary,omitempty"`
+	SummaryHTML   string        `json:"summary_html,omitempty"`
 	Icon          string        `json:"icon,omitempty"`
 	Visibility    string        `json:"visibility" jsonschema:"public or private; governs who may read what is posted in the group"`
 	JoinMode      string        `json:"join" jsonschema:"invite, or request when people may ask to join"`
@@ -119,7 +120,7 @@ var slugPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?$`)
 type GroupInput struct {
 	Slug          string `json:"slug" jsonschema:"the last part of the group's URL, such as reef-divers: lowercase letters, digits and hyphens. It can never be changed, unlike the name, so let the owner choose it."`
 	Name          string `json:"name"`
-	Summary       string `json:"summary,omitempty"`
+	Summary       string `json:"summary,omitempty" jsonschema:"what the group is about, in Markdown, of which links, mentions, emphasis, inline code and lists are shown"`
 	Icon          string `json:"icon,omitempty" jsonschema:"id of an uploaded image"`
 	Visibility    string `json:"visibility,omitempty" jsonschema:"private (default): only members and people invited can see that the group exists. public: anyone can read it."`
 	JoinMode      string `json:"join,omitempty" jsonschema:"invite (default): the owner adds people. request, for public groups only: people may also ask to join and the owner approves."`
@@ -334,6 +335,7 @@ func (a *App) Groups(ctx context.Context) ([]*Group, error) {
 			return nil, err
 		}
 		g.MemberCount = len(members)
+		g.SummaryHTML = a.RenderSummary(ctx, g.Summary)
 		groups = append(groups, g)
 	}
 	return groups, nil
@@ -351,7 +353,7 @@ func (a *App) GroupDetail(ctx context.Context, groupURL string) (*Group, error) 
 			return nil, err
 		}
 		g = &Group{URL: doc.ID, Owner: a.person(ctx, doc.Owner), Name: doc.Name, Summary: doc.Summary, Icon: doc.Icon,
-			Visibility: doc.Visibility, JoinMode: doc.Join, MembersPublic: len(doc.Members) > 0}
+			SummaryHTML: a.RenderSummary(ctx, doc.Summary), Visibility: doc.Visibility, JoinMode: doc.Join, MembersPublic: len(doc.Members) > 0}
 		people, _ := a.people(ctx, doc.Members)
 		for _, d := range doc.Members {
 			g.Members = append(g.Members, GroupMember{Person: people[d], Status: statusActive})
@@ -361,6 +363,7 @@ func (a *App) GroupDetail(ctx context.Context, groupURL string) (*Group, error) 
 	if err != nil {
 		return nil, err
 	}
+	g.SummaryHTML = a.RenderSummary(ctx, g.Summary)
 
 	where := `status = 'active'`
 	if g.Mine {

@@ -40,7 +40,7 @@ export default defineConfig({
   ],
   server: {
     proxy: Object.fromEntries(
-      ['/api', '/feed.json', '/webmention', '^/(posts|groups)/[^/]+\\.json$', '/media', '/mcp', '/.well-known'].map((path) => [
+      ['/api', '/feed.json', '/webmention', '/collections.json', '^/(posts|groups|collections)/[^/]+\\.json$', '/media', '/mcp', '/.well-known'].map((path) => [
         path,
         { target: instance, changeOrigin: false },
       ]),

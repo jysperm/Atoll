@@ -84,7 +84,26 @@ func (a *App) housekeeping(ctx context.Context) {
 		DELETE FROM remote_items WHERE in_timeline = 0 AND fetched_at < ?
 			AND url NOT IN (SELECT source FROM mentions)
 			AND url NOT IN (SELECT rr.url FROM remote_refs rr JOIN remote_items r ON r.url = rr.item_url WHERE r.in_timeline = 1)`, a.now().Add(-30*24*time.Hour).UnixMilli())
-	a.db.ExecContext(ctx, `DELETE FROM link_previews WHERE fetched_at < ?`, a.now().Add(-previewKeep).UnixMilli())
+	// Visitors come to a collection long after its posts were written, and
+	// nothing is fetched for them.
+	a.db.ExecContext(ctx, `
+		DELETE FROM link_previews WHERE fetched_at < ?
+			AND url NOT IN (SELECT ir.url FROM item_refs ir JOIN collection_items c ON c.item_id = ir.item_id)`, a.now().Add(-previewKeep).UnixMilli())
+	// The posts of others quoted there are fetched again instead of being kept,
+	// as their authors may have changed or deleted them.
+	var missing []string
+	a.each(ctx, `
+		SELECT DISTINCT ir.url FROM item_refs ir JOIN collection_items c ON c.item_id = ir.item_id
+		WHERE ir.rel = 'quote' AND ir.url NOT IN (SELECT url FROM remote_items) AND ir.url NOT IN (SELECT url FROM link_previews)`, nil,
+		func(s scanner) error {
+			var u string
+			if err := s.Scan(&u); err != nil {
+				return err
+			}
+			missing = append(missing, u)
+			return nil
+		})
+	a.fetchQuoteTargets(missing)
 }
 
 func (a *App) SyncDue(ctx context.Context) int {

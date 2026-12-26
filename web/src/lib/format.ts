@@ -1,5 +1,5 @@
 import { language, t } from './i18n'
-import type { Person, Post } from './types'
+import type { Person, Post, Quote } from './types'
 
 const day = 86_400_000
 
@@ -116,10 +116,12 @@ export function shortURL(url: string): string {
   }
 }
 
-// Where the interface shows posts and groups: the owner's own at their public
+type Kind = 'posts' | 'groups' | 'collections'
+
+// Where the interface shows posts, groups and collections: the owner's own at their public
 // address, everyone else's under that person. What is not the address of one
 // is returned as it is.
-function localPath(url: string, kind: 'posts' | 'groups', baseURL: string): string {
+function localPath(url: string, kind: Kind, baseURL: string): string {
   const [, origin, domain, id] = url.match(new RegExp(`^(https?://([^/]+))/${kind}/([^/?#]+)/?$`)) ?? []
   if (!id) return url
   return (origin === baseURL ? '' : personPath(domain)) + `/${kind}/${id}`
@@ -135,8 +137,12 @@ export function groupPath(url: string, baseURL: string, about = false): string {
   return localPath(url, 'groups', baseURL) + (about ? '/about' : '')
 }
 
-// urlAt is the opposite of the two: what a page with these parameters is about.
-export function urlAt(baseURL: string, kind: 'posts' | 'groups', id: string, domain?: string): string {
+export function collectionPath(url: string, baseURL: string): string {
+  return localPath(url, 'collections', baseURL)
+}
+
+// urlAt is the opposite of these: what a page with these parameters is about.
+export function urlAt(baseURL: string, kind: Kind, id: string, domain?: string): string {
   return (domain ? baseURL.replace(/\/\/.*/, '//' + domain) : baseURL) + `/${kind}/${id}`
 }
 
@@ -166,6 +172,90 @@ export function previewText(post: Pick<Post, 'title' | 'content' | 'html' | 'med
   const mime = post.media?.[0]?.mime
   if (text || !mime) return text
   return `[${mime.startsWith('image/') ? t.post.image : mime.startsWith('video/') ? t.post.video : t.post.audio}]`
+}
+
+// Text with its links, whose atoll is as in data-atoll.
+export interface TextPart {
+  text: string
+  href?: string
+  atoll?: string
+}
+
+// The same as plainText, but for the links in it.
+function textParts(html: string): TextPart[] {
+  const doc = new DOMParser().parseFromString(html, 'text/html')
+  const parts: TextPart[] = []
+  let space = true
+  const walk = (node: Node, link?: HTMLAnchorElement) => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      let text = (node.textContent ?? '').replace(/\s+/g, ' ')
+      if (space) text = text.trimStart()
+      if (!text) return
+      space = text.endsWith(' ')
+      parts.push({ text, href: link?.href, atoll: link?.dataset.atoll })
+    } else {
+      node.childNodes.forEach((child) => walk(child, node instanceof HTMLAnchorElement ? node : link))
+    }
+  }
+  walk(doc.body)
+  return parts
+}
+
+function splitParts(parts: TextPart[], length: number): [TextPart[], TextPart[]] {
+  const head: TextPart[] = []
+  const rest: TextPart[] = []
+  for (const part of parts) {
+    const text = part.text.slice(length)
+    if (length > 0) head.push({ ...part, text: part.text.slice(0, length) })
+    if (text) rest.push({ ...part, text: rest.length ? text : text.trimStart() })
+    length = Math.max(0, length - part.text.length)
+  }
+  return [head, rest.filter((part) => part.text)]
+}
+
+// What stands for a post in a list of titles. One without a title begins with
+// its first line or sentence, if that is short enough to be one and more than
+// a link. borrowed tells that a post without words of its own has those of
+// what it quotes.
+export function headline(post: Post): { title: TextPart[]; text: TextPart[]; borrowed?: boolean } {
+  const text = plainText(post)
+  const parts = post.html ? textParts(post.html) : text ? [{ text }] : []
+  if (post.title) return { title: [{ text: post.title }], text: parts }
+  if (!text) {
+    const quote = post.quotes?.[0]
+    if (quote?.preview) {
+      return { title: [{ text: quote.preview.title }], text: quote.preview.description ? [{ text: quote.preview.description }] : [], borrowed: true }
+    }
+    if (quote?.post && !quote.post.deleted) return { title: [], text: [{ text: previewText(quote.post) }], borrowed: true }
+    return { title: [], text: [{ text: previewText(post) }] }
+  }
+  const doc = new DOMParser().parseFromString(post.html ?? '', 'text/html')
+  const line = (doc.body.firstElementChild?.textContent ?? '').trim().split('\n')[0].replace(/\s+/g, ' ')
+  const short = (s: string | undefined) => (s && s.length <= 80 && !/^https?:\S+$/.test(s) ? s : '')
+  const title = short(line) || short(text.match(/^.+?(?:[。！？]|[.!?](?=\s|$))/u)?.[0])
+  if (!title || !text.startsWith(title)) return { title: [], text: parts }
+  const [head, rest] = splitParts(parts, title.length)
+  return { title: head, text: rest }
+}
+
+// The same in one line.
+export function headlineText(post: Post): string {
+  const { title, text } = headline(post)
+  return (title.length ? title : text).map((part) => part.text).join('')
+}
+
+// The picture that stands for a post: its own, or that of what it quotes.
+export function pictureOf(post: Post): string | undefined {
+  return ownPicture(post) ?? post.quotes?.map(quotePicture).find(Boolean)
+}
+
+export function ownPicture(post: Pick<Post, 'media'>): string | undefined {
+  const image = post.media?.find((m) => m.mime.startsWith('image/'))
+  return image && (image.thumbnail ?? image.url)
+}
+
+export function quotePicture(quote: Quote): string | undefined {
+  return (quote.post && ownPicture(quote.post)) ?? quote.preview?.image
 }
 
 // Days such as "2026-12-14", which the server counts in its own time zone.

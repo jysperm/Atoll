@@ -10,10 +10,11 @@ import (
 )
 
 type Profile struct {
-	Domain  string `json:"domain"`
-	Name    string `json:"name"`
-	Summary string `json:"summary"`
-	Avatar  string `json:"avatar,omitempty"`
+	Domain      string `json:"domain"`
+	Name        string `json:"name"`
+	Summary     string `json:"summary"`
+	SummaryHTML string `json:"summary_html,omitempty" jsonschema:"for the owner's site only"`
+	Avatar      string `json:"avatar,omitempty"`
 
 	MovedTo   string   `json:"moved_to,omitempty" jsonschema:"the domain the owner moved to"`
 	MovedFrom []string `json:"moved_from,omitempty" jsonschema:"earlier domains of the owner"`
@@ -47,7 +48,7 @@ func (a *App) Profile(ctx context.Context) Profile {
 
 type ProfileUpdate struct {
 	Name    *string `json:"name,omitempty" jsonschema:"display name"`
-	Summary *string `json:"summary,omitempty" jsonschema:"a short bio, plain text"`
+	Summary *string `json:"summary,omitempty" jsonschema:"a short bio, in Markdown, of which links, mentions, emphasis, inline code and lists are shown"`
 	Avatar  *string `json:"avatar,omitempty" jsonschema:"id of an uploaded image, or an empty string to remove the avatar"`
 
 	MovedTo   *string   `json:"moved_to,omitempty" jsonschema:"the domain the owner moved to, or an empty string to take that back. Followers are told once that domain lists this one as moved_from, and can then follow it themselves; nothing is moved for them, and this domain keeps working."`

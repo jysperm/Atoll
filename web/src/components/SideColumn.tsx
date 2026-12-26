@@ -2,7 +2,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Maximize2, Sparkle, X } from 'lucide-react'
 import { call } from '../lib/api'
-import { displayName, fullTime, groupPath, inGroups, itemPath, previewText, timeAgo, timeSince } from '../lib/format'
+import { displayName, fullTime, groupPath, inGroups, itemPath, plainText, previewText, timeAgo, timeSince } from '../lib/format'
 import { t } from '../lib/i18n'
 import { PostLink, useSidePost } from '../lib/side'
 import type { Group, Post, PostList, Topics } from '../lib/types'
@@ -110,7 +110,7 @@ function YourGroups() {
                     {post && <span className="text-[13px] text-muted">{timeAgo(post.published_at)}</span>}
                   </span>
                   <span className="block truncate text-[13px] text-muted">
-                    {post ? `${displayName(post.author)}: ${previewText(post)}` : group.summary || t.groups.nothingPosted}
+                    {post ? `${displayName(post.author)}: ${previewText(post)}` : plainText({ content: group.summary ?? '', html: group.summary_html }) || t.groups.nothingPosted}
                   </span>
                 </span>
               </Link>

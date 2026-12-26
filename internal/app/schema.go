@@ -455,6 +455,25 @@ ALTER TABLE remote_items ADD COLUMN preview TEXT;
 -- preview column is no longer used.
 ALTER TABLE items DROP COLUMN preview;
 ALTER TABLE remote_items DROP COLUMN preview;
+`, `
+-- Posts the owner chose to show together on their page.
+CREATE TABLE collections (
+  id         TEXT PRIMARY KEY,
+  name       TEXT NOT NULL,
+  summary    TEXT NOT NULL DEFAULT '',
+  layout     TEXT NOT NULL,            -- photos, cards, list, timeline
+  sort       TEXT NOT NULL,            -- manual, newest, oldest
+  position   INTEGER NOT NULL,         -- among the collections
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE collection_items (
+  collection_id TEXT NOT NULL REFERENCES collections (id) ON DELETE CASCADE,
+  item_id       TEXT NOT NULL REFERENCES items (id) ON DELETE CASCADE,
+  position      INTEGER NOT NULL,      -- for the manual order
+  PRIMARY KEY (collection_id, item_id)
+);
+CREATE INDEX collection_items_item ON collection_items (item_id);
 `}
 
 // migrate brings the database at path up to date, after copying it: an older

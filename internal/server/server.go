@@ -78,6 +78,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /profile.json", s.handleProfile)
 	mux.HandleFunc("GET /posts/{id}", s.pageOrData(s.handleItem))
 	mux.HandleFunc("GET /groups/{id}", s.pageOrData(s.handleGroup))
+	mux.HandleFunc("GET /collections.json", s.handleCollections)
+	mux.HandleFunc("GET /collections/{id}", s.pageOrData(s.handleCollection))
 	mux.HandleFunc("POST /webmention", s.handleWebmention)
 	mux.HandleFunc("GET /media/{name}", s.handleMedia)
 

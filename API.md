@@ -18,7 +18,7 @@ Content-Type: application/json
 
 The answer is `200` with the result as JSON. An operation without input takes an empty body.
 
-The same operations are offered to agents as MCP tools at `/mcp`, with the same names and input. The results differ in one way: over HTTP, posts also carry the HTML rendered from their Markdown.
+The same operations are offered to agents as MCP tools at `/mcp`, with the same names and input. The results differ in one way: over HTTP, posts and summaries also carry the HTML rendered from their Markdown.
 
 Only signing in, managing credentials and uploading files have endpoints of their own.
 
@@ -261,12 +261,13 @@ interface Person {
   domain: string
   name?: string
   avatar?: string
-  summary?: string
+  summary?: string        // Markdown, as every summary of a person, group or collection
   profile?: string        // the person's profile page URL, when it is not at /
 }
 
 // A person and how they relate to the owner.
 interface Connection extends Person {
+  summary_html?: string   // in person_lookup: rendered from summary, with simple formatting only
   atoll: boolean          // the domain runs Atoll
   self?: boolean          // this is the owner
   following: boolean
@@ -281,6 +282,7 @@ interface Profile {
   domain: string
   name: string
   summary: string
+  summary_html?: string   // in public_profile and the session
   avatar?: string
   moved_to?: string
   moved_from?: string[]
@@ -329,6 +331,7 @@ interface Group {
   mine: boolean           // the owner runs this group
   name: string
   summary?: string
+  summary_html?: string   // in group_list and group_get
   icon?: string
   visibility: 'public' | 'private'   // private: only members and invited people
                                      // can see that it exists
@@ -343,6 +346,32 @@ interface Group {
 ```
 
 `members` is present when the owner may see the list. Only in the owner's own groups does it include people who are invited or have asked to join.
+
+### Collection
+
+```ts
+// Posts that someone chose to show together on their page.
+interface Collection {
+  url: string
+  owner: Person
+  mine: boolean
+  name: string
+  summary?: string
+  summary_html?: string   // in collection_get
+  layout: 'photos' | 'cards' | 'list' | 'timeline'
+  order?: 'manual' | 'newest' | 'oldest'   // the owner's own only
+  count: number           // posts in it that the owner may see
+  images?: string[]       // for a cover: the first pictures in it,
+  titles?: string[]       // and the titles or opening words of its first posts
+  contains?: boolean      // in collection_list with post: whether that post is in it
+}
+
+interface CollectionPage {
+  collection: Collection
+  posts: Post[]
+  next?: string           // pass as after for the next page
+}
+```
 
 ### Notification
 
@@ -455,7 +484,7 @@ In the tables, `?` marks optional input. Operations without a result answer `{ "
 
 | Operation | Input | Result |
 |---|---|---|
-| `post_create` | `content?`, `type?`, `title?`, `media?`, `refs?`, `audience?`, `to?`, `audience_group?`, `group?`, `published_at?`, `assisted?`, `assisted_by?` | `Post` |
+| `post_create` | `content?`, `type?`, `title?`, `media?`, `refs?`, `audience?`, `to?`, `audience_group?`, `group?`, `published_at?`, `assisted?`, `assisted_by?`, `collections?` | `Post` |
 | `post_update` | `url`, `content?`, `type?`, `title?`, `media?`, `quotes?`, `audience?`, `to?`, `audience_group?`, `assisted?`, `assisted_by?` | `Post` |
 | `quote_preview` | `url` | `Quote`, resolving an Atoll post or web page card before publishing |
 | `post_delete` | `url` | |
@@ -465,6 +494,7 @@ In the tables, `?` marks optional input. Operations without a result answer `{ "
 - `content`: Markdown. `@domain` mentions someone.
 - `media`: ids of uploaded files, in order.
 - `quotes` (on `post_update`): the full new list of quoted URLs, in order; `[]` removes all quotes. Omitted, existing quotes stay.
+- `collections`: URLs of the owner's collections to add the post to.
 - `published_at`: when it was originally written, for importing old content.
 - `assisted`: marks the post as published with the help of AI or automation. `assisted_by` names the tool or model, plain text of at most 64 characters, and adds the mark by itself. In an update, `assisted: false` removes the mark and the name.
 - `audience`: who can see the post:
@@ -554,6 +584,27 @@ A domain can redirect to another one, so `person_lookup` and `follow` may answer
 
 `group_join` and `group_leave` are for other people's groups; the other changes only work on groups the owner runs. `group_join` accepts an invitation or asks to join, and `status` in its result tells whether the owner is in (`active`) or waiting (`requested`). `group_leave` also declines an invitation or withdraws a request.
 
+### Collections
+
+| Operation | Input | Result |
+|---|---|---|
+| `collection_list` | `post?` | `collections`: `Collection[]` of the owner |
+| `collection_get` | `url`, `after?`, `limit?` | `CollectionPage`, also of other people's |
+| `collection_create` | `name`, `summary?`, `layout?`, `order?`, `posts?` | `Collection` |
+| `collection_update` | `url`, `name?`, `summary?`, `layout?`, `order?`, `posts?` | `Collection` |
+| `collection_delete` | `url` | |
+| `collection_add` | `url`, `posts` | `Collection` |
+| `collection_remove` | `url`, `posts` | `Collection` |
+| `collection_arrange` | `collections` | `collections`: `Collection[]` |
+| `person_collections` | `domain` | `collections`: `Collection[]` |
+
+- `posts`: URLs of the owner's own posts, replies and posts in groups included. In `collection_create` and `collection_update` it is the full list, in order; `collection_add` puts new ones on top.
+- `layout` is `list` by default: `photos` is a wall of the pictures, `cards` two columns of cards of equal height, `list` a title, a few lines and a picture for each, `timeline` the posts in full.
+- `order`: `manual`, the default, keeps the order of `posts`. `newest` and `oldest` go by time. Changing back to `manual` without `posts` keeps the order shown until then.
+- `collection_arrange` sets the order of the collections on the owner's page. Those left out of `collections` follow.
+
+A collection has no audience: everyone sees the posts in it that they may see anyway, and it does not exist for someone who may see none. Deleting one leaves the posts as they are.
+
 ### Notifications
 
 | Operation | Input | Result |
@@ -622,3 +673,5 @@ These operations serve visitors of the owner's website. They return only public 
 | `public_thread` | `url` | `Thread` of one of the owner's posts |
 | `public_reactions` | `url` | `reactors`: `Reactor[]` |
 | `public_group` | `slug`, `before?` | `group`: `Group`, `posts`: `Post[]`, `next?`; public groups only |
+| `public_collections` | | `collections`: `Collection[]` with a public post in them |
+| `public_collection` | `id`, `after?` | `CollectionPage` |

@@ -30,11 +30,11 @@ An identity is a host name, such as `alice.example`. Subdomains are identities o
 
 ```json
 {
-  "atoll": 3,
+  "atoll": 4,
   "powered_by": "Atoll (jysperm/Atoll)",
   "domain": "alice.example",
   "name": "Alice",
-  "summary": "Climber, cook, compiler engineer.",
+  "summary": "Climber, cook, [compiler engineer](https://alice.example/work).",
   "avatar": "https://alice.example/media/avatar.jpg"
 }
 ```
@@ -43,6 +43,7 @@ An identity is a host name, such as `alice.example`. Subdomains are identities o
 - `powered_by` names the software implementation, optionally with its version (for example `Atoll/0.2.0`). Other implementations should use their own name rather than copying this one.
 - `domain` must equal the host the document was fetched from.
 - `profile`, optional, is the URL of the owner's profile page on this domain when it is not at `/` (such as `https://alice.example/profile`). It must be on the same domain, and is left out when the profile page is at `/`. Protocol references such as `follow` and `mention` still use `https://{domain}/`.
+- `summary`, optional, is a few lines in Markdown, as in `content_text`. The same goes for the `summary` of a group and of a collection. Readers may show only simple formatting: Atoll shows links, mentions, emphasis, inline code and lists, and of anything else the text.
 - `redirect_to`, `moved_to` and `moved_from`, all optional, name other domains. See Pointing to Another Domain.
 - Unknown members must be ignored. This rule applies to every JSON document in the protocol.
 
@@ -52,7 +53,7 @@ A domain can point to another one in two independent ways.
 
 **`redirect_to`**: use the other domain instead of this one. It applies at the moment a person looks up or adds a domain, for example to follow it or to invite it to a group. The client then continues with the other domain as if that had been entered, and the redirecting domain is not recorded anywhere.
 
-- A domain that does nothing else needs no instance. A static file is enough, and it may leave out `domain`: `{ "atoll": 3, "redirect_to": "alice.example" }`
+- A domain that does nothing else needs no instance. A static file is enough, and it may leave out `domain`: `{ "atoll": 4, "redirect_to": "alice.example" }`
 - Redirects can be chained. A client gives up after a few (Atoll follows five).
 - It does not affect those who already follow the redirecting domain, nor signatures, item ids or group membership.
 
@@ -61,8 +62,8 @@ A domain can point to another one in two independent ways.
 The new domain confirms the move by listing the old one in `moved_from` of its own instance document:
 
 ```json
-{ "atoll": 3, "domain": "old.example", "name": "Alice", "moved_to": "alice.example" }
-{ "atoll": 3, "domain": "alice.example", "name": "Alice", "moved_from": ["old.example"] }
+{ "atoll": 4, "domain": "old.example", "name": "Alice", "moved_to": "alice.example" }
+{ "atoll": 4, "domain": "alice.example", "name": "Alice", "moved_from": ["old.example"] }
 ```
 
 - A move that is not confirmed is ignored. Otherwise a domain could send its followers to someone who has nothing to do with it.
@@ -86,19 +87,23 @@ Every instance serves the protocol at the same fixed paths. They cannot be confi
 | `/posts/{id}.json` | The item itself |
 | `/groups/{slug}` | The page of a group; also the group's URL |
 | `/groups/{slug}.json` | The group document |
+| `/collections.json` | The owner's collections |
+| `/collections/{id}` | The page of a collection; also the collection's URL |
+| `/collections/{id}.json` | The items of a collection |
 | `/webmention` | All notifications |
 | `/discovery/…` | Discovery, optional |
 
-An item or a group has one URL, which is its page. With `.json` added it is its data.
+An item, a group or a collection has one URL, which is its page. With `.json` added it is its data.
 
-When there is no such item or group, or the requester may not see it, the answer to the `.json` address is a `404` with exactly this body, naming the item's id or the last part of the group's URL:
+When there is no such item, group or collection, or the requester may not see it, the answer to the `.json` address is a `404` with exactly this body, naming the id of the item or collection, or the last part of the group's URL:
 
 ```json
 { "error": "item k3v9x0mq7d2a not found" }
 { "error": "group climbing not found" }
+{ "error": "collection 7hq2mz0c4xvd not found" }
 ```
 
-A `404` with any other body says nothing about the item or group. It may come from a proxy in front of an instance that is down.
+A `404` with any other body says nothing about what was asked for. It may come from a proxy in front of an instance that is down.
 
 ### Keys
 
@@ -415,7 +420,7 @@ A group is identified by its URL on its owner's domain, `https://{owner}/groups/
 
 ```json
 {
-  "atoll": 3,
+  "atoll": 4,
   "id": "https://carol.example/groups/climbing",
   "name": "Climbing",
   "summary": "Weekend trips around the bay.",
@@ -451,6 +456,37 @@ A person learns they have been added or removed from the member list itself.
 ### Group Content
 
 A member posts in a group by publishing an item with `group` set. Each member's instance pulls every other member's feed with the `group` parameter. Replies to a group item are posted in the same group.
+
+## Collections
+
+A collection is a selection of the owner's own items, shown together. It has no audience of its own: a requester gets the items in it that they may see, and to someone who may see none of them the collection does not exist. An item posted in a private group is included only for members of that group. Creating or changing a collection sends no Webmention and changes no item.
+
+`GET /collections.json` lists the collections that exist for the requester, in the order the owner gave them:
+
+```json
+{
+  "collections": [
+    {
+      "id": "7hq2mz0c4xvd",
+      "url": "https://alice.example/collections/7hq2mz0c4xvd",
+      "name": "Photography",
+      "summary": "Mostly mountains.",
+      "layout": "photos",
+      "count": 42,
+      "images": ["https://alice.example/media/7f3a.1200.jpg"],
+      "titles": ["The north face at dawn"]
+    }
+  ]
+}
+```
+
+- `id` follows the rules for the id of an item, and the URL is always `https://{domain}/collections/{id}`.
+- `layout` says how the owner wants the items shown: `photos` (a wall of the pictures in them), `cards` (cards of equal size), `list` (a line or two about each) or `timeline` (in full, as on a timeline). A reader treats any other value as `list`.
+- `count`, `images` and `titles` cover the items that the requester may see. The last two are optional and make a cover: a few pictures, and the titles or opening words of the first items.
+
+`GET /collections/{id}.json` returns the items as a JSON Feed, in the order the owner chose, which need not be by time. Its `title` is the name, and the entry above is in `_atoll.collection`. Further pages are in `next_url`, on the same address.
+
+Items read from a collection are not part of the author's feed for the reader: they do not enter a timeline by being looked at.
 
 ## Profile
 

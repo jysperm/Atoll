@@ -11,13 +11,14 @@ import (
 
 type Connection struct {
 	Person
-	Atoll      bool   `json:"atoll" jsonschema:"the domain runs an Atoll instance"`
-	Self       bool   `json:"self,omitempty"`
-	Following  bool   `json:"following" jsonschema:"the owner follows this person"`
-	Silent     bool   `json:"silent,omitempty" jsonschema:"the owner follows them without telling anyone"`
-	FollowsYou bool   `json:"follows_you" jsonschema:"this person has said that they follow the owner"`
-	MovedTo    string `json:"moved_to,omitempty" jsonschema:"the domain this person says they have moved to; following them there is up to the owner"`
-	LastError  string `json:"last_error,omitempty" jsonschema:"why their feed could not be pulled last time, if it failed"`
+	SummaryHTML string `json:"summary_html,omitempty" jsonschema:"in person_lookup only"`
+	Atoll       bool   `json:"atoll" jsonschema:"the domain runs an Atoll instance"`
+	Self        bool   `json:"self,omitempty"`
+	Following   bool   `json:"following" jsonschema:"the owner follows this person"`
+	Silent      bool   `json:"silent,omitempty" jsonschema:"the owner follows them without telling anyone"`
+	FollowsYou  bool   `json:"follows_you" jsonschema:"this person has said that they follow the owner"`
+	MovedTo     string `json:"moved_to,omitempty" jsonschema:"the domain this person says they have moved to; following them there is up to the owner"`
+	LastError   string `json:"last_error,omitempty" jsonschema:"why their feed could not be pulled last time, if it failed"`
 }
 
 func (a *App) follows(ctx context.Context, domain string) bool {
@@ -58,6 +59,7 @@ func (a *App) LookupPerson(ctx context.Context, domain string) (*Connection, err
 		return nil, &Error{Status: 502, Message: "could not reach " + domain}
 	}
 	c := a.connection(ctx, Person{Domain: peer.Domain, Name: peer.Name, Avatar: peer.Avatar, Summary: peer.Summary, Profile: peer.Profile}, peer.Atoll != 0)
+	c.SummaryHTML = a.RenderSummary(ctx, c.Summary)
 	return &c, nil
 }
 

@@ -318,6 +318,77 @@ To follow a topic, ask again from time to time with since. To look around withou
 			return ok, a.LeaveGroup(ctx, in.URL)
 		})
 
+	// --- Collections ---
+
+	type collections struct {
+		Collections []*app.Collection `json:"collections"`
+	}
+	type collectionListInput struct {
+		Post string `json:"post,omitempty" jsonschema:"URL of one of the owner's posts, to learn which collections it is in"`
+	}
+	add(r, "collection_list", "List the owner's collections, in the order they are shown on the owner's page. A collection is posts of the owner's shown together, such as their photography, their articles or their projects, for visitors who want more than the latest posts.",
+		func(ctx context.Context, in collectionListInput) (collections, error) {
+			list, err := a.Collections(ctx, in.Post)
+			return collections{Collections: list}, err
+		}, readOnly())
+
+	type collectionURL struct {
+		URL string `json:"url" jsonschema:"the collection's URL"`
+	}
+	type collectionGetInput struct {
+		collectionURL
+		After string `json:"after,omitempty" jsonschema:"the 'next' value of the previous page"`
+		Limit int    `json:"limit,omitempty" jsonschema:"page size, 30 by default, at most 100; for the owner's own collections"`
+	}
+	add(r, "collection_get", "Get a collection with its posts, in its order. Works for anyone's collection; of other people's, it has the posts that the owner may see.",
+		func(ctx context.Context, in collectionGetInput) (*app.CollectionPage, error) {
+			return a.Collection(ctx, in.URL, in.After, in.Limit)
+		}, readOnly())
+
+	add(r, "collection_create", "Create a collection. It appears on the owner's page at once, and nobody is told. It has no audience of its own: everyone sees the posts in it that they may see anyway, and it does not exist for someone who may see none of them. Its name and summary are visible to everyone who may see one of its posts.",
+		func(ctx context.Context, in app.CollectionInput) (*app.Collection, error) {
+			return a.CreateCollection(ctx, in)
+		})
+
+	add(r, "collection_update", "Change a collection's name, summary, layout or order, or replace its posts. Fields left out are unchanged.",
+		func(ctx context.Context, in app.CollectionUpdate) (*app.Collection, error) {
+			return a.UpdateCollection(ctx, in)
+		})
+
+	add(r, "collection_delete", "Delete a collection. The posts in it stay as they are.",
+		func(ctx context.Context, in collectionURL) (OK, error) {
+			return ok, a.DeleteCollection(ctx, in.URL)
+		}, destructive())
+
+	type collectionPosts struct {
+		collectionURL
+		Posts []string `json:"posts" jsonschema:"URLs of the owner's own posts"`
+	}
+	add(r, "collection_add", "Add posts to a collection. In the manual order they go on top, in the order given; those already in it stay where they are.",
+		func(ctx context.Context, in collectionPosts) (*app.Collection, error) {
+			return a.AddToCollection(ctx, in.URL, in.Posts)
+		})
+
+	add(r, "collection_remove", "Take posts out of a collection. The posts themselves stay as they are.",
+		func(ctx context.Context, in collectionPosts) (*app.Collection, error) {
+			return a.RemoveFromCollection(ctx, in.URL, in.Posts)
+		})
+
+	type collectionOrder struct {
+		Collections []string `json:"collections" jsonschema:"URLs of the owner's collections, in order; those left out follow"`
+	}
+	add(r, "collection_arrange", "Set the order in which the owner's collections are shown on their page.",
+		func(ctx context.Context, in collectionOrder) (collections, error) {
+			list, err := a.ArrangeCollections(ctx, in.Collections)
+			return collections{Collections: list}, err
+		})
+
+	add(r, "person_collections", "List the collections a person shows on their page, as far as the owner may see them.",
+		func(ctx context.Context, in domainInput) (collections, error) {
+			list, err := a.PersonCollections(ctx, in.Domain)
+			return collections{Collections: list}, err
+		}, readOnly())
+
 	// --- Notifications ---
 
 	type notificationsInput struct {
@@ -467,6 +538,7 @@ People are counted by the domains that signed the requests. Posts are often read
 			if err != nil {
 				return publicProfile{}, err
 			}
+			profile.SummaryHTML = a.RenderSummary(ctx, profile.Summary)
 			return publicProfile{Profile: profile, Details: a.PublicDetails(ctx), FollowCounts: *counts, FeedURL: a.BaseURL() + "/feed.json"}, nil
 		}, public())
 
@@ -506,6 +578,21 @@ People are counted by the domains that signed the requests. Posts are often read
 	add(r, "public_group", "",
 		func(ctx context.Context, in publicGroupInput) (*app.PublicGroup, error) {
 			return a.PublicGroup(ctx, in.Slug, in.Before)
+		}, public())
+
+	add(r, "public_collections", "",
+		func(ctx context.Context, _ none) (collections, error) {
+			list, err := a.PublicCollections(ctx)
+			return collections{Collections: list}, err
+		}, public())
+
+	type publicCollectionInput struct {
+		ID    string `json:"id"`
+		After string `json:"after,omitempty"`
+	}
+	add(r, "public_collection", "",
+		func(ctx context.Context, in publicCollectionInput) (*app.CollectionPage, error) {
+			return a.PublicCollection(ctx, in.ID, in.After, 0)
 		}, public())
 
 	return r

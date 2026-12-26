@@ -10,7 +10,7 @@ import (
 const (
 	// Version is that of the protocol, not of the program. It goes up whenever
 	// older versions could not fully show or handle what this one sends.
-	Version         = 3
+	Version         = 4
 	JSONFeedVersion = "https://jsonfeed.org/version/1.1"
 
 	FeedContentType = "application/feed+json"
@@ -79,13 +79,15 @@ type Error struct {
 	Error string `json:"error"`
 }
 
-// NotFound is the error text of a 404 for the data of an item or a group, given
+// NotFound is the error text of a 404 for the data of an item, a group or a collection, given
 // the path it was asked for at. The protocol fixes it, because it tells an
 // instance's 404 from that of a proxy in front of it.
 func NotFound(path string) string {
 	kind := "item"
 	if strings.HasPrefix(path, "/groups/") {
 		kind = "group"
+	} else if strings.HasPrefix(path, "/collections/") {
+		kind = "collection"
 	}
 	id := strings.TrimSuffix(path[strings.LastIndex(path, "/")+1:], ".json")
 	return kind + " " + id + " not found"
@@ -101,6 +103,31 @@ type Feed struct {
 	NextURL     string   `json:"next_url,omitempty"`
 	Authors     []Author `json:"authors,omitempty"`
 	Items       []Item   `json:"items"`
+
+	Atoll *FeedMeta `json:"_atoll,omitempty"`
+}
+
+// FeedMeta says that a feed is a collection, whose items are in the order its
+// owner gave them.
+type FeedMeta struct {
+	Collection *Collection `json:"collection,omitempty"`
+}
+
+type Collections struct {
+	Collections []Collection `json:"collections"`
+}
+
+// Collection is what is said of a collection where its items are not listed.
+type Collection struct {
+	ID      string `json:"id"`
+	URL     string `json:"url,omitempty"`
+	Name    string `json:"name"`
+	Summary string `json:"summary,omitempty"`
+	Layout  string `json:"layout,omitempty"`
+	// Of the items that the requester may see, as are the two below.
+	Count  int      `json:"count"`
+	Images []string `json:"images,omitempty"`
+	Titles []string `json:"titles,omitempty"`
 }
 
 type Author struct {
