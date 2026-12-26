@@ -96,16 +96,18 @@ const ownColumns = `i.id, i.type, i.title, i.content, i.audience, i.audience_gro
 // loadOwn loads the owner's items matching a condition on "items i". Of a
 // deleted one it gives the marker only, without the content still stored.
 func (a *App) loadOwn(ctx context.Context, tail string, args ...any) ([]*Post, error) {
-	rows, err := a.db.QueryContext(ctx, `SELECT `+ownColumns+` FROM items i `+tail, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
+	// Not while the rows are open: they hold a connection, and reads that wait
+	// for a second one can block each other for good.
 	profile := a.Profile(ctx)
 	author := Person{Domain: profile.Domain, Name: profile.Name, Avatar: profile.Avatar}
 	if a.cfg.ProfilePath != "/" {
 		author.Profile = a.cfg.ProfileURL()
 	}
+	rows, err := a.db.QueryContext(ctx, `SELECT `+ownColumns+` FROM items i `+tail, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
 	var posts []*Post
 	byLocal := map[string]*Post{}
 	var localIDs []string
