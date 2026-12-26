@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/jysperm/Atoll/internal/wire"
@@ -118,7 +119,14 @@ func waitBriefly(ctx context.Context, done <-chan struct{}) {
 // checked is what came of asking for an item that someone else's list names.
 type checked struct {
 	confirmed bool
-	content   string
+	// Neither confirmed nor denied: the instance that knows gave no answer.
+	unanswered bool
+	content    string
+}
+
+type denial struct {
+	at         time.Time
+	unanswered bool
 }
 
 // checkListed asks for the items, reactions or follows, that a list on
@@ -159,14 +167,16 @@ func (a *App) checkListed(ctx context.Context, rel, target string, urls []string
 			a.parallel(due, func(u string) {
 				// Follows are public: whoever is on a list need not learn
 				// who looked at it.
-				a.fetchItems(ctx, []string{u}, rel != wire.RelFollow)
+				_, err := a.fetchFromPeer(ctx, a.hostOf(u), u, rel != wire.RelFollow)
+				var permanent errPermanent
+				unanswered := err != nil && !errors.Is(err, ErrNotFound) && !errors.As(err, &permanent)
 				found, _ := confirmed(ctx)
 				a.askedMu.Lock()
 				defer a.askedMu.Unlock()
 				if _, ok := found[u]; ok {
 					delete(a.denied, u)
 				} else {
-					a.denied[u] = a.now()
+					a.denied[u] = denial{at: a.now(), unanswered: unanswered}
 				}
 			})
 		}))
@@ -175,16 +185,16 @@ func (a *App) checkListed(ctx context.Context, rel, target string, urls []string
 	found, _ := confirmed(ctx)
 	a.askedMu.Lock()
 	defer a.askedMu.Unlock()
-	for u, t := range a.denied {
-		if a.now().Sub(t) >= time.Hour {
+	for u, d := range a.denied {
+		if a.now().Sub(d.at) >= time.Hour {
 			delete(a.denied, u)
 		}
 	}
 	for _, u := range urls {
 		if content, ok := found[u]; ok {
 			out[u] = checked{confirmed: true, content: content}
-		} else if _, denied := a.denied[u]; denied {
-			out[u] = checked{}
+		} else if d, denied := a.denied[u]; denied {
+			out[u] = checked{unanswered: d.unanswered}
 		}
 	}
 	return out

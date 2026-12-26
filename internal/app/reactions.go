@@ -38,7 +38,8 @@ type Reactor struct {
 	Emoji   string `json:"emoji"`
 	Private bool   `json:"private,omitempty" jsonschema:"only the owner can see this reaction"`
 	// The author's instance says so, but the person's own does not.
-	Unconfirmed bool `json:"unconfirmed,omitempty" jsonschema:"this person's own instance did not confirm the reaction, so it may have been taken back or never existed"`
+	Unconfirmed  bool `json:"unconfirmed,omitempty" jsonschema:"verification failed: this person's own instance does not have the reaction, so it was taken back or never existed"`
+	Unverifiable bool `json:"unverifiable,omitempty" jsonschema:"this person's own instance could not be reached to verify the reaction"`
 }
 
 type ReactInput struct {
@@ -411,7 +412,7 @@ func (a *App) Reactors(ctx context.Context, id string) ([]Reactor, error) {
 		}
 		reactor := Reactor{Person: Person{Domain: a.hostOf(r.URL)}, Emoji: r.Emoji}
 		if c, ok := found[r.URL]; ok {
-			reactor.Unconfirmed = !c.confirmed
+			reactor.Unconfirmed, reactor.Unverifiable = !c.confirmed && !c.unanswered, c.unanswered
 			if c.confirmed {
 				reactor.Emoji = c.content
 			}

@@ -129,10 +129,11 @@ type FollowCounts struct {
 	Following     int  `json:"following" jsonschema:"how many people they follow, according to themselves"`
 	Followers     int  `json:"followers"`
 	ShowFollowing bool `json:"show_following" jsonschema:"whom they follow can be listed, not only counted"`
+	Groups        int  `json:"groups" jsonschema:"how many groups they are in, 0 if they do not show it. Of private ones, only those the owner is in too are counted."`
 }
 
-// FollowCounts tells how many people someone follows and is followed by, as
-// far as everyone can know.
+// FollowCounts tells how many people someone follows and is followed by, and
+// how many groups they are in, as far as everyone can know.
 func (a *App) FollowCounts(ctx context.Context, domain string) (*FollowCounts, error) {
 	domain, err := a.NormalizeDomain(domain)
 	if err != nil {
@@ -143,20 +144,27 @@ func (a *App) FollowCounts(ctx context.Context, domain string) (*FollowCounts, e
 	docs := [2]*wire.Follows{}
 	errs := [2]error{}
 	lists := []string{ListFollowing, ListFollowers}
-	a.parallel(lists, func(list string) {
+	var groups []string
+	a.parallel(append(lists, "groups"), func(list string) {
+		if list == "groups" {
+			// The other numbers are of use without this one.
+			groups, _ = a.groupsShownBy(ctx, domain)
+			return
+		}
 		i := slices.Index(lists, list)
 		docs[i], errs[i] = a.followsOf(ctx, domain, list, "")
 	})
 	if err := errors.Join(errs[:]...); err != nil {
 		return nil, errs[slices.IndexFunc(errs[:], func(e error) bool { return e != nil })]
 	}
-	return &FollowCounts{Following: docs[0].Total, Followers: docs[1].Total, ShowFollowing: len(docs[0].Items) > 0}, nil
+	return &FollowCounts{Following: docs[0].Total, Followers: docs[1].Total, ShowFollowing: len(docs[0].Items) > 0, Groups: len(groups)}, nil
 }
 
 type ListedPerson struct {
 	Person
 	// The person's instance lists them, but their own does not agree.
-	Unconfirmed bool `json:"unconfirmed,omitempty" jsonschema:"this person's own instance did not confirm that they follow, so they may have stopped or never did"`
+	Unconfirmed  bool `json:"unconfirmed,omitempty" jsonschema:"verification failed: this person's own instance does not say that they follow, so they stopped or never did"`
+	Unverifiable bool `json:"unverifiable,omitempty" jsonschema:"this person's own instance could not be reached to verify that they follow"`
 }
 
 type FollowList struct {
@@ -182,23 +190,21 @@ func (a *App) PersonFollows(ctx context.Context, domain, list, before string) (*
 	if err != nil {
 		return nil, err
 	}
-	unconfirmed := map[string]bool{}
+	found := map[string]checked{}
 	if list == ListFollowers {
 		urls := make([]string, len(doc.Items))
 		for i, f := range doc.Items {
 			urls[i] = f.URL
 		}
-		found := a.checkListed(ctx, wire.RelFollow, a.homeOf(domain), urls)
+		found = a.checkListed(ctx, wire.RelFollow, a.homeOf(domain), urls)
 		for _, f := range doc.Items {
-			c, asked := found[f.URL]
-			unconfirmed[f.Domain] = asked && !c.confirmed
 			if a.isSelf(f.Domain) {
 				_, err := a.OwnPost(ctx, f.URL)
-				unconfirmed[f.Domain] = errors.Is(err, ErrNotFound)
+				found[f.URL] = checked{confirmed: !errors.Is(err, ErrNotFound)}
 			}
 		}
 	}
-	return a.followList(ctx, doc, unconfirmed, true)
+	return a.followList(ctx, doc, found, true)
 }
 
 // PublicFollows is the same about the owner.
@@ -210,7 +216,7 @@ func (a *App) PublicFollows(ctx context.Context, list, before string) (*FollowLi
 	return a.followList(ctx, doc, nil, false)
 }
 
-func (a *App) followList(ctx context.Context, doc *wire.Follows, unconfirmed map[string]bool, fetchNames bool) (*FollowList, error) {
+func (a *App) followList(ctx context.Context, doc *wire.Follows, found map[string]checked, fetchNames bool) (*FollowList, error) {
 	domains := make([]string, len(doc.Items))
 	for i, f := range doc.Items {
 		domains[i] = f.Domain
@@ -223,8 +229,9 @@ func (a *App) followList(ctx context.Context, doc *wire.Follows, unconfirmed map
 		return nil, err
 	}
 	out := &FollowList{Total: doc.Total, People: []ListedPerson{}, Next: doc.NextURL}
-	for _, d := range domains {
-		out.People = append(out.People, ListedPerson{Person: people[d], Unconfirmed: unconfirmed[d]})
+	for _, f := range doc.Items {
+		c, asked := found[f.URL]
+		out.People = append(out.People, ListedPerson{Person: people[f.Domain], Unconfirmed: asked && !c.confirmed && !c.unanswered, Unverifiable: c.unanswered})
 	}
 	return out, nil
 }

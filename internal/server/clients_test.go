@@ -504,9 +504,15 @@ func TestPagesDoNotLeakRestrictedContent(t *testing.T) {
 	}
 
 	// The copy follows the tab the interface shows.
-	_, groups := alice.call(t, "GET", "/?tab=groups", nil, "")
-	if strings.Contains(home, "said in a group") || !strings.Contains(groups, "said in a group") || strings.Contains(groups, "public greeting") {
+	_, replies := bob.call(t, "GET", "/?tab=replies", nil, "")
+	_, posts := bob.call(t, "GET", "/", nil, "")
+	if !strings.Contains(replies, "hello back") || strings.Contains(posts, "hello back") {
 		t.Error("the copy of the home page does not follow its tab")
+	}
+	// What is posted in groups is not on it, also where that had a tab before.
+	_, groups := alice.call(t, "GET", "/?tab=groups", nil, "")
+	if strings.Contains(home, "said in a group") || strings.Contains(groups, "said in a group") {
+		t.Error("the copy of the home page has a post from a group")
 	}
 }
 

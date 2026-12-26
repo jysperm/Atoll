@@ -487,12 +487,7 @@ func (a *App) fetchItems(ctx context.Context, ids []string, signed bool) map[str
 		if domain == "" || a.isSelf(domain) {
 			return
 		}
-		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-		defer cancel()
-		if peer, err := a.peer(ctx, domain, peerDocMaxAge); err != nil || peer.Atoll == 0 {
-			return
-		}
-		item, err := a.fetchItemAs(ctx, domain, id, signed)
+		item, err := a.fetchFromPeer(ctx, domain, id, signed)
 		if err != nil {
 			return
 		}
@@ -501,6 +496,21 @@ func (a *App) fetchItems(ctx context.Context, ids []string, signed bool) map[str
 		out[id] = item
 	})
 	return out
+}
+
+// fetchFromPeer gets an item from a domain that need not run Atoll, in which
+// case there is none.
+func (a *App) fetchFromPeer(ctx context.Context, domain, id string, signed bool) (*wire.Item, error) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	peer, err := a.peer(ctx, domain, peerDocMaxAge)
+	if err != nil {
+		return nil, err
+	}
+	if peer.Atoll == 0 {
+		return nil, ErrNotFound
+	}
+	return a.fetchItemAs(ctx, domain, id, signed)
 }
 
 func clip(s string, n int) string {

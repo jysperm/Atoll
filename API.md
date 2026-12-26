@@ -135,7 +135,8 @@ interface Post {
   refs?: { rel: 'reply' | 'quote' | 'mention', url: string }[]
   visibility: 'public' | 'restricted'
   audience?: Audience     // who exactly can see it; the owner's own posts only
-  group?: { url: string, name?: string }   // the group it is posted in
+  group?: { url: string, name?: string, member?: boolean }   // the group it is posted in, and whether
+                          // the owner is a member; only members can reply
   assisted?: boolean      // its author marked it as published with the help of AI or automation
   assisted_by?: string    // what helped, as the author named it
   published_at: string
@@ -167,7 +168,8 @@ interface Reactor {
   person: Person
   emoji: string
   private?: boolean       // only the owner can see this reaction
-  unconfirmed?: boolean   // the person's own instance did not confirm it
+  unconfirmed?: boolean   // verification failed: the person's own instance does not have it
+  unverifiable?: boolean  // their instance could not be reached
 }
 
 // What the owner's agent noted about a post.
@@ -206,7 +208,7 @@ interface QuotedPost {
   html?: string
   media?: Media[]
   visibility: 'public' | 'restricted'
-  group?: { url: string, name?: string }
+  group?: { url: string, name?: string, member?: boolean }
   published_at: string
   deleted?: boolean
 }
@@ -287,6 +289,7 @@ interface Profile {
   moved_to?: string
   moved_from?: string[]
   show_following?: boolean // everyone can see whom they follow
+  show_groups?: boolean    // everyone can see which public groups they are in
 }
 
 // One of the owner's profile details. See "Profile" in PROTOCOL.md for the fields.
@@ -313,11 +316,21 @@ interface FollowCounts {
   following: number
   followers: number
   show_following: boolean  // whom they follow can be listed
+  groups: number           // groups they show that they are in; private ones only if the owner is too
+}
+
+// A group someone shows that they are in.
+interface ListedGroup extends Group {
+  unconfirmed?: boolean    // verification failed: the group's list of members does not have them
+  unverifiable?: boolean   // the list is not public or could not be had
 }
 
 interface FollowList {
   total: number
-  people: (Person & { unconfirmed?: boolean })[] // their own instance did not confirm that they follow
+  people: (Person & {
+    unconfirmed?: boolean  // verification failed: their own instance does not say that they follow
+    unverifiable?: boolean // their instance could not be reached
+  })[]
   next?: string
 }
 ```
@@ -510,7 +523,7 @@ In the tables, `?` marks optional input. Operations without a result answer `{ "
 { "content": "Where was that?", "refs": [{ "rel": "reply", "url": "https://bob.example/posts/x3n8v5t2r6yc" }] }
 ```
 
-Without an audience of its own, a reply goes to the same circle as the post it replies to.
+Without an audience of its own, a reply goes to the same circle as the post it replies to. In a group only members can reply.
 
 **Reactions**: the owner has one reaction per post, so a new one replaces the old one and an empty `emoji` takes it back. Only the post's author sees who reacted, unless `public` is set; a public reaction also brings the post to the owner's followers.
 
@@ -543,7 +556,7 @@ It stores a file from the web address in `url`, or a small one given in `data` a
 | Operation | Input | Result |
 |---|---|---|
 | `profile_get` | | `Profile` |
-| `profile_update` | `name?`, `summary?`, `avatar?`, `moved_to?`, `moved_from?`, `show_following?` | `Profile` |
+| `profile_update` | `name?`, `summary?`, `avatar?`, `moved_to?`, `moved_from?`, `show_following?`, `show_groups?` | `Profile` |
 | `profile_details_get` | | `details`: `Detail[]` |
 | `profile_details_set` | `details`: `Detail[]` | `details`: `Detail[]` |
 | `person_lookup` | `domain` | `Connection` |
@@ -555,6 +568,7 @@ It stores a file from the web address in `url`, or a small one given in `data` a
 | `person_counts` | `domain` | `FollowCounts` |
 | `person_followers` | `domain`, `before?` | `FollowList` |
 | `person_following` | `domain`, `before?` | `FollowList`, empty unless they show it |
+| `person_groups` | `domain` | `groups`: `ListedGroup[]`, the public groups they are in, and the private ones the owner is in too; empty unless they show it |
 
 - `silent`: follow without telling anyone. Otherwise the person is told and everyone can see it. For someone already followed, `true` or `false` changes between the two, and leaving it out changes nothing.
 - `following_list` and `followers_list` are about the owner and include silent follows of their own; the `person_` operations tell what is public about anyone.
@@ -669,7 +683,8 @@ These operations serve visitors of the owner's website. They return only public 
 |---|---|---|
 | `public_profile` | | `profile`: `Profile`, `details?`: `PersonDetail[]` (the public ones), `feed_url`, and the members of `FollowCounts` |
 | `public_followers`, `public_following` | `before?` | `FollowList` |
-| `public_timeline` | `only?`, `before?`, `limit?` | `PostList` |
+| `public_groups` | | `groups`: `Group[]` the owner shows |
+| `public_timeline` | `only?`, `before?`, `limit?` | `PostList`, without what is posted in groups |
 | `public_thread` | `url` | `Thread` of one of the owner's posts |
 | `public_reactions` | `url` | `reactors`: `Reactor[]` |
 | `public_group` | `slug`, `before?` | `group`: `Group`, `posts`: `Post[]`, `next?`; public groups only |

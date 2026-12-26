@@ -47,17 +47,18 @@ function ProfileSection() {
   const [name, setName] = useState(viewer.profile.name)
   const [summary, setSummary] = useState(viewer.profile.summary)
   const [showFollowing, setShowFollowing] = useState(!!viewer.profile.show_following)
+  const [showGroups, setShowGroups] = useState(!!viewer.profile.show_groups)
   const [avatar, setAvatar] = useState<{ id: string; url: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [error, setError] = useState('')
 
-  const changed = name !== viewer.profile.name || summary !== viewer.profile.summary || showFollowing !== !!viewer.profile.show_following || avatar !== null
+  const changed = name !== viewer.profile.name || summary !== viewer.profile.summary || showFollowing !== !!viewer.profile.show_following || showGroups !== !!viewer.profile.show_groups || avatar !== null
   const save = async () => {
     setBusy(true)
     setError('')
     try {
-      await call<Profile>('profile_update', { name: name.trim(), summary: summary.trim(), show_following: showFollowing, ...(avatar ? { avatar: avatar.id } : {}) })
+      await call<Profile>('profile_update', { name: name.trim(), summary: summary.trim(), show_following: showFollowing, show_groups: showGroups, ...(avatar ? { avatar: avatar.id } : {}) })
       setAvatar(null)
       await Promise.all([client.invalidateQueries({ queryKey: ['session'] }), client.invalidateQueries({ queryKey: ['public'] })])
       toast(t.settings.profileSaved)
@@ -111,6 +112,13 @@ function ProfileSection() {
             <span>
               <span className="block text-sm font-medium">{t.settings.showFollowing}</span>
               <span className="block text-[13px] text-muted">{t.settings.showFollowingHint}</span>
+            </span>
+          </label>
+          <label className="flex cursor-pointer items-start gap-3">
+            <input type="checkbox" className="mt-1 accent-(--color-accent)" checked={showGroups} onChange={(event) => setShowGroups(event.target.checked)} />
+            <span>
+              <span className="block text-sm font-medium">{t.settings.showGroups}</span>
+              <span className="block text-[13px] text-muted">{t.settings.showGroupsHint}</span>
             </span>
           </label>
           <ErrorNote>{error}</ErrorNote>

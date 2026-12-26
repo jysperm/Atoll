@@ -20,6 +20,8 @@ type Person struct {
 type GroupRef struct {
 	URL  string `json:"url"`
 	Name string `json:"name,omitempty"`
+	// Only members can reply to what is posted in a group.
+	Member bool `json:"member,omitempty" jsonschema:"the owner is a member, and can post and reply in it"`
 }
 
 type Audience struct {
@@ -324,12 +326,15 @@ func (a *App) decorate(ctx context.Context, posts []*Post) error {
 		for u := range groups {
 			urls = append(urls, u)
 		}
-		err := a.each(ctx, `SELECT url, name FROM groups WHERE url IN (`+placeholders(len(urls))+`)`, anys(urls), func(s scanner) error {
-			var u, name string
-			if err := s.Scan(&u, &name); err != nil {
+		memberOf := map[string]bool{}
+		err := a.each(ctx, `SELECT url, name, status FROM groups WHERE url IN (`+placeholders(len(urls))+`)`, anys(urls), func(s scanner) error {
+			var u, name, status string
+			if err := s.Scan(&u, &name, &status); err != nil {
 				return err
 			}
 			groups[u] = name
+			// Not for visitors, who may not know.
+			memberOf[u] = status == statusActive && ctx.Value(publicOnlyKey{}) == nil
 			return nil
 		})
 		if err != nil {
@@ -337,7 +342,7 @@ func (a *App) decorate(ctx context.Context, posts []*Post) error {
 		}
 		for _, p := range posts {
 			if p.Group != nil {
-				p.Group.Name = groups[p.Group.URL]
+				p.Group.Name, p.Group.Member = groups[p.Group.URL], memberOf[p.Group.URL]
 			}
 		}
 	}

@@ -483,13 +483,10 @@ func (a *App) stacksFor(ctx context.Context, ids []string) (map[string]*Stack, e
 }
 
 // PublicTimeline is what a visitor sees on the owner's site: the owner's
-// public content. Posts in a group are shown while its feed is open to anyone
-// (see servesGroupTo): they stay public when the group is made private later,
-// and listing them would give the group away.
+// public content outside groups.
 func (a *App) PublicTimeline(ctx context.Context, only, before string, limit int) (*PostList, error) {
 	ctx = withPublicOnly(ctx)
-	out, err := a.ownPosts(ctx, `i.deleted_at IS NULL AND i.listed = 1 AND i.audience = 'public'
-		AND (i.group_url = '' OR i.group_url IN (SELECT url FROM groups WHERE status = 'active' AND visibility = 'public'))`, only, before, limit)
+	out, err := a.ownPosts(ctx, `i.deleted_at IS NULL AND i.listed = 1 AND i.audience = 'public' AND i.group_url = ''`, only, before, limit)
 	if err != nil {
 		return nil, err
 	}

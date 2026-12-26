@@ -271,23 +271,34 @@ export function FocusPost({ post, onReply, menuItems, onDeleted }: { post: Post;
   )
 }
 
+// Only members can reply to what is posted in a group.
+export const canReply = (post: Post) => !post.group || !!post.group.member
+
 function PostActions({ post, focus, onReply, className }: { post: Post; focus?: boolean; onReply: () => void; className?: string }) {
   const viewer = useViewer()
   const replies = post.counts?.replies ?? 0
+  // Without a count it is a circle; the margins take the width of a digit, so what follows lines up from post to post.
+  const shape = cx('inline-flex h-8 items-center rounded-full text-[13px] tabular-nums', replies ? 'min-w-12 gap-1.5 px-2' : 'mr-[15px] ml-px w-8 justify-center')
   if (!viewer.owner && !replies && !post.counts?.reactions?.length) return null
   return (
     <div className={cx('flex flex-wrap items-center gap-x-1.5 gap-y-1', (viewer.owner || replies > 0) && '-ml-2', className)}>
-      {viewer.owner ? (
+      {viewer.owner && post.group && !canReply(post) ? (
+        <Explained
+          text={t.post.onlyMembersReply(groupName(post.group))}
+          label={`${replies ? t.post.replySoFar(replies) : t.post.reply}. ${t.post.onlyMembersReply(groupName(post.group))}`}
+          aria-disabled
+          className={cx(shape, 'cursor-default text-muted/50')}
+        >
+          <MessageCircle className="size-[18px]" />
+          {replies || ''}
+        </Explained>
+      ) : viewer.owner ? (
         <button
           type="button"
           aria-label={replies ? t.post.replySoFar(replies) : t.post.reply}
           title={t.post.reply}
           onClick={onReply}
-          // Without a count it is a circle; the margins take the width of a digit, so what follows lines up from post to post.
-          className={cx(
-            'inline-flex h-8 items-center rounded-full text-[13px] text-muted tabular-nums transition-colors hover:bg-accent-soft hover:text-accent',
-            replies ? 'min-w-12 gap-1.5 px-2' : 'mr-[15px] ml-px w-8 justify-center',
-          )}
+          className={cx(shape, 'text-muted transition-colors hover:bg-accent-soft hover:text-accent')}
         >
           <MessageCircle className="size-[18px]" />
           {replies || ''}
@@ -375,12 +386,21 @@ const assistedLabel = (post: Post) => (post.assisted_by ? t.assisted.by(post.ass
 // enough. The name shows on hover, sooner than a title would, or on a tap,
 // where there is no hover.
 function AssistedMark({ post }: { post: Post }) {
+  if (!post.assisted) return null
+  const label = assistedLabel(post)
+  return (
+    <Explained text={label} label={label} className="inline-flex shrink-0 text-muted hover:text-ink">
+      <Bot className="size-3.5" />
+    </Explained>
+  )
+}
+
+// Something that does nothing but say what it means, when pointed at or tapped.
+function Explained({ text, label, className, children, ...rest }: { text: string; label: string; className: string; children: ReactNode; 'aria-disabled'?: boolean }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
   const [tapped, setTapped] = useState(false)
   const timer = useRef(0)
   useEffect(() => () => window.clearTimeout(timer.current), [])
-  if (!post.assisted) return null
-  const label = assistedLabel(post)
   const close = () => {
     window.clearTimeout(timer.current)
     setAnchor(null)
@@ -390,6 +410,7 @@ function AssistedMark({ post }: { post: Post }) {
     <button
       type="button"
       aria-label={label}
+      {...rest}
       onPointerEnter={(event) => {
         if (event.pointerType !== 'mouse') return
         const el = event.currentTarget
@@ -401,12 +422,12 @@ function AssistedMark({ post }: { post: Post }) {
         setAnchor(event.currentTarget)
         setTapped(true)
       }}
-      className="inline-flex shrink-0 text-muted hover:text-ink"
+      className={className}
     >
-      <Bot className="size-3.5" />
+      {children}
       {anchor && (
         <Popover anchor={anchor} align="center" onClose={tapped ? close : undefined} className="max-w-64 px-3 py-1.5 text-[13px] text-ink">
-          {label}
+          {text}
         </Popover>
       )}
     </button>

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -212,8 +213,8 @@ func TestPublicGroupWithRequests(t *testing.T) {
 	}
 }
 
-// What someone posts in groups is listed apart on their profile: visitors see
-// public groups, other people on their own instance the groups they share.
+// What someone posts in groups is listed apart: the owner sees all of it,
+// other people on their own instance the groups they share, visitors nothing.
 func TestGroupPostsOnProfiles(t *testing.T) {
 	w := newWorld(t, "alice", "bob", "carol")
 	alice, bob, carol := w.get("alice"), w.get("bob"), w.get("carol")
@@ -258,19 +259,196 @@ func TestGroupPostsOnProfiles(t *testing.T) {
 	lists(own(""), all...)
 	lists(visitor("posts"), "outside")
 	lists(visitor("replies"))
-	lists(visitor("groups"), "in open", "reply in open")
+	lists(visitor("groups"))
+	lists(visitor(""), "outside")
 	for _, in := range []*instance{alice, bob} {
 		lists(person(in, false), "outside")
 		lists(person(in, true), "in open", "in closed", "reply in open")
 	}
 	lists(person(carol, true))
 
-	private := "private"
-	must[*app.Group](t)(alice.app.UpdateGroup(ctx, app.GroupUpdate{URL: open.URL, Visibility: &private}))
-	w.advance(time.Hour)
+	// Without bob's instance, what is kept of the shared groups remains.
+	delete(w.hosts, "bob.test")
+	lists(person(alice, true), "in open", "in closed", "reply in open")
+}
+
+// Whoever is not in a group cannot reply in it, whatever their instance lets
+// them do.
+func TestRepliesFromOutsideAGroupAreNotTaken(t *testing.T) {
+	w := newWorld(t, "alice", "bob", "carol", "dave")
+	alice, bob, carol, dave := w.get("alice"), w.get("bob"), w.get("carol"), w.get("dave")
+	g := must[*app.Group](t)(alice.app.CreateGroup(ctx, app.GroupInput{Slug: "open", Name: "Open", Visibility: "public"}))
+	check(t, alice.app.InviteToGroup(ctx, g.URL, "bob.test"))
+	check(t, alice.app.InviteToGroup(ctx, g.URL, "dave.test"))
 	w.settle()
-	lists(visitor("groups"))
-	lists(own("groups"), "in open", "in closed", "reply in open")
+	must[*app.Group](t)(bob.app.JoinGroup(ctx, g.URL))
+	w.settle()
+	byBob := publish(t, bob, app.PostInput{Content: "by bob", Group: g.URL})
+	byAlice := publish(t, alice, app.PostInput{Content: "by alice", Group: g.URL})
+	apart := publish(t, bob, app.PostInput{Content: "in no group"})
+
+	if _, err := carol.app.CreatePost(ctx, app.PostInput{Content: "x", Refs: []wire.Ref{{Rel: "reply", URL: byBob}}}); err == nil {
+		t.Error("carol replied to a post her instance had not seen")
+	}
+
+	// An instance that knows no such rule: what Carol quotes, it calls replies.
+	real := w.hosts["carol.test"]
+	w.hosts["carol.test"] = http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		rec := httptest.NewRecorder()
+		real.ServeHTTP(rec, r)
+		for k, v := range rec.Header() {
+			if k != "Content-Length" {
+				rw.Header()[k] = v
+			}
+		}
+		rw.WriteHeader(rec.Code)
+		io.WriteString(rw, strings.ReplaceAll(rec.Body.String(), `"rel":"quote"`, `"rel":"reply"`))
+	})
+	for _, target := range []string{byBob, byAlice, apart} {
+		publish(t, carol, app.PostInput{Content: "from outside", Refs: []wire.Ref{{Rel: "quote", URL: target}}})
+	}
+	publish(t, carol, app.PostInput{Content: "hello @bob.test", Refs: []wire.Ref{{Rel: "quote", URL: byBob}}})
+	w.settle()
+
+	replies := func(in *instance, target string) int {
+		t.Helper()
+		return len(must[*app.Thread](t)(in.app.Thread(ctx, target)).Replies)
+	}
+	if !must[*app.Thread](t)(alice.app.Thread(ctx, byAlice)).Post.Group.Member || must[*app.Thread](t)(carol.app.Thread(ctx, byAlice)).Post.Group.Member ||
+		must[*app.Thread](t)(alice.app.PublicThread(ctx, byAlice)).Post.Group.Member {
+		t.Error("whether the reader is a member is told wrongly, or told to visitors")
+	}
+	if n := replies(bob, byBob) + replies(alice, byAlice); n != 0 {
+		t.Errorf("%d replies from outside the group were taken", n)
+	}
+	if n := replies(bob, apart); n != 1 {
+		t.Errorf("a post in no group has %d replies, want 1", n)
+	}
+	kinds := func(in *instance) (list []string) {
+		for _, n := range must[*app.NotificationList](t)(in.app.Notifications(ctx, "", 0)).Notifications {
+			if n.Actor.Domain == "carol.test" {
+				list = append(list, n.Kind)
+			}
+		}
+		slices.Sort(list)
+		return list
+	}
+	if got := kinds(alice); len(got) != 0 {
+		t.Errorf("alice was notified of %v", got)
+	}
+	if got := kinds(bob); !slices.Equal(got, []string{"mention", "reply"}) {
+		t.Errorf("bob was notified of %v, want the reply outside the group and the mention", got)
+	}
+
+	// Bob has not heard yet that Dave is a member.
+	must[*app.Group](t)(dave.app.JoinGroup(ctx, g.URL))
+	for _, in := range []*instance{dave, alice, dave} {
+		w.advance(time.Minute)
+		check(t, in.app.Refresh(ctx))
+	}
+	answer := publish(t, dave, app.PostInput{Content: "from a new member", Refs: []wire.Ref{{Rel: "reply", URL: byBob}}})
+	dave.app.ProcessOutbox(ctx)
+	bob.app.ProcessInbox(ctx)
+	if n := replies(bob, byBob); n != 1 {
+		t.Errorf("%d replies after a new member's, want 1", n)
+	}
+
+	// What was said in the group stays there, also when it is looked at again.
+	check(t, dave.app.LeaveGroup(ctx, g.URL))
+	w.settle()
+	check(t, bob.app.ReceiveWebmention(ctx, "dave.test", answer, byBob))
+	bob.app.ProcessInbox(ctx)
+	if n := replies(bob, byBob); n != 1 {
+		t.Errorf("%d replies after their author left, want 1", n)
+	}
+}
+
+// Which public groups someone is in is shown only when they say so.
+func TestShownGroups(t *testing.T) {
+	w := newWorld(t, "alice", "bob", "carol")
+	alice, bob, carol := w.get("alice"), w.get("bob"), w.get("carol")
+	for _, in := range []app.GroupInput{{Slug: "open", Name: "Open", Visibility: "public"}, {Slug: "closed", Name: "Closed"}} {
+		g := must[*app.Group](t)(alice.app.CreateGroup(ctx, in))
+		check(t, alice.app.InviteToGroup(ctx, g.URL, "bob.test"))
+		w.settle()
+		must[*app.Group](t)(bob.app.JoinGroup(ctx, g.URL))
+		w.settle()
+	}
+	must[*app.Group](t)(bob.app.CreateGroup(ctx, app.GroupInput{Slug: "mine", Name: "Mine", Visibility: "public"}))
+
+	names := func(in *instance) (out []string) {
+		t.Helper()
+		for _, g := range must[[]*app.ListedGroup](t)(in.app.PersonGroups(ctx, "bob.test")) {
+			out = append(out, g.Name)
+		}
+		if n := must[*app.FollowCounts](t)(in.app.FollowCounts(ctx, "bob.test")).Groups; n != len(out) {
+			t.Errorf("%d groups are counted, and %v listed", n, out)
+		}
+		return out
+	}
+	shown := func(public bool, everyone, alices []string) {
+		t.Helper()
+		doc := readJSON[wire.Groups](t, w.fetch("GET", "https://bob.test/groups.json", "", ""))
+		var visitors []string
+		for _, g := range must[[]*app.Group](t)(bob.app.PublicGroups(ctx)) {
+			visitors = append(visitors, g.Name)
+		}
+		if (doc.Groups != nil) != public || len(doc.Groups) != len(everyone) || !slices.Equal(visitors, everyone) || !slices.Equal(names(carol), everyone) {
+			t.Errorf("groups.json = %+v, visitors see %v, carol %v, want %v", doc, visitors, names(carol), everyone)
+		}
+		// Alice is in the private group too.
+		if got := names(alice); !slices.Equal(got, alices) {
+			t.Errorf("alice sees %v, want %v", got, alices)
+		}
+	}
+	shown(false, nil, nil)
+	show := true
+	must[app.Profile](t)(bob.app.UpdateProfile(ctx, app.ProfileUpdate{ShowGroups: &show}))
+	shown(true, []string{"Mine", "Open"}, []string{"Mine", "Open", "Closed"})
+
+	// Being in someone else's group is checked with that group.
+	marks := func(in *instance, want string) {
+		t.Helper()
+		for _, g := range must[[]*app.ListedGroup](t)(in.app.PersonGroups(ctx, "bob.test")) {
+			got := map[[2]bool]string{{true, false}: "unconfirmed", {false, true}: "unverifiable"}[[2]bool{g.Unconfirmed, g.Unverifiable}]
+			if in == carol && g.Name == "Open" && want == "" && !g.MembersPublic {
+				t.Error("the group's list of members was used and is said not to be public")
+			}
+			if (g.Name == "Mine" || g.Name == "Closed") && got != "" || g.Name == "Open" && got != want {
+				t.Errorf("%s is marked %q, want %q", g.Name, got, want)
+			}
+		}
+	}
+	marks(alice, "")
+	marks(carol, "unverifiable") // the list of members is for members, unless their group says otherwise
+	public, open := true, "https://alice.test/groups/open"
+	must[*app.Group](t)(alice.app.UpdateGroup(ctx, app.GroupUpdate{URL: open, MembersPublic: &public}))
+	marks(alice, "")
+	marks(carol, "")
+	check(t, alice.app.SetMember(ctx, open, "bob.test", "remove")) // which bob's instance does not know yet
+	marks(alice, "unconfirmed")
+	marks(carol, "unconfirmed")
+	delete(w.hosts, "alice.test")
+	marks(carol, "unverifiable")
+
+	// With no public group left, the shared private one still shows.
+	w2 := newWorld(t, "alice", "bob")
+	alice, bob = w2.get("alice"), w2.get("bob")
+	g := must[*app.Group](t)(alice.app.CreateGroup(ctx, app.GroupInput{Slug: "closed", Name: "Closed"}))
+	check(t, alice.app.InviteToGroup(ctx, g.URL, "bob.test"))
+	w2.settle()
+	if got := names(alice); len(got) != 0 {
+		t.Errorf("alice sees %v, which bob does not show", got)
+	}
+	must[app.Profile](t)(bob.app.UpdateProfile(ctx, app.ProfileUpdate{ShowGroups: &show}))
+	if got := names(alice); len(got) != 0 {
+		t.Errorf("alice sees %v, where bob was only invited", got)
+	}
+	must[*app.Group](t)(bob.app.JoinGroup(ctx, g.URL))
+	w2.settle()
+	if got := names(alice); !slices.Equal(got, []string{"Closed"}) {
+		t.Errorf("alice sees %v, want the group she shares with bob", got)
+	}
 }
 
 func TestAudienceLimitedToGroup(t *testing.T) {

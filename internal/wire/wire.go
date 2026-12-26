@@ -113,6 +113,16 @@ type FeedMeta struct {
 	Collection *Collection `json:"collection,omitempty"`
 }
 
+// Groups are the public groups someone shows that they are in. The list is
+// left out, not empty, when they do not show them.
+type Groups struct {
+	Groups []GroupLink `json:"groups,omitzero"`
+}
+
+type GroupLink struct {
+	URL string `json:"url"`
+}
+
 type Collections struct {
 	Collections []Collection `json:"collections"`
 }

@@ -17,6 +17,7 @@ export interface Profile {
   moved_to?: string
   moved_from?: string[]
   show_following?: boolean
+  show_groups?: boolean
 }
 
 // One of the owner's profile details, with who may see it.
@@ -110,6 +111,7 @@ export interface Reactor {
   emoji: string
   private?: boolean
   unconfirmed?: boolean
+  unverifiable?: boolean
 }
 
 export type AudienceKind = 'public' | 'following' | 'direct' | 'group'
@@ -123,6 +125,8 @@ export interface Audience {
 export interface GroupRef {
   url: string
   name?: string
+  // Only members can reply to what is posted in a group.
+  member?: boolean
 }
 
 export interface DiscoveredPost extends Post {
@@ -247,6 +251,10 @@ export interface Group {
   member_count?: number
 }
 
+// A group that someone shows they are in: whether its list of members bears
+// that out, or cannot be had.
+export type ListedGroup = Group & { unconfirmed?: boolean; unverifiable?: boolean }
+
 export type CollectionLayout = 'photos' | 'cards' | 'list' | 'timeline'
 
 export type CollectionOrder = 'manual' | 'newest' | 'oldest'
@@ -357,11 +365,12 @@ export interface FollowCounts {
   following: number
   followers: number
   show_following: boolean
+  groups: number
 }
 
 export interface FollowList {
   total: number
-  people: (Person & { unconfirmed?: boolean })[]
+  people: (Person & { unconfirmed?: boolean; unverifiable?: boolean })[]
   next?: string
 }
 

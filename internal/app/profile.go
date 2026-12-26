@@ -21,6 +21,7 @@ type Profile struct {
 	MovedFrom []string `json:"moved_from,omitempty" jsonschema:"earlier domains of the owner"`
 
 	ShowFollowing bool `json:"show_following,omitempty" jsonschema:"everyone can see whom the owner follows, not only how many"`
+	ShowGroups    bool `json:"show_groups,omitempty" jsonschema:"everyone can see which public groups the owner is in, and members of the same private group see that one too"`
 }
 
 func (a *App) Profile(ctx context.Context) Profile {
@@ -31,6 +32,7 @@ func (a *App) Profile(ctx context.Context) Profile {
 		MovedTo: a.setting(ctx, "moved_to"),
 
 		ShowFollowing: a.setting(ctx, "show_following") == "1",
+		ShowGroups:    a.setting(ctx, "show_groups") == "1",
 	}
 	if raw := a.setting(ctx, "moved_from"); raw != "" {
 		json.Unmarshal([]byte(raw), &p.MovedFrom)
@@ -53,6 +55,7 @@ type ProfileUpdate struct {
 	MovedFrom *[]string `json:"moved_from,omitempty" jsonschema:"the full list of earlier domains of the owner. It confirms a move: followers of an earlier domain that names this one as moved_to are told only when it is listed here."`
 
 	ShowFollowing *bool `json:"show_following,omitempty" jsonschema:"let everyone see whom the owner follows, not only how many. People followed silently are never shown or counted."`
+	ShowGroups    *bool `json:"show_groups,omitempty" jsonschema:"let everyone see which public groups the owner runs or is in. Private groups are only shown to their members."`
 }
 
 func (a *App) UpdateProfile(ctx context.Context, in ProfileUpdate) (Profile, error) {
@@ -102,12 +105,15 @@ func (a *App) UpdateProfile(ctx context.Context, in ProfileUpdate) (Profile, err
 			return Profile{}, err
 		}
 	}
-	if in.ShowFollowing != nil {
+	for key, show := range map[string]*bool{"show_following": in.ShowFollowing, "show_groups": in.ShowGroups} {
+		if show == nil {
+			continue
+		}
 		value := ""
-		if *in.ShowFollowing {
+		if *show {
 			value = "1"
 		}
-		if err := a.setSetting(ctx, "show_following", value); err != nil {
+		if err := a.setSetting(ctx, key, value); err != nil {
 			return Profile{}, err
 		}
 	}

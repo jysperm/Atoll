@@ -461,6 +461,14 @@ func (a *App) verifyMention(ctx context.Context, signer, source, target string) 
 		return nil
 	}
 
+	if best == wire.RelReply {
+		if takes, err := a.takesReply(ctx, signer, source, target); err != nil {
+			return err
+		} else if !takes {
+			return a.dropMention(ctx, source, target)
+		}
+	}
+
 	visibility := wire.VisibilityPublic
 	if meta.Restricted() {
 		visibility = wire.VisibilityRestricted
@@ -505,9 +513,17 @@ func (a *App) verifyMention(ctx context.Context, signer, source, target string) 
 	if kind == "home" && best == wire.RelMention {
 		// A reply to the owner that also mentions them is announced once, as the reply.
 		for _, ref := range meta.Refs {
-			if _, own := a.localItemID(ref.URL); own && (ref.Rel == wire.RelReply || ref.Rel == wire.RelQuote) {
-				return nil
+			if _, own := a.localItemID(ref.URL); !own || (ref.Rel != wire.RelReply && ref.Rel != wire.RelQuote) {
+				continue
 			}
+			if ref.Rel == wire.RelReply {
+				if takes, err := a.takesReply(ctx, signer, source, ref.URL); err != nil {
+					return err
+				} else if !takes {
+					continue
+				}
+			}
+			return nil
 		}
 	}
 	a.peer(ctx, signer, peerDocMaxAge)
@@ -520,6 +536,44 @@ func (a *App) verifyMention(ctx context.Context, signer, source, target string) 
 	}
 	a.notify(ctx, best, signer, source, target, "")
 	return nil
+}
+
+// takesReply reports whether someone may reply to one of the owner's items:
+// to what is posted in a group, only its members can. Their own instance should
+// not have let others try, but it can be older or not be Atoll. A reply taken
+// before stays when its author leaves the group.
+func (a *App) takesReply(ctx context.Context, from, source, target string) (bool, error) {
+	id, _ := a.localItemID(target)
+	var groupURL string
+	var taken bool
+	err := a.db.QueryRowContext(ctx, `
+		SELECT group_url, EXISTS (SELECT 1 FROM mentions WHERE source = ? AND target = ? AND rel = 'reply') FROM items WHERE id = ?`,
+		source, target, id).Scan(&groupURL, &taken)
+	if errors.Is(err, sql.ErrNoRows) {
+		return true, nil // deleted for good; there is no group to protect
+	}
+	if err != nil {
+		return false, err
+	}
+	if groupURL == "" || taken || a.isMember(ctx, groupURL, from) {
+		return true, nil
+	}
+	g, err := a.group(ctx, groupURL)
+	if errors.Is(err, ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if g.Mine || g.Status != statusActive {
+		return false, nil
+	}
+	// They may have joined since the member list was last copied, however
+	// recent that is: unlike a feed, a reply is not asked about again.
+	if err := a.refreshGroup(ctx, groupURL, 0); err != nil {
+		return false, err
+	}
+	return a.isMember(ctx, groupURL, from), nil
 }
 
 func (a *App) fetchItem(ctx context.Context, domain, id string) (*wire.Item, error) {

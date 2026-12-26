@@ -234,6 +234,11 @@ func (a *App) resolveInput(ctx context.Context, in PostInput, existing *Post) (*
 			group = existing.Group.URL
 		}
 	}
+	if existing == nil {
+		if err := a.checkReplyTargets(ctx, spec.refs); err != nil {
+			return nil, err
+		}
+	}
 	audience := strings.TrimSpace(in.Audience)
 	if group == "" && audience == "" && existing == nil {
 		// A reply with no audience of its own goes where the thing it replies to is.
@@ -285,6 +290,30 @@ func (a *App) resolveInput(ctx context.Context, in PostInput, existing *Post) (*
 		return nil, invalid("audience must be public, following, direct or group")
 	}
 	return spec, nil
+}
+
+// checkReplyTargets refuses replies to what is posted in groups the owner is not
+// in: a reply belongs in the group, where only members post. It gets a target
+// there is no copy of yet, since where it was posted also decides where the reply
+// goes. One that cannot be had now does not keep the owner from replying.
+func (a *App) checkReplyTargets(ctx context.Context, refs []wire.Ref) error {
+	for _, ref := range refs {
+		if ref.Rel != wire.RelReply {
+			continue
+		}
+		posts, err := a.postsByID(ctx, []string{ref.URL})
+		if err == nil && posts[ref.URL] == nil {
+			a.fetchItems(ctx, []string{ref.URL}, true)
+			posts, err = a.postsByID(ctx, []string{ref.URL})
+		}
+		if err != nil {
+			return err
+		}
+		if p := posts[ref.URL]; p != nil && p.Group != nil && !p.Group.Member {
+			return invalid("only members can reply to posts in a group")
+		}
+	}
+	return nil
 }
 
 // audienceOfTarget looks at what a new item replies to, and returns

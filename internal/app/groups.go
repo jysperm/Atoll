@@ -418,30 +418,41 @@ func (a *App) learnGroups(ctx context.Context, urls []string) {
 			continue
 		}
 		wg.Go(func() {
-			doc, err := a.fetchGroupDoc(ctx, u)
-			if err != nil {
-				return
-			}
-			a.db.ExecContext(ctx, `
-				INSERT INTO groups (url, owner, name, summary, icon, visibility, join_mode, status, fetched_at, created_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?, '', ?, ?)
-				ON CONFLICT (url) DO UPDATE SET name = excluded.name, summary = excluded.summary, icon = excluded.icon,
-					visibility = excluded.visibility, join_mode = excluded.join_mode, fetched_at = excluded.fetched_at
-				WHERE groups.status = ''`,
-				u, doc.Owner, doc.Name, doc.Summary, doc.Icon, doc.Visibility, doc.Join, a.nowMs(), a.nowMs())
+			a.copyGroup(ctx, u)
 		})
 	}
 	wg.Wait()
 }
 
+// copyGroup gets a group's document and keeps it, unless the owner is or was
+// in the group, which refreshGroup takes care of.
+func (a *App) copyGroup(ctx context.Context, u string) (*wire.Group, error) {
+	doc, err := a.fetchGroupDoc(ctx, u)
+	if err != nil {
+		return nil, err
+	}
+	_, err = a.db.ExecContext(ctx, `
+		INSERT INTO groups (url, owner, name, summary, icon, visibility, join_mode, members_public, status, fetched_at, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?)
+		ON CONFLICT (url) DO UPDATE SET name = excluded.name, summary = excluded.summary, icon = excluded.icon,
+			visibility = excluded.visibility, join_mode = excluded.join_mode, members_public = excluded.members_public,
+			fetched_at = excluded.fetched_at
+		WHERE groups.status = ''`,
+		u, doc.Owner, doc.Name, doc.Summary, doc.Icon, doc.Visibility, doc.Join, len(doc.Members) > 0, a.nowMs(), a.nowMs())
+	return doc, err
+}
+
+func (a *App) isGroupURL(s string) bool {
+	domain := a.hostOf(s)
+	slug, ok := strings.CutPrefix(s, a.origin(domain)+"/groups/")
+	return domain != "" && ok && slugPattern.MatchString(slug)
+}
+
 func (a *App) fetchGroupDoc(ctx context.Context, groupURL string) (*wire.Group, error) {
+	if !a.isGroupURL(groupURL) {
+		return nil, invalid("%q is not a group URL", groupURL)
+	}
 	domain := a.hostOf(groupURL)
-	if domain == "" {
-		return nil, invalid("%q is not a group URL", groupURL)
-	}
-	if slug, ok := strings.CutPrefix(groupURL, a.origin(domain)+"/groups/"); !ok || !slugPattern.MatchString(slug) {
-		return nil, invalid("%q is not a group URL", groupURL)
-	}
 	if a.isSelf(domain) {
 		return nil, ErrNotFound
 	}
@@ -912,6 +923,180 @@ func (a *App) refreshGroups(ctx context.Context, force bool) {
 			a.log.Debug("refreshing group", "group", d.url, "error", err)
 		}
 	}
+}
+
+// GroupsDocument lists the public groups the owner runs or is in, if they show them.
+func (a *App) GroupsDocument(ctx context.Context) (*wire.Groups, error) {
+	if !a.Profile(ctx).ShowGroups {
+		return &wire.Groups{}, nil
+	}
+	out := &wire.Groups{Groups: []wire.GroupLink{}}
+	err := a.each(ctx, `SELECT url FROM groups WHERE status = 'active' AND visibility = 'public' ORDER BY name COLLATE NOCASE, url`, nil,
+		func(s scanner) error {
+			var g wire.GroupLink
+			if err := s.Scan(&g.URL); err != nil {
+				return err
+			}
+			out.Groups = append(out.Groups, g)
+			return nil
+		})
+	return out, err
+}
+
+// The most groups read from another instance's list.
+const maxShownGroups = 200
+
+// groupsShownBy returns the groups that a person shows they are in. When they
+// show any, the private ones the owner is in too belong to them: the members of
+// a group know each other, so there is no need to ask, and nobody else learns
+// that it exists.
+func (a *App) groupsShownBy(ctx context.Context, domain string) ([]string, error) {
+	var doc *wire.Groups
+	if a.isSelf(domain) {
+		var err error
+		if doc, err = a.GroupsDocument(ctx); err != nil {
+			return nil, err
+		}
+	} else {
+		peer, err := a.peer(ctx, domain, peerDocMaxAge)
+		if err != nil {
+			return nil, &Error{Status: http.StatusBadGateway, Message: "could not reach " + domain}
+		}
+		// Earlier versions have no such list, and may answer anything at that path.
+		if peer.Atoll < 4 {
+			return nil, nil
+		}
+		doc = &wire.Groups{}
+		// Unsigned: everyone gets the same, so there is no need to say who asks.
+		status, err := a.getJSON(ctx, a.origin(domain)+"/groups.json", false, doc)
+		if err == nil && status >= 500 {
+			err = errors.New(http.StatusText(status))
+		}
+		if err != nil {
+			return nil, &Error{Status: http.StatusBadGateway, Message: "could not get the groups of " + domain}
+		}
+	}
+	var urls []string
+	for _, g := range doc.Groups {
+		if a.isGroupURL(g.URL) && !slices.Contains(urls, g.URL) && len(urls) < maxShownGroups {
+			urls = append(urls, g.URL)
+		}
+	}
+	if doc.Groups == nil || a.isSelf(domain) {
+		return urls, nil
+	}
+	err := a.each(ctx, `
+		SELECT g.url FROM groups g JOIN group_members gm ON gm.group_url = g.url
+		WHERE g.status = 'active' AND g.visibility = 'private' AND gm.domain = ? AND gm.status = 'active'
+		ORDER BY g.name COLLATE NOCASE, g.url`, []any{domain}, func(s scanner) error {
+		var u string
+		if err := s.Scan(&u); err != nil {
+			return err
+		}
+		if !slices.Contains(urls, u) {
+			urls = append(urls, u)
+		}
+		return nil
+	})
+	return urls, err
+}
+
+type ListedGroup struct {
+	*Group
+	// That someone is in a group is their own word, which the group's list of
+	// members can bear out.
+	Unconfirmed  bool `json:"unconfirmed,omitempty" jsonschema:"verification failed: the group's list of members does not have this person, so they may have left or never were in it"`
+	Unverifiable bool `json:"unverifiable,omitempty" jsonschema:"the group's list of members is not public or could not be had, so nothing but this person's word says that they are in it"`
+}
+
+// PersonGroups lists the groups that a person shows they are in.
+func (a *App) PersonGroups(ctx context.Context, domain string) ([]*ListedGroup, error) {
+	domain, err := a.NormalizeDomain(domain)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	urls, err := a.groupsShownBy(ctx, domain)
+	if err != nil {
+		return nil, err
+	}
+	var mu sync.Mutex
+	known := map[string]bool{} // whether the person is a member, where that can be told
+	a.parallel(urls, func(u string) {
+		is, err := a.listsMember(ctx, u, domain)
+		if err != nil {
+			return
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		known[u] = is
+	})
+	out := []*ListedGroup{}
+	for _, u := range urls {
+		g, err := a.group(ctx, u)
+		if errors.Is(err, ErrNotFound) {
+			// Its owner's instance cannot be reached, or no longer has it.
+			owner := a.hostOf(u)
+			g, err = &Group{URL: u, Owner: a.person(ctx, owner), Visibility: "public", JoinMode: "invite"}, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		if g.Visibility != "public" && !known[u] {
+			continue
+		}
+		l := &ListedGroup{Group: g}
+		if g.Owner.Domain != domain {
+			is, told := known[u]
+			l.Unconfirmed, l.Unverifiable = told && !is, !told
+		}
+		out = append(out, l)
+	}
+	return out, nil
+}
+
+// listsMember reports whether a group's list of members has someone. It fails
+// when the list is not for the owner to see.
+func (a *App) listsMember(ctx context.Context, groupURL, domain string) (bool, error) {
+	if g, err := a.group(ctx, groupURL); err == nil && g.Status == statusActive {
+		if !g.Mine && !a.isMember(ctx, groupURL, domain) {
+			if err := a.refreshGroup(ctx, groupURL, 30*time.Second); err != nil {
+				return false, err
+			}
+		}
+		return a.isMember(ctx, groupURL, domain), nil
+	}
+	doc, err := a.copyGroup(ctx, groupURL)
+	if err != nil {
+		return false, err
+	}
+	if len(doc.Members) == 0 { // a list would have the group's owner at least
+		return false, ErrNotFound
+	}
+	return slices.ContainsFunc(doc.Members, func(m string) bool {
+		d, err := a.NormalizeDomain(m)
+		return err == nil && d == domain
+	}), nil
+}
+
+// PublicGroups is the same about the owner, for visitors. As with whom the
+// owner follows, nothing is checked on their behalf.
+func (a *App) PublicGroups(ctx context.Context) ([]*Group, error) {
+	out := []*Group{}
+	urls, err := a.groupsShownBy(ctx, a.cfg.Domain)
+	if err != nil {
+		return nil, err
+	}
+	for _, u := range urls {
+		g, err := a.group(ctx, u)
+		if err != nil {
+			return nil, err
+		}
+		g.Status = ""
+		out = append(out, g)
+	}
+	return out, nil
 }
 
 type PublicGroup struct {

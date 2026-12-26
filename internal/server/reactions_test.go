@@ -406,6 +406,9 @@ func TestReactorsAreChecked(t *testing.T) {
 		for _, r := range must[[]app.Reactor](t)(bob.app.Reactors(ctx, post.URL)) {
 			s := r.Person.Domain + r.Emoji
 			if r.Unconfirmed {
+				s += "!"
+			}
+			if r.Unverifiable {
 				s += "?"
 			}
 			out = append(out, s)
@@ -417,7 +420,7 @@ func TestReactorsAreChecked(t *testing.T) {
 		defer w.mu.Unlock()
 		return len(w.requests)
 	}
-	want := "gone.test👏? dave.test💯? carol.test🔥"
+	want := "gone.test👏? dave.test💯! carol.test🔥"
 	if got := look(); got != want {
 		t.Errorf("bob sees %q, want %q", got, want)
 	}

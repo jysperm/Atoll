@@ -2,7 +2,7 @@
 
 This document specifies how Atoll instances talk to each other. It is what a third-party implementation needs to interoperate. The API between an instance and its owner's clients (web, MCP) is not part of it; see `API.md`.
 
-This is version **3** of the protocol. The design it builds on is in `DESIGN.md`.
+This is version **4** of the protocol. The design it builds on is in `DESIGN.md`.
 
 ## Overview
 
@@ -85,6 +85,7 @@ Every instance serves the protocol at the same fixed paths. They cannot be confi
 | `/profile.json` | The owner's profile details |
 | `/posts/{id}` | The page of an item; also the item's URL |
 | `/posts/{id}.json` | The item itself |
+| `/groups.json` | The public groups the owner shows that they are in |
 | `/groups/{slug}` | The page of a group; also the group's URL |
 | `/groups/{slug}.json` | The group document |
 | `/collections.json` | The owner's collections |
@@ -453,9 +454,24 @@ Membership changes use items and Webmention, like every other interaction. Each 
 
 A person learns they have been added or removed from the member list itself.
 
+### Groups of a Person
+
+`GET /groups.json` lists the public groups the owner runs or is a member of, if they choose to show their groups:
+
+```json
+{
+  "groups": [{ "url": "https://carol.example/groups/climbing" }]
+}
+```
+
+- Without `groups` the owner does not show their groups; an empty list means that none of them is public.
+- It is the same for everyone, so requests need no signature and private groups are never in it. The private groups a reader shares with the owner are for the reader's instance to add: it knows them from their member lists. It does so only when `groups` is present.
+- It holds URLs only: what a group is called is in its document.
+- That the owner is in a group is their own word. Readers can check it against `members` in the group document, which is missing when the group keeps its list to members.
+
 ### Group Content
 
-A member posts in a group by publishing an item with `group` set. Each member's instance pulls every other member's feed with the `group` parameter. Replies to a group item are posted in the same group.
+A member posts in a group by publishing an item with `group` set. Each member's instance pulls every other member's feed with the `group` parameter. Replies to a group item are posted in the same group, so only members can reply. The author's instance does not record a reply from someone who is not a member, and refreshes its copy of the member list before deciding so.
 
 ## Collections
 

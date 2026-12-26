@@ -47,7 +47,7 @@ func New(a *app.App) *Registry {
 
 	add(r, "post_create", `Publish new content as the owner. Everything the owner publishes is a post: a short note, a long article, a photo, a reply to or comment on something.
 
-To reply to or comment on something, add a ref with rel "reply" and its URL (an Atoll post or any web page). A reply with no audience of its own goes to the same circle as what it replies to: the same group, or only the author when the original was restricted. To quote a post or share a web page as a card on the owner's timeline instead, use rel "quote" (ordinary links in content stay plain links; the first quote is shown as a full card).
+To reply to or comment on something, add a ref with rel "reply" and its URL (an Atoll post or any web page). A reply with no audience of its own goes to the same circle as what it replies to: the same group, or only the author when the original was restricted. In a group, only members can reply. To quote a post or share a web page as a card on the owner's timeline instead, use rel "quote" (ordinary links in content stay plain links; the first quote is shown as a full card).
 
 To import history from elsewhere, set published_at to when it was originally written.`,
 		func(ctx context.Context, in app.PostInput) (*app.Post, error) {
@@ -230,7 +230,7 @@ To follow a topic, ask again from time to time with since. To look around withou
 		Domain string `json:"domain" jsonschema:"the person's domain"`
 		Before string `json:"before,omitempty" jsonschema:"the 'next' value of the previous page"`
 	}
-	add(r, "person_counts", "Get how many people someone follows and how many follow them, not counting those who do so silently.",
+	add(r, "person_counts", "Get how many people someone follows and how many follow them, not counting those who do so silently, and how many groups they show that they are in.",
 		func(ctx context.Context, in domainInput) (*app.FollowCounts, error) {
 			return a.FollowCounts(ctx, in.Domain)
 		}, readOnly())
@@ -250,6 +250,15 @@ To follow a topic, ask again from time to time with since. To look around withou
 	type groups struct {
 		Groups []*app.Group `json:"groups"`
 	}
+	type listedGroups struct {
+		Groups []*app.ListedGroup `json:"groups"`
+	}
+	add(r, "person_groups", "List the public groups a person is in, and the private ones the owner is in too. Empty unless they chose to show it.",
+		func(ctx context.Context, in domainInput) (listedGroups, error) {
+			list, err := a.PersonGroups(ctx, in.Domain)
+			return listedGroups{Groups: list}, err
+		}, readOnly())
+
 	add(r, "group_list", "List the groups the owner runs, is a member of, has asked to join or has been invited to.",
 		func(ctx context.Context, _ none) (groups, error) {
 			list, err := a.Groups(ctx)
@@ -553,6 +562,12 @@ People are counted by the domains that signed the requests. Posts are often read
 	add(r, "public_following", "",
 		func(ctx context.Context, in pageInput) (*app.FollowList, error) {
 			return a.PublicFollows(ctx, app.ListFollowing, in.Before)
+		}, public())
+
+	add(r, "public_groups", "",
+		func(ctx context.Context, _ none) (groups, error) {
+			list, err := a.PublicGroups(ctx)
+			return groups{Groups: list}, err
 		}, public())
 
 	add(r, "public_timeline", "",

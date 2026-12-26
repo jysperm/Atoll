@@ -136,14 +136,17 @@ export function Reactions({ post, focus }: { post: Post; focus?: boolean }) {
   )
 }
 
+// What became of checking a reaction with the person's own instance, unless it was confirmed.
+const doubt = (r: Reactor) => (r.unconfirmed ? t.common.verificationFailed : r.unverifiable ? t.common.notVerifiable : undefined)
+
 function Tally({ post, emoji, count, mine, onPress }: { post: Post; emoji: string; count: number; mine: boolean; onPress?: () => void }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
   const timer = useRef(0)
   const reactors = useReactors(post, !!anchor)
   useEffect(() => () => window.clearTimeout(timer.current), [])
   const who = (reactors.data?.reactors ?? []).filter((r) => r.emoji === emoji && !r.private)
-  const confirmed = who.filter((r) => !r.unconfirmed).map((r) => r.person)
-  const unconfirmed = who.filter((r) => r.unconfirmed).map((r) => r.person)
+  const confirmed = who.filter((r) => !doubt(r)).map((r) => r.person)
+  const doubted = [t.common.verificationFailed, t.common.notVerifiable].map((label) => [label, who.filter((r) => doubt(r) === label).map((r) => r.person)] as const)
   const show = (event: React.SyntheticEvent<HTMLElement>, delay: number) => {
     const el = event.currentTarget
     timer.current = window.setTimeout(() => setAnchor(el), delay)
@@ -160,7 +163,14 @@ function Tally({ post, emoji, count, mine, onPress }: { post: Post; emoji: strin
       {anchor && who.length > 0 && (
         <Popover anchor={anchor} align="center" className="max-w-64 px-3 py-1.5 text-[13px] text-ink">
           {confirmed.length > 0 && <div>{names(confirmed, 8)}</div>}
-          {unconfirmed.length > 0 && <div className="text-muted">{t.reactions.unconfirmed(names(unconfirmed, 8))}</div>}
+          {doubted.map(
+            ([label, people]) =>
+              people.length > 0 && (
+                <div key={label} className="text-muted">
+                  {t.reactions.marked(label, names(people, 8))}
+                </div>
+              ),
+          )}
         </Popover>
       )}
     </>
@@ -195,7 +205,7 @@ export function ReactorLine({ reactors, size = 30, limit = 5 }: { reactors: Reac
     return (
       <>
         {shown.map((r) => (
-          <span key={r.person.domain} className={cx('relative shrink-0', r.unconfirmed && 'opacity-40')} title={r.unconfirmed ? t.reactions.unconfirmedName(displayName(r.person)) : displayName(r.person)}>
+          <span key={r.person.domain} className={cx('relative shrink-0', doubt(r) && 'opacity-40')} title={doubt(r) ? t.reactions.markedName(displayName(r.person), doubt(r)!) : displayName(r.person)}>
             <Avatar person={r.person} size={size} />
             <span className="absolute -right-2 -bottom-1 text-[14px] leading-none">{r.emoji}</span>
           </span>
@@ -247,7 +257,7 @@ export function ReactorSummary({ post }: { post: Post }) {
                             <Lock className="size-3" /> {t.common.onlyYou}
                           </>
                         )}
-                        {r.unconfirmed && <span title={t.reactions.unconfirmedHint}>{t.common.notConfirmed}</span>}
+                        {doubt(r) && <span title={r.unconfirmed ? t.reactions.unconfirmedHint : t.common.unreachableHint}>{doubt(r)}</span>}
                         <span className="text-xl leading-none">{r.emoji}</span>
                       </span>
                     }

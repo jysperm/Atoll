@@ -189,7 +189,7 @@ func (s *Server) pageContent(ctx context.Context, urlPath string, query url.Valu
 		meta.image = profile.Avatar
 		meta.kind = "profile"
 		tab, page := query.Get("tab"), url.Values{}
-		if tab != "groups" && tab != "replies" {
+		if tab != "replies" {
 			tab = "posts"
 		} else {
 			page.Set("tab", tab)
@@ -392,7 +392,7 @@ func authorCard(profile app.Profile, summary string, details []wire.Detail, prof
 	return b.String()
 }
 
-var tabHeadings = map[string]string{"posts": "Posts", "groups": "Posts in groups", "replies": "Replies"}
+var tabHeadings = map[string]string{"posts": "Posts", "replies": "Replies"}
 
 func olderLink(base string, query url.Values, next string) string {
 	if next == "" {

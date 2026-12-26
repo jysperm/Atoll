@@ -47,9 +47,9 @@ type App struct {
 	// asked holds when each item was last asked for; see claim.
 	askedMu sync.Mutex
 	asked   map[string]time.Time
-	// denied holds when a reaction that someone else's instance lists was last
-	// found not to exist, or could not be checked; see checkReactions.
-	denied map[string]time.Time
+	// denied holds the items that someone else's instance lists and that were
+	// not confirmed when last asked for; see checkListed.
+	denied map[string]denial
 
 	// discovery is nil while the owner has it turned off.
 	discoveryMu       sync.Mutex
@@ -128,7 +128,7 @@ func Open(cfg *config.Config, opts Options) (*App, error) {
 		discoveryModel: opts.DiscoveryModel, discoveryNetworks: opts.DiscoveryNetworks,
 		refreshing: map[string]time.Time{},
 		asked:      map[string]time.Time{},
-		denied:     map[string]time.Time{},
+		denied:     map[string]denial{},
 	}
 	a.backgroundCtx, a.cancelBackground = context.WithCancel(context.Background())
 	if a.log == nil {

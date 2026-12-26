@@ -141,6 +141,7 @@ func TestFollowersOfOthersAreChecked(t *testing.T) {
 		doc.Items = append(doc.Items,
 			wire.Follow{Domain: "dave.test", URL: "https://dave.test/posts/madeup"},
 			wire.Follow{Domain: "carol.test", URL: "https://carol.test/posts/madeup"},
+			wire.Follow{Domain: "gone.test", URL: "https://gone.test/posts/whatever"},
 			wire.Follow{Domain: "erin.test", URL: "https://dave.test/posts/other"})
 		doc.Total = 9000
 		json.NewEncoder(rw).Encode(doc)
@@ -156,12 +157,13 @@ func TestFollowersOfOthersAreChecked(t *testing.T) {
 	list := must[*app.FollowList](t)(carol.app.PersonFollows(ctx, "alice.test", app.ListFollowers, ""))
 	var got []string
 	for _, p := range list.People {
-		got = append(got, fmt.Sprint(p.Domain, " ", !p.Unconfirmed))
+		mark := map[[2]bool]string{{false, false}: "ok", {true, false}: "failed", {false, true}: "unverifiable"}[[2]bool{p.Unconfirmed, p.Unverifiable}]
+		got = append(got, p.Domain+" "+mark)
 	}
-	if s := strings.Join(got, ", "); s != "bob.test true, dave.test false, carol.test false" {
+	if s := strings.Join(got, ", "); s != "bob.test ok, dave.test failed, carol.test failed, gone.test unverifiable" {
 		t.Errorf("alice's followers: %s", s)
 	}
-	if list.Total != 3 {
+	if list.Total != 4 {
 		t.Errorf("total = %d, want the entries counted", list.Total)
 	}
 }

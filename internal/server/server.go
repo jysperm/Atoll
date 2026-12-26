@@ -77,6 +77,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /following.json", s.handleFollows(app.ListFollowing))
 	mux.HandleFunc("GET /profile.json", s.handleProfile)
 	mux.HandleFunc("GET /posts/{id}", s.pageOrData(s.handleItem))
+	mux.HandleFunc("GET /groups.json", s.handleGroups)
 	mux.HandleFunc("GET /groups/{id}", s.pageOrData(s.handleGroup))
 	mux.HandleFunc("GET /collections.json", s.handleCollections)
 	mux.HandleFunc("GET /collections/{id}", s.pageOrData(s.handleCollection))

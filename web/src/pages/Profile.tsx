@@ -16,6 +16,10 @@ import { PostCard } from '../components/PostCard'
 import { Summary } from '../components/Summary'
 import { Avatar, Button, Dialog, Empty, ErrorNote, IconButton, Loading, MovedNote, Tabs, useTitle, useToast } from '../components/ui'
 
+const tabs = ['posts', 'groups', 'replies'] as const
+// What is posted in groups is not listed for visitors.
+const visitorTabs = tabs.filter((tab) => tab !== 'groups')
+
 export function ProfilePage() {
   const viewer = useViewer()
   const toast = useToast()
@@ -23,7 +27,7 @@ export function ProfilePage() {
   const [following, setFollowing] = useState(false)
   const [creating, setCreating] = useState(false)
   const collections = useCollections()
-  const [tab, setTab] = useTab(['posts', 'groups', 'replies'] as const)
+  const [tab, setTab] = useTab(viewer.owner ? tabs : visitorTabs)
 
   const profile = useQuery({ queryKey: ['public', 'profile'], queryFn: () => call<PublicProfile>('public_profile') })
   // The owner sees all their details, with those not for everyone marked.
@@ -103,11 +107,7 @@ export function ProfilePage() {
       <Tabs
         value={tab}
         onChange={setTab}
-        options={[
-          { value: 'posts', label: t.people.posts },
-          { value: 'groups', label: t.people.groups },
-          { value: 'replies', label: t.people.replies },
-        ]}
+        options={(viewer.owner ? tabs : visitorTabs).map((value) => ({ value, label: t.people[value] }))}
       />
 
       {posts.isLoading ? (
@@ -118,9 +118,7 @@ export function ProfilePage() {
         tab === 'replies' ? (
           <Empty title={t.people.noReplies} />
         ) : tab === 'groups' ? (
-          <Empty title={t.people.noGroupPosts}>
-            {viewer.owner ? t.people.noGroupPostsOwn : t.people.noGroupPostsPublic(displayName(person))}
-          </Empty>
+          <Empty title={t.people.noGroupPosts}>{t.people.noGroupPostsOwn}</Empty>
         ) : (
           <Empty title={t.people.noPosts}>{viewer.owner ? t.people.noPostsOwn : t.people.noPostsPublic(displayName(person))}</Empty>
         )
