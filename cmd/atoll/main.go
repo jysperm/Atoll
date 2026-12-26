@@ -36,7 +36,7 @@ Usage:
                           connect an agent: print the MCP address with a token of its own
   atoll mcp approve <code>
                           approve an app waiting on the instance's consent page with this code
-  atoll licenses [--list] print third-party license notices or a one-line summary per dependency
+  atoll licenses [--list] print the licenses of Atoll and its dependencies, or one line for each
   atoll version
 
 Flags (each can also be set through the environment):
@@ -77,7 +77,7 @@ func main() {
 
 	if command == "licenses" {
 		flags := flag.NewFlagSet("atoll licenses", flag.ExitOnError)
-		list := flags.Bool("list", false, "show one line per dependency")
+		list := flags.Bool("list", false, "show one line for each")
 		flags.Parse(args)
 		if flags.NArg() != 0 {
 			flags.Usage()

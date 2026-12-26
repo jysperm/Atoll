@@ -6,7 +6,7 @@ export const th: Messages = {
   nav: { site: 'เว็บไซต์', docs: 'เอกสาร', faq: 'คำถามที่พบบ่อย', community: 'ชุมชน', updates: 'ข่าวสาร', language: 'ภาษา' },
   footer: {
     since: 'Atoll since 2026',
-    links: 'ดูซอร์สโค้ดได้บน [GitHub]({repo}) · ติดตามข่าวสารได้ที่ [@atoll.land]({account})',
+    links: 'โอเพนซอร์สบน [GitHub]({repo}) · ติดตามข่าวสารได้ที่ [@atoll.land]({account})',
   },
   docs: {
     pages: 'เอกสาร',

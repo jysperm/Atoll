@@ -32,7 +32,7 @@ Open `http://localhost:8081/login` and sign in with the button. The debug option
 
 ## License & Contributions
 
-You may view, build, modify, and run this software for your own use, or package and redistribute the original software for free via public distribution channels with attribution. All other rights reserved; provided as-is, without warranty or commitment.
+Atoll is open source under the [Mozilla Public License 2.0](LICENSE). The Atoll name and logo are not covered by it: feel free to use the name to say that your project works with or is based on Atoll, but please give modified versions a name of their own, and don't make them look official.
 
 Third-party components remain under their own licenses. Run `atoll licenses` for the full notices.
 

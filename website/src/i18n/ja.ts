@@ -6,7 +6,7 @@ export const ja: Messages = {
   nav: { site: 'サイト', docs: 'ドキュメント', faq: 'FAQ', community: 'コミュニティ', updates: 'お知らせ', language: '言語' },
   footer: {
     since: 'Atoll since 2026',
-    links: 'ソースコードは[GitHub]({repo})、最新情報は[@atoll.land]({account})で公開しています。',
+    links: 'オープンソースとして[GitHub]({repo})で公開しています。最新情報は[@atoll.land]({account})をご覧ください。',
   },
   docs: {
     pages: 'ドキュメント',

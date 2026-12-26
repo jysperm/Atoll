@@ -62,6 +62,8 @@ func printLicenseList(output io.Writer, report string, backend bool) error {
 func licenseEntry(heading, body string, backend bool) (name, summary string) {
 	if backend {
 		switch {
+		case heading == "Atoll":
+			return heading, licenseSummary(body)
 		case strings.HasPrefix(heading, "Go go"):
 			return "Go", licenseSummary(body)
 		case heading == "rembed (modified by Atoll)":

@@ -6,7 +6,7 @@ export const es: Messages = {
   nav: { site: 'Sitio', docs: 'Documentación', faq: 'FAQ', community: 'Comunidad', updates: 'Novedades', language: 'Idioma' },
   footer: {
     since: 'Atoll since 2026',
-    links: 'El código fuente está en [GitHub]({repo}) y las novedades, en [@atoll.land]({account}).',
+    links: 'Código abierto en [GitHub]({repo}). Las novedades, en [@atoll.land]({account}).',
   },
   docs: {
     pages: 'Documentación',

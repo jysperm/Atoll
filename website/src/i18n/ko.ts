@@ -6,7 +6,7 @@ export const ko: Messages = {
   nav: { site: '사이트', docs: '문서', faq: '자주 묻는 질문', community: '커뮤니티', updates: '소식', language: '언어' },
   footer: {
     since: 'Atoll since 2026',
-    links: '소스 코드는 [GitHub]({repo})에서, 새 소식은 [@atoll.land]({account})에서 확인하세요.',
+    links: '[GitHub]({repo})에서 오픈 소스로 공개되어 있습니다. 새 소식은 [@atoll.land]({account})에서 확인하세요.',
   },
   docs: {
     pages: '문서',

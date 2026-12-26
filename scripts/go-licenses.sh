@@ -9,7 +9,11 @@ fi
 
 dependencies=$(go list -buildvcs=false -deps -f '{{if .Module}}{{if not .Module.Main}}{{.Module.Path}}{{"\t"}}{{.Module.Version}}{{"\t"}}{{.Module.Dir}}{{"\t"}}{{.Dir}}{{end}}{{end}}' ./cmd/atoll)
 
-printf '# Go and bundled backend licenses\n\n## Go %s\n\n' "$(go env GOVERSION)"
+printf '# Atoll, Go and bundled backend licenses\n\n## Atoll\n\n'
+printf 'Atoll is licensed under the MPL-2.0.\n'
+printf 'Source code: https://github.com/jysperm/Atoll\n\n'
+cat LICENSE
+printf '\n## Go %s\n\n' "$(go env GOVERSION)"
 cat "$go_license"
 printf '\n## rembed (modified by Atoll)\n\n'
 cat internal/rembed/LICENSE

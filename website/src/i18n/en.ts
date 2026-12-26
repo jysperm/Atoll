@@ -7,7 +7,7 @@ export const en = {
   nav: { site: 'Site', docs: 'Docs', faq: 'FAQ', community: 'Community', updates: 'Updates', language: 'Language' },
   footer: {
     since: 'Atoll since 2026',
-    links: 'Source available on [GitHub]({repo}). Follow [@atoll.land]({account}) for updates.',
+    links: 'Open source on [GitHub]({repo}). Follow [@atoll.land]({account}) for updates.',
   },
   docs: {
     pages: 'Documentation',

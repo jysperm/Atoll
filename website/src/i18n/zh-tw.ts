@@ -8,7 +8,7 @@ export const zhTW: Messages = {
   nav: { site: '網站', docs: '文件', faq: '常見問題', community: '社群', updates: '動態', language: '語言' },
   footer: {
     since: 'Atoll since 2026',
-    links: '原始碼位於 [GitHub]({repo}) · 追蹤 [@atoll.land]({account}) 取得最新消息',
+    links: '開源於 [GitHub]({repo}) · 追蹤 [@atoll.land]({account}) 取得最新消息',
   },
   docs: {
     pages: '文件',

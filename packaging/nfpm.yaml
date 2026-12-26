@@ -8,7 +8,7 @@ section: net
 maintainer: Atoll <feedback@atoll.land>
 vendor: Atoll
 homepage: https://atoll.land
-license: LicenseRef-Atoll
+license: MPL-2.0
 description: Your own instance of Atoll, a decentralized social network.
 
 contents:
@@ -28,6 +28,17 @@ contents:
   - src: packaging/default
     dst: /etc/default/atoll
     type: config|noreplace
+    file_info:
+      mode: 0644
+  - src: packaging/copyright
+    dst: /usr/share/doc/atoll/copyright
+    packager: deb
+    file_info:
+      mode: 0644
+  - src: LICENSE
+    dst: /usr/share/licenses/atoll/LICENSE
+    type: license
+    packager: rpm
     file_info:
       mode: 0644
 

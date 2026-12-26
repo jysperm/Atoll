@@ -1,0 +1,12 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: Atoll
+Source: https://github.com/jysperm/Atoll
+
+Files: *
+Copyright: 2026 Wang Ziting
+License: MPL-2.0
+Comment: Run "atoll licenses" for the notices of the bundled third-party components.
+
+License: MPL-2.0
+ On Debian systems, the full text of the Mozilla Public License 2.0 is in
+ /usr/share/common-licenses/MPL-2.0.

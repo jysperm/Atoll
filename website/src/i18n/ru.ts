@@ -6,7 +6,7 @@ export const ru: Messages = {
   nav: { site: 'Сайт', docs: 'Документация', faq: 'FAQ', community: 'Сообщество', updates: 'Новости', language: 'Язык' },
   footer: {
     since: 'Atoll since 2026',
-    links: 'Исходный код — на [GitHub]({repo}), новости — в профиле [@atoll.land]({account}).',
+    links: 'Открытый исходный код — на [GitHub]({repo}), новости — в профиле [@atoll.land]({account}).',
   },
   docs: {
     pages: 'Документация',

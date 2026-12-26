@@ -7,7 +7,7 @@ export const zh: Messages = {
   nav: { site: '网站', docs: '文档', faq: '常见问题', community: '社区', updates: '动态', language: '语言' },
   footer: {
     since: 'Atoll since 2026',
-    links: '源代码位于 [GitHub]({repo}) · 关注 [@atoll.land]({account}) 获取最新动态',
+    links: '开源于 [GitHub]({repo}) · 关注 [@atoll.land]({account}) 获取最新动态',
   },
   docs: {
     pages: '文档',
