@@ -1,5 +1,6 @@
 import type { Messages } from './en'
 import { joiner, numbers } from './numbers'
+import { ru as sentences } from './notifications/ru'
 
 const { form, num, plural } = numbers('ru')
 const list = joiner(', ', ' и ')
@@ -459,20 +460,8 @@ export const ru: Messages = {
   notifications: {
     empty: 'Уведомлений пока нет',
     emptyText: 'Здесь появляются ответы, реакции, упоминания, новые подписчики и приглашения в группы.',
-    aGroup: 'группа',
-    aPage: 'Веб-страница',
-    replied: (who) => <>{who} отвечает вам</>,
-    mentioned: (who) => <>{who} упоминает вас</>,
-    quoted: (who) => <>{who} цитирует ваш пост</>,
     reacted: (names, bold) => <>Реакции на ваш пост: {bold(names)}</>,
-    followed: (who) => <>У вас новый подписчик — {who}</>,
-    moved: (who, domain) => <>{who} теперь на домене {domain}. Подпишитесь на него, чтобы и дальше получать посты.</>,
-    invited: (who, group) => <>{who} приглашает вас в группу: {group}</>,
-    askedToJoin: (who, group) => <>{who} хочет вступить в группу: {group}</>,
-    joined: (who, group) => <>{who} теперь в группе: {group}</>,
-    left: (who, group) => <>{who} больше не в группе: {group}</>,
-    youJoined: (group) => <>Вы вступили в группу {group}</>,
-    linked: (site) => <>На сайте {site} упомянули ваш пост. Ожидает вашего одобрения.</>,
+    sentences,
   },
 
   people: {
@@ -703,6 +692,26 @@ claude mcp add --transport http atoll ${mcp} --header "${header}"`,
     removePasskeyTitle: 'Удалить этот ключ доступа?',
     removePasskey: 'Удалить ключ доступа',
     removePasskeyText: 'С устройства, на котором он хранится, больше нельзя будет войти.',
+
+    pushTitle: 'Push-уведомления',
+    pushText: 'Уведомления проходят через push-сервис разработчика браузера. Содержимое зашифровано, сервису виден только домен вашего инстанса.',
+    pushHere: 'Получать уведомления на этом устройстве',
+    pushUnsupported: 'Этот браузер не поддерживает уведомления.',
+    pushBlocked: 'Браузер блокирует уведомления этого сайта. Разрешите их в настройках браузера и обновите страницу.',
+    pushHomeScreen: 'На iPhone или iPad сначала добавьте сайт на экран «Домой»: нажмите «Поделиться», затем «На экран „Домой“». Откройте его оттуда, войдите и включите уведомления в настройках.',
+    pushFilter: 'О чём уведомлять',
+    pushFilterText: 'Действует на всех ваших устройствах. Реакции на один и тот же пост объединяются в одно уведомление.',
+    pushCategories: {
+      replies: 'Ответы и упоминания',
+      reactions: 'Реакции',
+      follows: 'Новые подписчики',
+      groups: 'Группы',
+      outside: 'Другие сайты',
+    },
+    pushEveryone: 'Все',
+    pushFollowing: 'Мои подписки',
+    pushOff: 'Выкл.',
+    pushOn: 'Вкл.',
 
     language: 'Язык',
     languageText: 'Язык интерфейса. Посетители вашей страницы по умолчанию тоже видят её на этом языке. Посты не переводятся.',

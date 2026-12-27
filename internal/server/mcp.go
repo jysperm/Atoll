@@ -61,14 +61,14 @@ func (s *Server) newMCPHandler() http.Handler {
 	// A token is either copied by the owner from the settings page, or
 	// obtained through OAuth (oauth.go), which the 401 points clients to.
 	verify := func(ctx context.Context, token string, _ *http.Request) (*auth.TokenInfo, error) {
-		if !s.validToken(ctx, token) {
+		if s.agentOf(ctx, token) == "" {
 			return nil, auth.ErrInvalidToken
 		}
 		return &auth.TokenInfo{UserID: s.cfg.Domain}, nil
 	}
 	protected := auth.RequireBearerToken(verify, &auth.RequireBearerTokenOptions{
 		ResourceMetadataURL: s.resourceMetadataURL(),
-		// validToken checks expiry itself, and copied tokens never expire.
+		// agentOf checks expiry itself, and copied tokens never expire.
 		AllowMissingExpiration: true,
 	})(handler)
 

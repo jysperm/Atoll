@@ -1,5 +1,6 @@
 import type { Messages } from './en'
 import { joiner, numbers } from './numbers'
+import { de as sentences } from './notifications/de'
 
 const { form, num, plural } = numbers('de')
 const list = joiner(', ', ' und ')
@@ -456,20 +457,8 @@ export const de: Messages = {
   notifications: {
     empty: 'Keine Mitteilungen',
     emptyText: 'Hier erscheinen Antworten, Reaktionen, Erwähnungen, neue Follower und Gruppeneinladungen.',
-    aGroup: 'einer Gruppe',
-    aPage: 'Eine Seite',
-    replied: (who) => <>{who} hat dir geantwortet</>,
-    mentioned: (who) => <>{who} hat dich erwähnt</>,
-    quoted: (who) => <>{who} hat deinen Beitrag zitiert</>,
     reacted: (names, bold) => <>Reaktionen auf deinen Beitrag: {bold(names)}</>,
-    followed: (who) => <>{who} folgt dir jetzt</>,
-    moved: (who, domain) => <>{who} nutzt jetzt die Domain {domain}. Folge ihr, um weiter Beiträge zu erhalten.</>,
-    invited: (who, group) => <>{who} hat dich zu {group} eingeladen</>,
-    askedToJoin: (who, group) => <>{who} möchte {group} beitreten</>,
-    joined: (who, group) => <>{who} ist {group} beigetreten</>,
-    left: (who, group) => <>{who} ist aus {group} ausgetreten</>,
-    youJoined: (group) => <>Du bist {group} beigetreten</>,
-    linked: (site) => <>{site} hat deinen Beitrag erwähnt. Wartet auf deine Freigabe.</>,
+    sentences,
   },
 
   people: {
@@ -694,6 +683,26 @@ claude mcp add --transport http atoll ${mcp} --header "${header}"`,
     removePasskeyTitle: 'Diesen Passkey entfernen?',
     removePasskey: 'Passkey entfernen',
     removePasskeyText: 'Mit dem Gerät, auf dem er liegt, kannst du dich hier nicht mehr anmelden.',
+
+    pushTitle: 'Push-Mitteilungen',
+    pushText: 'Mitteilungen laufen über den Push-Dienst des Browserherstellers. Der Inhalt ist verschlüsselt, der Dienst sieht nur die Domain deiner Instanz.',
+    pushHere: 'Mitteilungen auf diesem Gerät erhalten',
+    pushUnsupported: 'Dieser Browser unterstützt keine Mitteilungen.',
+    pushBlocked: 'Der Browser blockiert Mitteilungen dieser Website. Erlaube sie in den Browsereinstellungen und lade die Seite neu.',
+    pushHomeScreen: 'Auf dem iPhone oder iPad muss die Website zuerst auf den Home-Bildschirm: Tippe auf „Teilen“ und dann auf „Zum Home-Bildschirm“. Öffne sie von dort, melde dich an und aktiviere die Mitteilungen in den Einstellungen.',
+    pushFilter: 'Worüber du benachrichtigt wirst',
+    pushFilterText: 'Gilt für alle deine Geräte. Mehrere Reaktionen auf denselben Beitrag werden zu einer Mitteilung zusammengefasst.',
+    pushCategories: {
+      replies: 'Antworten und Erwähnungen',
+      reactions: 'Reaktionen',
+      follows: 'Neue Follower',
+      groups: 'Gruppen',
+      outside: 'Andere Websites',
+    },
+    pushEveryone: 'Alle',
+    pushFollowing: 'Wem ich folge',
+    pushOff: 'Aus',
+    pushOn: 'Ein',
 
     language: 'Sprache',
     languageText: 'Die Sprache der Oberfläche und zugleich die Voreinstellung für alle, die deine Seite besuchen. Beiträge werden nicht übersetzt.',

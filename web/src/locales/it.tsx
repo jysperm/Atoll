@@ -1,5 +1,6 @@
 import type { Messages } from './en'
 import { joiner, numbers } from './numbers'
+import { it as sentences } from './notifications/it'
 
 const { form, num, plural } = numbers('it')
 const and = joiner(', ', ' e ')
@@ -459,20 +460,8 @@ export const it: Messages = {
   notifications: {
     empty: 'Nessuna notifica',
     emptyText: 'Qui compaiono risposte, reazioni, menzioni, nuovi follower e inviti ai gruppi.',
-    aGroup: 'un gruppo',
-    aPage: 'Una pagina',
-    replied: (who) => <>{who} ti ha risposto</>,
-    mentioned: (who) => <>{who} ti ha menzionato</>,
-    quoted: (who) => <>{who} ha citato un tuo post</>,
     reacted: (names, bold) => <>Un tuo post ha ricevuto reazioni da {bold(names)}</>,
-    followed: (who) => <>{who} ha iniziato a seguirti</>,
-    moved: (who, domain) => <>{who} ora usa il dominio {domain}. Segui il nuovo dominio per continuare a ricevere i suoi post.</>,
-    invited: (who, group) => <>{who} ti ha invitato in {group}</>,
-    askedToJoin: (who, group) => <>{who} chiede di entrare in {group}</>,
-    joined: (who, group) => <>{who} fa ora parte di {group}</>,
-    left: (who, group) => <>{who} ha lasciato {group}</>,
-    youJoined: (group) => <>Ora fai parte di {group}</>,
-    linked: (site) => <>{site} ha menzionato un tuo post. È in attesa della tua approvazione.</>,
+    sentences,
   },
 
   people: {
@@ -696,6 +685,26 @@ claude mcp add --transport http atoll ${mcp} --header "${header}"`,
     removePasskeyTitle: 'Rimuovere questa passkey?',
     removePasskey: 'Rimuovi passkey',
     removePasskeyText: 'Il dispositivo che la conserva non potrà più accedere.',
+
+    pushTitle: 'Notifiche push',
+    pushText: 'Le notifiche passano dal servizio push del produttore del browser. Il contenuto è cifrato e il servizio vede solo il dominio della tua istanza.',
+    pushHere: 'Ricevi notifiche su questo dispositivo',
+    pushUnsupported: 'Questo browser non supporta le notifiche.',
+    pushBlocked: 'Il browser blocca le notifiche di questo sito. Consentile nelle impostazioni del browser, poi ricarica la pagina.',
+    pushHomeScreen: 'Su iPhone o iPad, aggiungi prima il sito alla schermata Home: tocca «Condividi», poi «Aggiungi alla schermata Home». Aprilo da lì, accedi e attiva le notifiche nelle impostazioni.',
+    pushFilter: 'Notifiche da ricevere',
+    pushFilterText: 'Vale per tutti i tuoi dispositivi. Le reazioni allo stesso post vengono raggruppate in un’unica notifica.',
+    pushCategories: {
+      replies: 'Risposte e menzioni',
+      reactions: 'Reazioni',
+      follows: 'Nuovi follower',
+      groups: 'Gruppi',
+      outside: 'Altri siti web',
+    },
+    pushEveryone: 'Tutti',
+    pushFollowing: 'Persone che seguo',
+    pushOff: 'Disattivate',
+    pushOn: 'Attivate',
 
     language: 'Lingua',
     languageText: 'La lingua dell’interfaccia, e anche quella predefinita per chi visita la tua pagina. I post non vengono tradotti.',

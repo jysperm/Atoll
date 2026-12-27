@@ -1,5 +1,6 @@
 import type { Messages } from './en'
 import { joiner, numbers } from './numbers'
+import { th as sentences } from './notifications/th'
 
 const { num } = numbers('th')
 const list = joiner(', ', ' และ ')
@@ -458,20 +459,8 @@ export const th: Messages = {
   notifications: {
     empty: 'ยังไม่มีการแจ้งเตือน',
     emptyText: 'การตอบกลับ ความรู้สึก การกล่าวถึง ผู้ติดตามใหม่ และคำเชิญเข้ากลุ่มจะแสดงที่นี่',
-    aGroup: 'กลุ่มหนึ่ง',
-    aPage: 'หน้าเว็บหนึ่ง',
-    replied: (who) => <>{who} ตอบกลับคุณ</>,
-    mentioned: (who) => <>{who} กล่าวถึงคุณ</>,
-    quoted: (who) => <>{who} อ้างอิงโพสต์ของคุณ</>,
     reacted: (names, bold) => <>{bold(names)} แสดงความรู้สึกต่อโพสต์ของคุณ</>,
-    followed: (who) => <>{who} ติดตามคุณ</>,
-    moved: (who, domain) => <>{who} ย้ายไปที่ {domain} แล้ว ติดตามโดเมนใหม่เพื่อไม่ให้พลาดโพสต์</>,
-    invited: (who, group) => <>{who} เชิญคุณเข้าร่วม {group}</>,
-    askedToJoin: (who, group) => <>{who} ขอเข้าร่วม {group}</>,
-    joined: (who, group) => <>{who} เข้าร่วม {group} แล้ว</>,
-    left: (who, group) => <>{who} ออกจาก {group} แล้ว</>,
-    youJoined: (group) => <>คุณเป็นสมาชิกของ {group} แล้ว</>,
-    linked: (site) => <>{site} ลิงก์มาที่โพสต์ของคุณ และกำลังรอให้คุณอนุมัติ</>,
+    sentences,
   },
 
   people: {
@@ -694,6 +683,26 @@ claude mcp add --transport http atoll ${mcp} --header "${header}"`,
     removePasskeyTitle: 'ลบพาสคีย์นี้ใช่ไหม',
     removePasskey: 'ลบพาสคีย์',
     removePasskeyText: 'อุปกรณ์ที่เก็บพาสคีย์นี้ไว้จะเข้าสู่ระบบที่นี่ไม่ได้อีก',
+
+    pushTitle: 'การแจ้งเตือนแบบพุช',
+    pushText: 'การแจ้งเตือนส่งผ่านบริการพุชของผู้พัฒนาเบราว์เซอร์ เนื้อหาถูกเข้ารหัสไว้ และบริการนี้เห็นได้แค่โดเมนของอินสแตนซ์คุณ',
+    pushHere: 'รับการแจ้งเตือนบนอุปกรณ์นี้',
+    pushUnsupported: 'เบราว์เซอร์นี้ไม่รองรับการแจ้งเตือน',
+    pushBlocked: 'เบราว์เซอร์บล็อกการแจ้งเตือนจากเว็บไซต์นี้อยู่ โปรดอนุญาตในการตั้งค่าของเบราว์เซอร์ แล้วโหลดหน้านี้ใหม่',
+    pushHomeScreen: 'บน iPhone หรือ iPad ต้องเพิ่มเว็บไซต์นี้ไปยังหน้าจอโฮมก่อน แตะ “แชร์” แล้วเลือก “เพิ่มไปยังหน้าจอโฮม” จากนั้นเปิดจากหน้าจอโฮม เข้าสู่ระบบ แล้วเปิดการแจ้งเตือนในการตั้งค่า',
+    pushFilter: 'เรื่องที่จะแจ้งเตือน',
+    pushFilterText: 'ใช้กับทุกอุปกรณ์ของคุณ ความรู้สึกต่อโพสต์เดียวกันจะรวมไว้ในการแจ้งเตือนเดียว',
+    pushCategories: {
+      replies: 'การตอบกลับและการกล่าวถึง',
+      reactions: 'ความรู้สึก',
+      follows: 'การติดตาม',
+      groups: 'กลุ่ม',
+      outside: 'เว็บไซต์ภายนอก',
+    },
+    pushEveryone: 'ทุกคน',
+    pushFollowing: 'คนที่ฉันติดตาม',
+    pushOff: 'ปิด',
+    pushOn: 'เปิด',
 
     language: 'ภาษา',
     languageText: 'ภาษาของหน้าจอ และเป็นภาษาเริ่มต้นที่ผู้เข้าชมเว็บของคุณเห็นด้วย ส่วนโพสต์จะไม่ถูกแปล',

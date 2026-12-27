@@ -104,6 +104,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/oauth/pending/check", s.handleOAuthPendingCheck)
 	mux.HandleFunc("DELETE /api/auth/passkeys/{id}", s.owner(s.handlePasskeyDelete))
 	mux.HandleFunc("POST /api/upload", s.owner(s.handleUpload))
+	mux.HandleFunc("GET /api/push", s.owner(s.handlePush))
+	mux.HandleFunc("PUT /api/push", s.owner(s.handlePushUpdate))
+	mux.HandleFunc("POST /api/push/subscriptions", s.handlePushSubscribe)
+	mux.HandleFunc("DELETE /api/push/subscriptions/{id}", s.owner(s.handlePushUnsubscribe))
 	mux.HandleFunc("POST /api/{op}", s.handleOp)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "no such endpoint")
@@ -120,6 +124,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("OPTIONS /.well-known/", s.handleCORSPreflight)
 
 	// The website.
+	mux.HandleFunc("GET /assets/manifest.webmanifest", s.handleManifest)
 	mux.HandleFunc("/", s.handlePage)
 
 	// Browsers refuse cross-site requests that carry the owner's cookie

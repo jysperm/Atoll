@@ -1,5 +1,6 @@
 import type { Messages } from './en'
 import { numbers } from './numbers'
+import { zh as sentences } from './notifications/zh'
 
 const { num } = numbers('zh-CN')
 // A space, unless the text already ends in Chinese.
@@ -457,25 +458,13 @@ export const zh: Messages = {
   notifications: {
     empty: '暂无通知',
     emptyText: '回复、表情回应、提及、新关注者和群组邀请会显示在这里。',
-    aGroup: '一个群组',
-    aPage: '一个网页',
-    replied: (who) => <>{who} 回复了你</>,
-    mentioned: (who) => <>{who} 提到了你</>,
-    quoted: (who) => <>{who} 引用了你的帖子</>,
     reacted: (names, bold) => (
       <>
         {bold(names)}
         {after(names).slice(names.length)}用表情回应了你的帖子
       </>
     ),
-    followed: (who) => <>{who} 关注了你</>,
-    moved: (who, domain) => <>{who} 的域名已更换为 {domain}，关注新域名后才能继续收到更新。</>,
-    invited: (who, group) => <>{who} 邀请你加入 {group}</>,
-    askedToJoin: (who, group) => <>{who} 申请加入 {group}</>,
-    joined: (who, group) => <>{who} 加入了 {group}</>,
-    left: (who, group) => <>{who} 退出了 {group}</>,
-    youJoined: (group) => <>你已加入 {group}</>,
-    linked: (site) => <>{site} 提到了你的帖子，等待你批准。</>,
+    sentences,
   },
 
   people: {
@@ -693,6 +682,26 @@ claude mcp add --transport http atoll ${mcp} --header "${header}"`,
     removePasskeyTitle: '移除这个通行密钥？',
     removePasskey: '移除通行密钥',
     removePasskeyText: '移除后，保存这个通行密钥的设备将无法再登录。',
+
+    pushTitle: '推送通知',
+    pushText: '通知由浏览器厂商的推送服务转发，内容经过加密，对方只能看到你的实例域名。',
+    pushHere: '在这台设备上接收通知',
+    pushUnsupported: '当前浏览器不支持通知。',
+    pushBlocked: '浏览器已禁止本站发送通知。请在浏览器设置中允许，然后刷新页面。',
+    pushHomeScreen: '在 iPhone 或 iPad 上，需要先把网站添加到主屏幕：点按「共享」，再选择「添加到主屏幕」。添加后从主屏幕打开，登录并在设置中开启通知。',
+    pushFilter: '通知范围',
+    pushFilterText: '对所有设备生效。同一帖子的多个表情回应会合并为一条通知。',
+    pushCategories: {
+      replies: '回复和提及',
+      reactions: '表情回应',
+      follows: '关注',
+      groups: '群组',
+      outside: '外部网站',
+    },
+    pushEveryone: '所有人',
+    pushFollowing: '我关注的人',
+    pushOff: '关闭',
+    pushOn: '开启',
 
     language: '语言',
     languageText: '整个界面使用的语言，访客默认看到的也是这种语言。帖子内容不会翻译。',

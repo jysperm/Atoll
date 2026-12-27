@@ -1,10 +1,11 @@
-import { useCallback, useEffect } from 'react'
+import { Fragment, useCallback, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowRightLeft, AtSign, Bell, Link2, MessageCircle, Quote, SmilePlus, UserPlus, UsersRound } from 'lucide-react'
 import { call, errorMessage } from '../lib/api'
 import { cx, displayName, groupName, groupPath, hostOf, names, personPath, previewText, timeAgo } from '../lib/format'
 import { t } from '../lib/i18n'
+import { closeShown, onWorker } from '../lib/push'
 import type { Notification, NotificationList } from '../lib/types'
 import { PostLink, useSidePost } from '../lib/side'
 import { useViewer } from '../lib/viewer'
@@ -20,18 +21,24 @@ interface Shape {
   to?: string
 }
 
+// Puts the parts of a sentence where it names them, as in "{who} replied to you".
+function fill(sentence: string, parts: Record<string, React.ReactNode>): React.ReactNode {
+  return sentence.split(/\{(\w+)\}/).map((piece, i) => <Fragment key={i}>{i % 2 ? parts[piece] : piece}</Fragment>)
+}
+
 function describe(n: Notification, baseURL: string): Shape {
+  const { sentences } = t.notifications
   const who = <b className="font-semibold">{displayName(n.actor)}</b>
-  const group = n.group ? <b className="font-semibold">{groupName(n.group)}</b> : t.notifications.aGroup
+  const group = n.group ? <b className="font-semibold">{groupName(n.group)}</b> : sentences.aGroup
   const postTo = (n.post ?? n.target)?.url
   const groupTo = n.group ? groupPath(n.group.url, baseURL) : '/groups'
   switch (n.kind) {
     case 'reply':
-      return { icon: <MessageCircle />, text: t.notifications.replied(who), excerpt: n.post && previewText(n.post), to: postTo }
+      return { icon: <MessageCircle />, text: fill(sentences.replied, { who }), excerpt: n.post && previewText(n.post), to: postTo }
     case 'mention':
-      return { icon: <AtSign />, text: t.notifications.mentioned(who), excerpt: n.post && previewText(n.post), to: postTo }
+      return { icon: <AtSign />, text: fill(sentences.mentioned, { who }), excerpt: n.post && previewText(n.post), to: postTo }
     case 'quote':
-      return { icon: <Quote />, text: t.notifications.quoted(who), excerpt: n.post && previewText(n.post), to: postTo }
+      return { icon: <Quote />, text: fill(sentences.quoted, { who }), excerpt: n.post && previewText(n.post), to: postTo }
     case 'reaction':
       return {
         icon: <SmilePlus />,
@@ -40,23 +47,23 @@ function describe(n: Notification, baseURL: string): Shape {
         to: n.target?.url,
       }
     case 'follow':
-      return { icon: <UserPlus />, text: t.notifications.followed(who), to: personPath(n.actor.domain) }
+      return { icon: <UserPlus />, text: fill(sentences.followed, { who }), to: personPath(n.actor.domain) }
     case 'moved':
-      return { icon: <ArrowRightLeft />, text: t.notifications.moved(who, n.moved_to), to: n.moved_to && personPath(n.moved_to) }
+      return { icon: <ArrowRightLeft />, text: fill(sentences.moved, { who, domain: n.moved_to }), to: n.moved_to && personPath(n.moved_to) }
     case 'invite':
-      return { icon: <UsersRound />, text: t.notifications.invited(who, group), to: groupTo }
+      return { icon: <UsersRound />, text: fill(sentences.invited, { who, group }), to: groupTo }
     case 'join_request':
-      return { icon: <UsersRound />, text: t.notifications.askedToJoin(who, group), to: groupTo }
+      return { icon: <UsersRound />, text: fill(sentences.askedToJoin, { who, group }), to: groupTo }
     case 'member_joined':
-      return { icon: <UsersRound />, text: t.notifications.joined(who, group), to: groupTo }
+      return { icon: <UsersRound />, text: fill(sentences.joined, { who, group }), to: groupTo }
     case 'member_left':
-      return { icon: <UsersRound />, text: t.notifications.left(who, group), to: groupTo }
+      return { icon: <UsersRound />, text: fill(sentences.left, { who, group }), to: groupTo }
     case 'group_joined':
-      return { icon: <UsersRound />, text: t.notifications.youJoined(group), to: groupTo }
+      return { icon: <UsersRound />, text: fill(sentences.youJoined, { group }), to: groupTo }
     case 'outside_mention':
       return {
         icon: <Link2 />,
-        text: t.notifications.linked(<b className="font-semibold">{n.url ? hostOf(n.url) : t.notifications.aPage}</b>),
+        text: fill(sentences.linked, { who: <b className="font-semibold">{n.url ? hostOf(n.url) : sentences.aPage}</b> }),
         excerpt: n.target && previewText(n.target),
         to: n.target?.url,
       }
@@ -80,11 +87,13 @@ export function NotificationsPage() {
 
   // Seeing the list is reading it. The rows keep their unread look until the
   // next visit, since the list is not reloaded here.
-  const unread = list.data?.pages[0]?.unread ?? 0
+  const newest = list.data?.pages[0]
   useEffect(() => {
-    if (unread === 0) return
+    if (!newest?.unread) return
     call('notifications_read').then(() => client.invalidateQueries({ queryKey: ['session'] }))
-  }, [unread, client])
+  }, [newest, client])
+  useEffect(() => void closeShown(), [newest])
+  useEffect(() => onWorker('clicked', () => void client.invalidateQueries({ queryKey: ['notifications'] })), [client])
 
   const items = list.data?.pages.flatMap((page) => page.notifications) ?? []
   return (

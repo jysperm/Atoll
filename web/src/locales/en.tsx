@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { joiner, numbers } from './numbers'
+import { en as sentences } from './notifications/en'
 
 const { form, num, plural } = numbers('en')
 const list = joiner(', ', ' and ')
@@ -474,20 +475,8 @@ export const en = {
   notifications: {
     empty: 'All quiet',
     emptyText: 'Replies, reactions, mentions, new followers and group invitations show up here.',
-    aGroup: 'a group',
-    aPage: 'A page',
-    replied: (who: ReactNode) => <>{who} replied to you</>,
-    mentioned: (who: ReactNode) => <>{who} mentioned you</>,
-    quoted: (who: ReactNode) => <>{who} quoted your post</>,
     reacted: (names: string, bold: Mark) => <>{bold(names)} reacted to your post</>,
-    followed: (who: ReactNode) => <>{who} followed you</>,
-    moved: (who: ReactNode, domain: string | undefined) => <>{who} has moved to {domain}. Follow them there to keep up.</>,
-    invited: (who: ReactNode, group: ReactNode) => <>{who} invited you to {group}</>,
-    askedToJoin: (who: ReactNode, group: ReactNode) => <>{who} asked to join {group}</>,
-    joined: (who: ReactNode, group: ReactNode) => <>{who} joined {group}</>,
-    left: (who: ReactNode, group: ReactNode) => <>{who} left {group}</>,
-    youJoined: (group: ReactNode) => <>You are now a member of {group}</>,
-    linked: (site: ReactNode) => <>{site} linked to your post. It is waiting for your approval.</>,
+    sentences,
   },
 
   people: {
@@ -716,6 +705,26 @@ claude mcp add --transport http atoll ${connection.mcp} --header "${connection.h
     removePasskeyTitle: 'Remove this passkey?',
     removePasskey: 'Remove passkey',
     removePasskeyText: 'The device that holds it can no longer sign in here.',
+
+    pushTitle: 'Push notifications',
+    pushText: 'Notifications are sent through your browser vendor’s push service, with the content encrypted. The service can only see your instance’s domain.',
+    pushHere: 'Receive notifications on this device',
+    pushUnsupported: 'This browser does not support notifications.',
+    pushBlocked: 'This browser blocks notifications from this site. Allow them in the browser’s settings, then reload the page.',
+    pushHomeScreen: 'On an iPhone or iPad, first add this site to the Home Screen: tap Share, then “Add to Home Screen”. Open it from there, sign in, and turn on notifications in Settings.',
+    pushFilter: 'What to notify you about',
+    pushFilterText: 'Applies to all your devices. Reactions to the same post are merged into one notification.',
+    pushCategories: {
+      replies: 'Replies and mentions',
+      reactions: 'Reactions',
+      follows: 'Follows',
+      groups: 'Groups',
+      outside: 'Other websites',
+    } as Record<string, string>,
+    pushEveryone: 'Everyone',
+    pushFollowing: 'People I follow',
+    pushOff: 'Off',
+    pushOn: 'On',
 
     language: 'Language',
     languageText: 'The language of the interface, also the default for people who visit your site. Posts are not translated.',

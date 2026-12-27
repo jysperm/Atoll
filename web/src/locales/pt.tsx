@@ -1,5 +1,6 @@
 import type { Messages } from './en'
 import { joiner, numbers } from './numbers'
+import { pt as sentences } from './notifications/pt'
 
 const { form, num, plural } = numbers('pt-BR')
 const list = joiner(', ', ' e ')
@@ -457,20 +458,8 @@ export const pt: Messages = {
   notifications: {
     empty: 'Nenhuma notificação',
     emptyText: 'Respostas, reações, menções, novos seguidores e convites para grupos aparecem aqui.',
-    aGroup: 'um grupo',
-    aPage: 'Uma página',
-    replied: (who) => <>{who} respondeu a você</>,
-    mentioned: (who) => <>{who} mencionou você</>,
-    quoted: (who) => <>{who} citou seu post</>,
     reacted: (names, bold) => <>Seu post recebeu reações de {bold(names)}</>,
-    followed: (who) => <>{who} começou a seguir você</>,
-    moved: (who, domain) => <>{who} agora usa o domínio {domain}. Siga o novo domínio para continuar recebendo os posts.</>,
-    invited: (who, group) => <>{who} convidou você para {group}</>,
-    askedToJoin: (who, group) => <>{who} pediu para participar de {group}</>,
-    joined: (who, group) => <>{who} entrou em {group}</>,
-    left: (who, group) => <>{who} saiu de {group}</>,
-    youJoined: (group) => <>Você entrou em {group}</>,
-    linked: (site) => <>{site} mencionou seu post. Aguardando sua aprovação.</>,
+    sentences,
   },
 
   people: {
@@ -698,6 +687,26 @@ claude mcp add --transport http atoll ${mcp} --header "${header}"`,
     removePasskeyTitle: 'Remover esta chave de acesso?',
     removePasskey: 'Remover chave de acesso',
     removePasskeyText: 'O dispositivo em que ela está guardada não poderá mais entrar aqui.',
+
+    pushTitle: 'Notificações push',
+    pushText: 'As notificações passam pelo serviço de push do desenvolvedor do navegador. O conteúdo é criptografado, e o serviço só vê o domínio da sua instância.',
+    pushHere: 'Receber notificações neste dispositivo',
+    pushUnsupported: 'Este navegador não oferece suporte a notificações.',
+    pushBlocked: 'O navegador está bloqueando as notificações deste site. Libere-as nas configurações do navegador e recarregue a página.',
+    pushHomeScreen: 'No iPhone ou iPad, primeiro adicione o site à Tela de Início: toque em “Compartilhar” e depois em “Adicionar à Tela de Início”. Abra-o por lá, entre na sua conta e ative as notificações em Configurações.',
+    pushFilter: 'Notificações que você quer receber',
+    pushFilterText: 'Vale para todos os seus dispositivos. As reações a um mesmo post são agrupadas em uma única notificação.',
+    pushCategories: {
+      replies: 'Respostas e menções',
+      reactions: 'Reações',
+      follows: 'Novos seguidores',
+      groups: 'Grupos',
+      outside: 'Outros sites',
+    },
+    pushEveryone: 'Todos',
+    pushFollowing: 'Quem eu sigo',
+    pushOff: 'Desativado',
+    pushOn: 'Ativado',
 
     language: 'Idioma',
     languageText: 'O idioma da interface, que também é o padrão para quem visita sua página. Os posts não são traduzidos.',

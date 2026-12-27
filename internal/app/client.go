@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/netip"
@@ -130,6 +131,7 @@ type request struct {
 	contentType string
 	accept      string
 	userAgent   string
+	header      http.Header
 	signed      bool
 	protocol    bool
 }
@@ -156,6 +158,7 @@ func (a *App) do(ctx context.Context, r request) (*http.Response, error) {
 	} else if r.protocol {
 		ua = protocolUserAgent
 	}
+	maps.Copy(req.Header, r.header)
 	req.Header.Set("User-Agent", ua)
 	if r.contentType != "" {
 		req.Header.Set("Content-Type", r.contentType)

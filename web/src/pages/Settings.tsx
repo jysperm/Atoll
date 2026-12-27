@@ -10,6 +10,7 @@ import { commonLanguages, definedFields, fieldName, languageName, timeZones } fr
 import { cx, dateTag, fullTime, monthNames, timeSince } from '../lib/format'
 import { t } from '../lib/i18n'
 import { useDiscovery } from '../lib/discovery'
+import { forgetPush, pushSupport, turnOffPush, turnOnPush, usePushHere, type PushChoice, type PushSettings } from '../lib/push'
 import type { Agent, AudienceKind, Credential, Credentials, CurationState, Detail, DiscoveryState, Group, Profile } from '../lib/types'
 import { releasesURL, useViewer } from '../lib/viewer'
 import { passkeysSupported, registerPasskey } from '../lib/webauthn'
@@ -17,7 +18,7 @@ import { DownloadProgress } from '../components/DownloadProgress'
 import { AudienceIcon } from '../components/Composer'
 import { InstanceLanguage } from '../components/Language'
 import { UpdateDialog } from '../components/Update'
-import { Avatar, Button, Confirm, Dialog, ErrorNote, ExpBadge, Field, IconButton, Input, Loading, Menu, PageHeader, Section, Select, Textarea, useToast } from '../components/ui'
+import { Avatar, Button, Confirm, Dialog, ErrorNote, ExpBadge, Field, IconButton, Input, Loading, Menu, PageHeader, Section, Select, Switch, Textarea, useToast } from '../components/ui'
 
 export function SettingsPage() {
   useEffect(() => {
@@ -28,6 +29,7 @@ export function SettingsPage() {
       <PageHeader title={t.nav.settings} />
       <ProfileSection />
       <DetailsSection />
+      <NotificationsSection />
       <DiscoverySection />
       <AgentsSection />
       <PasskeysSection />
@@ -608,6 +610,81 @@ function TimelineInstructions() {
   )
 }
 
+function NotificationsSection() {
+  const client = useQueryClient()
+  const settings = useQuery({ queryKey: ['push', 'settings'], queryFn: () => request<PushSettings>('GET', '/api/push') })
+  const [error, setError] = useState('')
+  const choose = async (category: string, choice: PushChoice) => {
+    const before = settings.data!
+    client.setQueryData(['push', 'settings'], { ...before, filter: { ...before.filter, [category]: choice } })
+    setError('')
+    try {
+      client.setQueryData(['push', 'settings'], await request<PushSettings>('PUT', '/api/push', { filter: { [category]: choice } }))
+    } catch (err) {
+      client.setQueryData(['push', 'settings'], before)
+      setError(errorMessage(err))
+    }
+  }
+  return (
+    <Section title={t.settings.pushTitle}>
+      {!settings.data ? (
+        settings.isError ? <ErrorNote>{errorMessage(settings.error)}</ErrorNote> : <Loading />
+      ) : (
+        <>
+          <PushHere publicKey={settings.data.public_key} />
+          <h3 className="mt-6 text-sm font-semibold">{t.settings.pushFilter}</h3>
+          <p className="mt-1 text-sm text-muted">{t.settings.pushFilterText}</p>
+          <div className="mt-3 space-y-2">
+            {['replies', 'reactions', 'follows', 'groups', 'outside'].map((category) => (
+              <label key={category} className="flex items-center justify-between gap-4 text-sm">
+                {t.settings.pushCategories[category]}
+                <Select compact className="w-44 shrink-0" value={settings.data.filter[category]} onChange={(event) => choose(category, event.target.value as PushChoice)}>
+                  <option value="everyone">{category === 'outside' ? t.settings.pushOn : t.settings.pushEveryone}</option>
+                  {category !== 'outside' && <option value="following">{t.settings.pushFollowing}</option>}
+                  <option value="off">{t.settings.pushOff}</option>
+                </Select>
+              </label>
+            ))}
+          </div>
+          <ErrorNote className="mt-3">{error}</ErrorNote>
+        </>
+      )}
+    </Section>
+  )
+}
+
+function PushHere({ publicKey }: { publicKey: string }) {
+  const client = useQueryClient()
+  const here = usePushHere()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const support = pushSupport()
+  if (support !== 'yes') {
+    return <p className="rounded-xl bg-sunken px-3.5 py-2.5 text-sm text-soft">{support === 'home-screen' ? t.settings.pushHomeScreen : t.settings.pushUnsupported}</p>
+  }
+  const turn = async (on: boolean) => {
+    setBusy(true)
+    setError('')
+    try {
+      if (on) await turnOnPush(publicKey)
+      else await turnOffPush()
+      client.setQueryData(['push', 'here'], on && Notification.permission === 'granted')
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const blocked = Notification.permission === 'denied'
+  return (
+    <>
+      <Switch label={t.settings.pushHere} checked={!!here.data} busy={busy || here.isLoading} disabled={blocked} onChange={turn} />
+      <p className="mt-2 text-[13px] text-muted">{blocked ? t.settings.pushBlocked : t.settings.pushText}</p>
+      <ErrorNote className="mt-3">{error || (here.isError && errorMessage(here.error))}</ErrorNote>
+    </>
+  )
+}
+
 function DiscoverySection() {
   const client = useQueryClient()
   const discovery = useDiscovery()
@@ -931,6 +1008,7 @@ function SessionSection() {
   const signOut = async () => {
     setBusy(true)
     try {
+      await forgetPush().catch(() => {})
       await request('POST', '/api/auth/logout')
     } finally {
       // A full load drops everything the interface held about the owner.

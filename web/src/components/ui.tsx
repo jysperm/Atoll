@@ -16,6 +16,7 @@ import { createPortal } from 'react-dom'
 import { Check, ChevronDown, LoaderCircle, PanelRight, X } from 'lucide-react'
 import { cx, defaultAvatar, displayName } from '../lib/format'
 import { t } from '../lib/i18n'
+import { nameTab } from '../lib/title'
 import { useSide } from '../lib/side'
 import type { Person } from '../lib/types'
 
@@ -147,6 +148,24 @@ export function Choices<T extends string>(props: { value: T; onChange: (value: T
         )
       })}
     </div>
+  )
+}
+
+export function Switch({ label, checked, busy, disabled, onChange }: { label: string; checked: boolean; busy?: boolean; disabled?: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      disabled={disabled || busy}
+      onClick={() => onChange(!checked)}
+      className="group flex w-full items-center justify-between gap-4 text-left text-sm font-medium disabled:opacity-50"
+    >
+      {label}
+      <span className={cx('flex h-6 w-10.5 shrink-0 rounded-full p-0.5 transition-colors', checked ? 'bg-accent' : 'bg-line')}>
+        <span className={cx('size-5 rounded-full bg-white shadow-sm transition-transform', checked && 'translate-x-4.5')} />
+      </span>
+    </button>
   )
 }
 
@@ -649,7 +668,7 @@ export function Confirm(props: {
 // the first load of a public page, for link previews.
 export function useTitle(title: string | undefined) {
   useEffect(() => {
-    if (title) document.title = title
+    if (title) nameTab(title)
   }, [title])
 }
 

@@ -162,6 +162,15 @@ The reader's agent can influence which items appear on the timeline and how they
 - The binary obtains its own HTTPS certificate, so no reverse proxy is needed. Domain identity depends on HTTPS.
 - All pages, public ones included, are rendered by the web frontend. The server only adds, to public pages, title and preview metadata and a plain static copy of the content, which outside sites and search engines read.
 
+## Notifications
+
+- Notifications can also reach the owner's devices while Atoll is not open. This is off until the owner turns it on for a device.
+- They are sent with Web Push, straight from the instance to the push service of the owner's browser. The content is encrypted, so the service cannot read it; it does see the instance's domain, and when something is sent to a device. The client brings the address to send to, so another one, such as a future app, can use a service of its own without a change to the instance.
+- The owner chooses for each category of notifications (replies and mentions, reactions, follows, groups, other websites) whether it is pushed for everyone, only for people they follow, or not at all. The choice holds for all devices, and only for what is pushed: the list in the interface stays complete. Reactions are pushed only for people the owner follows, unless changed.
+- Every reply and mention is pushed. Anything that adds to a notification already there, such as more reactions to one item, is pushed once until the owner has looked at their notifications. Editing an item does not push it again.
+- A click on a pushed notification opens the list of notifications, which also marks the others as read.
+- On an iPhone, Apple allows this only for a website on the Home Screen, so the interface can be added there as an app. It is called by the instance's domain.
+
 ## The Interface
 
 - The interface is simple and modern, and function comes first. It should look good and refined without the design drawing attention to itself. Threads and Mastodon are close to the intended style.

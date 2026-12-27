@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"strconv"
 
 	"github.com/jysperm/Atoll/internal/wire"
@@ -25,22 +27,38 @@ type Notification struct {
 // notify records a notification once. The same event reported again, as
 // happens when a Webmention is re-sent after an edit, does not notify twice.
 func (a *App) notify(ctx context.Context, kind, domain, source, target, group string) {
-	_, err := a.db.ExecContext(ctx, `
+	a.record(ctx, domain, `
 		INSERT OR IGNORE INTO notifications (kind, domain, source, target, group_url, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
-		kind, domain, source, target, group, a.nowMs())
-	if err != nil {
-		a.log.Warn("recording notification", "error", err)
-	}
+		kind, domain, source, target, group)
 }
 
+const recordAgain = `
+	INSERT INTO notifications (kind, domain, source, target, group_url, created_at) VALUES (?, ?, ?, ?, ?, ?)
+	ON CONFLICT (kind, domain, source, target, group_url) DO UPDATE SET created_at = excluded.created_at, read_at = NULL`
+
 // notifyAgain is for events that can truly happen more than once, such as
-// someone following again, and for reactions, which share a notification: it
-// brings the notification back as unread.
+// someone following again: it brings the notification back as unread.
 func (a *App) notifyAgain(ctx context.Context, kind, domain, source, target, group string) {
-	_, err := a.db.ExecContext(ctx, `
-		INSERT INTO notifications (kind, domain, source, target, group_url, created_at) VALUES (?, ?, ?, ?, ?, ?)
-		ON CONFLICT (kind, domain, source, target, group_url) DO UPDATE SET created_at = excluded.created_at, read_at = NULL`,
-		kind, domain, source, target, group, a.nowMs())
+	a.record(ctx, domain, recordAgain, kind, domain, source, target, group)
+}
+
+// notifyReaction is the same for reactions. Those to one item share a
+// notification, which names nobody.
+func (a *App) notifyReaction(ctx context.Context, from, target string) {
+	a.record(ctx, from, recordAgain, wire.RelReaction, "", "", target, "")
+}
+
+// record stores a notification with the given statement and has it pushed,
+// unless the statement left everything as it was. actor is who caused it.
+func (a *App) record(ctx context.Context, actor, insert, kind, domain, source, target, group string) {
+	var id int64
+	err := a.db.QueryRowContext(ctx, insert+` RETURNING id`, kind, domain, source, target, group, a.nowMs()).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return
+	}
+	if err == nil {
+		err = a.queuePush(ctx, id, kind, actor)
+	}
 	if err != nil {
 		a.log.Warn("recording notification", "error", err)
 	}
@@ -146,6 +164,6 @@ func (a *App) UnreadNotifications(ctx context.Context) int {
 }
 
 func (a *App) MarkNotificationsRead(ctx context.Context) error {
-	_, err := a.db.ExecContext(ctx, `UPDATE notifications SET read_at = ? WHERE read_at IS NULL`, a.nowMs())
+	_, err := a.db.ExecContext(ctx, `UPDATE notifications SET read_at = ?, pushed_at = NULL WHERE read_at IS NULL`, a.nowMs())
 	return err
 }

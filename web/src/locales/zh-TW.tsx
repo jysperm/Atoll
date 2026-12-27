@@ -1,5 +1,6 @@
 import type { Messages } from './en'
 import { numbers } from './numbers'
+import { zhTW as sentences } from './notifications/zh-TW'
 
 const { num } = numbers('zh-TW')
 // A space, unless the text already ends in Chinese.
@@ -458,25 +459,13 @@ export const zhTW: Messages = {
   notifications: {
     empty: '目前沒有通知',
     emptyText: '回覆、表情回應、提及、新追蹤者和群組邀請會顯示在這裡。',
-    aGroup: '一個群組',
-    aPage: '一個網頁',
-    replied: (who) => <>{who} 回覆了你</>,
-    mentioned: (who) => <>{who} 提到了你</>,
-    quoted: (who) => <>{who} 引用了你的貼文</>,
     reacted: (names, bold) => (
       <>
         {bold(names)}
         {after(names).slice(names.length)}以表情回應你的貼文
       </>
     ),
-    followed: (who) => <>{who} 開始追蹤你</>,
-    moved: (who, domain) => <>{who} 的網域已更換為 {domain}，追蹤新網域後才能繼續收到更新。</>,
-    invited: (who, group) => <>{who} 邀請你加入 {group}</>,
-    askedToJoin: (who, group) => <>{who} 申請加入 {group}</>,
-    joined: (who, group) => <>{who} 加入了 {group}</>,
-    left: (who, group) => <>{who} 退出了 {group}</>,
-    youJoined: (group) => <>你已加入 {group}</>,
-    linked: (site) => <>{site} 提到了你的貼文，等待你核准。</>,
+    sentences,
   },
 
   people: {
@@ -694,6 +683,26 @@ claude mcp add --transport http atoll ${mcp} --header "${header}"`,
     removePasskeyTitle: '要移除這個通行密鑰嗎？',
     removePasskey: '移除通行密鑰',
     removePasskeyText: '移除後，存有這個通行密鑰的裝置將無法再登入。',
+
+    pushTitle: '推播通知',
+    pushText: '通知由瀏覽器廠商的推播服務轉送，內容經過加密，對方只能看到你的實例網域。',
+    pushHere: '在這台裝置上接收通知',
+    pushUnsupported: '目前的瀏覽器不支援通知。',
+    pushBlocked: '瀏覽器已封鎖本站的通知。請在瀏覽器設定中允許，然後重新載入頁面。',
+    pushHomeScreen: '在 iPhone 或 iPad 上，需要先把網站加入主畫面：點一下「分享」，再選擇「加入主畫面」。加入後從主畫面開啟，登入並在設定中開啟通知。',
+    pushFilter: '通知範圍',
+    pushFilterText: '適用於所有裝置。同一則貼文的多個表情回應會合併為一則通知。',
+    pushCategories: {
+      replies: '回覆和提及',
+      reactions: '表情回應',
+      follows: '追蹤',
+      groups: '群組',
+      outside: '外部網站',
+    },
+    pushEveryone: '所有人',
+    pushFollowing: '我追蹤的人',
+    pushOff: '關閉',
+    pushOn: '開啟',
 
     language: '語言',
     languageText: '整個介面使用的語言，訪客預設看到的也是這種語言。貼文內容不會翻譯。',

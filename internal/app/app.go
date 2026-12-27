@@ -38,7 +38,7 @@ type App struct {
 	key   *httpsig.Key
 
 	// Each background worker has a channel that wakes it before its next tick.
-	wakeSync, wakeOutbox, wakeInbox chan struct{}
+	wakeSync, wakeOutbox, wakeInbox, wakePush chan struct{}
 
 	// refreshing collapses concurrent refreshes of the same peer or group.
 	refreshMu  sync.Mutex
@@ -124,6 +124,7 @@ func Open(cfg *config.Config, opts Options) (*App, error) {
 		wakeSync:       make(chan struct{}, 1),
 		wakeOutbox:     make(chan struct{}, 1),
 		wakeInbox:      make(chan struct{}, 1),
+		wakePush:       make(chan struct{}, 1),
 		wakeDiscovery:  make(chan struct{}, 1),
 		discoveryModel: opts.DiscoveryModel, discoveryNetworks: opts.DiscoveryNetworks,
 		refreshing: map[string]time.Time{},
@@ -209,6 +210,27 @@ func (a *App) Setting(ctx context.Context, key string) string { return a.setting
 
 func (a *App) SetSetting(ctx context.Context, key, value string) error {
 	return a.setSetting(ctx, key, value)
+}
+
+// languageTag is the form of the tags that web/src/lib/i18n.ts has. Which
+// languages there are is known only there.
+var languageTag = regexp.MustCompile(`^[a-z]{2,3}(-[A-Za-z]{2,4})?$`)
+
+const languageKey = "language"
+
+// Language is the language of the interface.
+func (a *App) Language(ctx context.Context) string {
+	if tag := a.setting(ctx, languageKey); languageTag.MatchString(tag) {
+		return tag
+	}
+	return "en"
+}
+
+func (a *App) SetLanguage(ctx context.Context, tag string) error {
+	if !languageTag.MatchString(tag) {
+		return invalid("language must be a tag such as en or zh-CN")
+	}
+	return a.setSetting(ctx, languageKey, tag)
 }
 
 const idAlphabet = "0123456789abcdefghjkmnpqrstvwxyz"

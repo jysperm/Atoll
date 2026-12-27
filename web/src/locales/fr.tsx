@@ -1,5 +1,6 @@
 import type { Messages } from './en'
 import { joiner, numbers } from './numbers'
+import { fr as sentences } from './notifications/fr'
 
 const { form, num, plural } = numbers('fr')
 const list = joiner(', ', ' et ')
@@ -460,20 +461,8 @@ export const fr: Messages = {
   notifications: {
     empty: 'Aucune notification',
     emptyText: 'Réponses, réactions, mentions, nouveaux abonnés et invitations de groupe s’affichent ici.',
-    aGroup: 'un groupe',
-    aPage: 'Une page',
-    replied: (who) => <>{who} vous a répondu</>,
-    mentioned: (who) => <>{who} vous mentionne</>,
-    quoted: (who) => <>{who} a cité votre publication</>,
     reacted: (names, bold) => <>Nouvelles réactions à votre publication : {bold(names)}</>,
-    followed: (who) => <>{who} vous suit désormais</>,
-    moved: (who, domain) => <>{who} utilise maintenant le domaine {domain}. Suivez-le pour continuer à recevoir ses publications.</>,
-    invited: (who, group) => <>{who} vous invite à rejoindre {group}</>,
-    askedToJoin: (who, group) => <>{who} demande à rejoindre {group}</>,
-    joined: (who, group) => <>{who} a rejoint {group}</>,
-    left: (who, group) => <>{who} a quitté {group}</>,
-    youJoined: (group) => <>Vous avez rejoint {group}</>,
-    linked: (site) => <>{site} a mentionné votre publication. En attente de votre approbation.</>,
+    sentences,
   },
 
   people: {
@@ -706,6 +695,26 @@ claude mcp add --transport http atoll ${mcp} --header "${header}"`,
     removePasskeyTitle: 'Retirer cette clé d’accès ?',
     removePasskey: 'Retirer la clé d’accès',
     removePasskeyText: 'L’appareil qui la contient ne pourra plus se connecter ici.',
+
+    pushTitle: 'Notifications push',
+    pushText: 'Les notifications passent par le service push de l’éditeur de votre navigateur. Leur contenu est chiffré et le service ne voit que le domaine de votre instance.',
+    pushHere: 'Recevoir les notifications sur cet appareil',
+    pushUnsupported: 'Ce navigateur ne prend pas en charge les notifications.',
+    pushBlocked: 'Le navigateur bloque les notifications de ce site. Autorisez-les dans ses réglages, puis rechargez la page.',
+    pushHomeScreen: 'Sur iPhone ou iPad, ajoutez d’abord le site à l’écran d’accueil : touchez « Partager », puis « Sur l’écran d’accueil ». Ouvrez-le depuis cet écran, connectez-vous et activez les notifications dans les réglages.',
+    pushFilter: 'Notifications à recevoir',
+    pushFilterText: 'Ce choix vaut pour tous vos appareils. Les réactions à une même publication sont regroupées en une seule notification.',
+    pushCategories: {
+      replies: 'Réponses et mentions',
+      reactions: 'Réactions',
+      follows: 'Nouveaux abonnés',
+      groups: 'Groupes',
+      outside: 'Autres sites web',
+    },
+    pushEveryone: 'Tout le monde',
+    pushFollowing: 'Mes abonnements',
+    pushOff: 'Désactivé',
+    pushOn: 'Activé',
 
     language: 'Langue',
     languageText: 'La langue de l’interface, et celle proposée par défaut aux visiteurs de votre page. Les publications ne sont pas traduites.',

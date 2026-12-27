@@ -20,7 +20,7 @@ The answer is `200` with the result as JSON. An operation without input takes an
 
 The same operations are offered to agents as MCP tools at `/mcp`, with the same names and input. The results differ in one way: over HTTP, posts and summaries also carry the HTML rendered from their Markdown.
 
-Only signing in, managing credentials and uploading files have endpoints of their own.
+Only signing in, managing credentials, uploading files and push have endpoints of their own.
 
 ### Conventions
 
@@ -52,7 +52,7 @@ An error has a matching status and a message that can be shown to the user:
 
 An instance has one user, its owner. A request acts as the owner when it carries either of these:
 
-- **A session cookie**, for browsers. It is set by signing in with a passkey and lasts 90 days. Cross-site requests are refused.
+- **A session cookie**, for browsers. It is set by signing in with a passkey and ends when it has not been used for 90 days: `GET /api/session` renews it. Cross-site requests are refused.
 - **An access token**, for every other client, as `Authorization: Bearer {token}`. It can do everything the owner can. The owner creates one in Settings, valid until its agent is disconnected; or a client obtains one through OAuth, see below.
 
 `GET /api/session` needs no sign-in. Clients call it first, to learn whose instance this is and whether they are signed in:
@@ -627,9 +627,53 @@ A collection has no audience: everyone sees the posts in it that they may see an
 | `notifications_read` | | |
 | `mention_moderate` | `mention_id`, `action` | |
 
-`notifications_read` marks all as read. There is no push yet; clients ask again, for example through `unread` of the session.
+`notifications_read` marks all as read. New ones can be pushed, see "Push"; `unread` of the session has their number.
 
 `mention_moderate` decides whether a reply is shown under one of the owner's posts: `action` is `approve` (one from outside Atoll that is pending), `hide` or `show`.
+
+### Push
+
+The instance pushes notifications with Web Push (RFC 8030, 8291 and 8292) to whatever endpoint a client brings: that of a browser's push service, or any other that speaks the same protocol. These are plain endpoints, not operations, and not offered over MCP.
+
+| Endpoint | |
+|---|---|
+| `GET /api/push` | `public_key`, the `applicationServerKey` to subscribe with, and `filter` |
+| `PUT /api/push` | Change the `filter`; categories left out stay as they are. Returns the same as `GET` |
+| `POST /api/push/subscriptions` | Add a subscription: `{ endpoint, keys: { p256dh, auth } }`, as `PushSubscription.toJSON()` gives it. Returns its `id`, the same one when the endpoint is known already |
+| `DELETE /api/push/subscriptions/{id}` | Remove one |
+
+A subscription goes with the session or agent that added it and ends with it, or when the push service says it is gone. Clients should send theirs again whenever they start.
+
+`filter` is one for the whole instance. It decides only what is pushed; `notifications_list` has everything.
+
+| Category | `kind` | Default |
+|---|---|---|
+| `replies` | `reply`, `quote`, `mention` | `everyone` |
+| `reactions` | `reaction` | `following` |
+| `follows` | `follow`, `moved` | `everyone` |
+| `groups` | `invite`, `join_request`, `member_joined`, `member_left`, `group_joined` | `everyone` |
+| `outside` | `outside_mention` | `everyone` |
+
+The values are `everyone`, `following` (only what people the owner follows do; not for `outside`) and `off`. Every reply, quote and mention is a notification of its own and is pushed. One that comes back, such as for another reaction to the same post, is pushed again only after the owner has read it.
+
+The message, once decrypted, is JSON of at most 2800 bytes. It has no text to show: the client words it, and shows something general for a `kind` it does not know.
+
+```ts
+interface PushMessage {
+  id: number              // of the notification; a later message with the same id replaces the earlier one
+  kind: string            // as in Notification
+  language: string        // of the interface, such as en or zh-CN
+  actor: { domain: string, name?: string }
+  emoji?: string          // for reaction
+  post?: string           // URL of what the actor wrote
+  target?: string         // URL of the owner's post it is about
+  url?: string            // for outside_mention
+  group?: { url: string, name?: string }
+  moved_to?: string       // for moved
+  excerpt?: string        // of post or, without one, of target; plain text
+  unread: number          // for the badge
+}
+```
 
 ### Curation
 

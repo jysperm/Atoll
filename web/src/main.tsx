@@ -5,7 +5,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import './index.css'
 import { ApiError, errorMessage, useSession } from './lib/api'
 import { followInstance, loadLanguage, t } from './lib/i18n'
+import { onWorker, showBadge, usePushHere } from './lib/push'
 import { SideProvider } from './lib/side'
+import { countInTab } from './lib/title'
 import { ViewerContext, type Viewer } from './lib/viewer'
 import { OwnerOnly, Panel, SiteLayout } from './components/Layout'
 import { Button, ErrorNote, Spinner, ToastProvider } from './components/ui'
@@ -36,12 +38,32 @@ const queryClient = new QueryClient({
   },
 })
 
+// Lets the owner put the interface on the home screen as an app. Visitors have
+// no use for one that opens the timeline.
+function offerApp() {
+  if (document.querySelector('link[rel=manifest]')) return
+  const link = document.createElement('link')
+  link.rel = 'manifest'
+  link.href = '/assets/manifest.webmanifest'
+  document.head.append(link)
+}
+
 function App() {
   const session = useSession()
   const owner = session.data?.owner
   useEffect(() => {
-    if (owner) followInstance()
+    if (!owner) return
+    followInstance()
+    offerApp()
   }, [owner])
+  usePushHere(!!owner)
+  const unread = session.data?.unread
+  useEffect(() => {
+    if (unread !== undefined) showBadge(unread)
+    countInTab(unread ?? 0)
+  }, [unread])
+  // Only the number: a list open in the background would mark what the owner has not seen as read.
+  useEffect(() => onWorker('pushed', () => void queryClient.invalidateQueries({ queryKey: ['session'] })), [])
 
   if (session.isLoading) {
     return (

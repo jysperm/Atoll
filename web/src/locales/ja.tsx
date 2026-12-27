@@ -1,5 +1,6 @@
 import type { Messages } from './en'
 import { numbers } from './numbers'
+import { ja as sentences } from './notifications/ja'
 
 const { num } = numbers('ja')
 const list = (items: string[]) => items.join('、')
@@ -454,22 +455,10 @@ export const ja: Messages = {
   },
 
   notifications: {
-    empty: 'お知らせはありません',
+    empty: '通知はありません',
     emptyText: '返信、リアクション、メンション、新しいフォロワー、グループへの招待がここに表示されます。',
-    aGroup: 'グループ',
-    aPage: 'ウェブページ',
-    replied: (who) => <>{who}さんが返信しました</>,
-    mentioned: (who) => <>{who}さんがあなたをメンションしました</>,
-    quoted: (who) => <>{who}さんがあなたの投稿を引用しました</>,
     reacted: (names, bold) => <>{bold(names)}があなたの投稿にリアクションしました</>,
-    followed: (who) => <>{who}さんにフォローされました</>,
-    moved: (who, domain) => <>{who}さんのドメインが{domain}に変わりました。投稿を引き続き読むには、新しいドメインをフォローしてください。</>,
-    invited: (who, group) => <>{who}さんから{group}に招待されました</>,
-    askedToJoin: (who, group) => <>{who}さんが{group}への参加をリクエストしました</>,
-    joined: (who, group) => <>{who}さんが{group}に参加しました</>,
-    left: (who, group) => <>{who}さんが{group}を退会しました</>,
-    youJoined: (group) => <>{group}に参加しました</>,
-    linked: (site) => <>{site}であなたの投稿が紹介されました。承認待ちです。</>,
+    sentences,
   },
 
   people: {
@@ -690,6 +679,26 @@ claude mcp add --transport http atoll ${mcp} --header "${header}"`,
     removePasskeyTitle: 'このパスキーを削除しますか？',
     removePasskey: 'パスキーを削除',
     removePasskeyText: 'このパスキーが入っているデバイスでは、ログインできなくなります。',
+
+    pushTitle: 'プッシュ通知',
+    pushText: '通知はブラウザベンダーのプッシュサービスを経由して届きます。内容は暗号化され、サービス側に見えるのはインスタンスのドメインだけです。',
+    pushHere: 'このデバイスで通知を受け取る',
+    pushUnsupported: 'このブラウザは通知に対応していません。',
+    pushBlocked: 'このサイトの通知はブラウザでブロックされています。ブラウザの設定で許可してから、ページを再読み込みしてください。',
+    pushHomeScreen: 'iPhoneやiPadでは、先にサイトをホーム画面に追加する必要があります。「共有」をタップして「ホーム画面に追加」を選び、ホーム画面から開いてサインインしたあと、設定で通知をオンにしてください。',
+    pushFilter: '通知する内容',
+    pushFilterText: 'すべてのデバイスに適用されます。同じ投稿へのリアクションは1件の通知にまとめられます。',
+    pushCategories: {
+      replies: '返信とメンション',
+      reactions: 'リアクション',
+      follows: 'フォロー',
+      groups: 'グループ',
+      outside: '外部サイト',
+    },
+    pushEveryone: '全員',
+    pushFollowing: 'フォロー中の人',
+    pushOff: 'オフ',
+    pushOn: 'オン',
 
     language: '言語',
     languageText: '画面の表示言語です。サイトを訪れた人にも、最初はこの言語で表示されます。投稿は翻訳されません。',

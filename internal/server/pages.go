@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/url"
 	"path"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -59,7 +58,9 @@ func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
 	if name != "" && name != "index.html" {
 		if info, err := fs.Stat(s.static, name); err == nil && !info.IsDir() {
-			if strings.HasPrefix(name, "assets/") {
+			if name == "assets/sw.js" {
+				w.Header().Set("Cache-Control", "no-cache")
+			} else if strings.HasPrefix(name, "assets/") {
 				// Build output is named by content hash.
 				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 			}
@@ -79,7 +80,8 @@ func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
 		head += staticStyle
 	}
 	page := strings.Replace(s.index, headSlot, head, 1)
-	page = strings.Replace(page, `<html lang="en">`, `<html lang="`+s.language(r.Context())+`">`, 1)
+	// The interface reads its language from here.
+	page = strings.Replace(page, `<html lang="en">`, `<html lang="`+s.app.Language(r.Context())+`">`, 1)
 	page = strings.Replace(page, rootSlot, root, 1)
 
 	h := w.Header()
@@ -95,30 +97,12 @@ func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
 	w.Write([]byte(page))
 }
 
-// languageTag is the form of the tags that web/src/lib/i18n.ts has. Which
-// languages there are is known only there.
-var languageTag = regexp.MustCompile(`^[a-z]{2,3}(-[A-Za-z]{2,4})?$`)
-
-const languageKey = "language"
-
-// language is the language of the interface, which reads it from the page.
-func (s *Server) language(ctx context.Context) string {
-	if tag := s.app.Setting(ctx, languageKey); languageTag.MatchString(tag) {
-		return tag
-	}
-	return "en"
-}
-
 func (s *Server) handleLanguageSet(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Language string `json:"language"`
 	}
 	json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in)
-	if !languageTag.MatchString(in.Language) {
-		writeError(w, http.StatusBadRequest, "language must be a tag such as en or zh-CN")
-		return
-	}
-	if err := s.app.SetSetting(r.Context(), languageKey, in.Language); err != nil {
+	if err := s.app.SetLanguage(r.Context(), in.Language); err != nil {
 		s.fail(w, r, err)
 		return
 	}

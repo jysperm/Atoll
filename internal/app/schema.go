@@ -474,6 +474,36 @@ CREATE TABLE collection_items (
   PRIMARY KEY (collection_id, item_id)
 );
 CREATE INDEX collection_items_item ON collection_items (item_id);
+`, `
+-- The browsers and apps that notifications are pushed to. Each goes with the
+-- session or agent that added it.
+CREATE TABLE push_subscriptions (
+  id         TEXT PRIMARY KEY,
+  endpoint   TEXT NOT NULL UNIQUE,
+  p256dh     BLOB NOT NULL,
+  auth       BLOB NOT NULL,
+  session    TEXT REFERENCES sessions (hash) ON DELETE CASCADE,
+  agent_id   TEXT REFERENCES agents (id) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX push_subscriptions_session ON push_subscriptions (session);
+CREATE INDEX push_subscriptions_agent ON push_subscriptions (agent_id);
+
+-- Pushes waiting to be sent.
+CREATE TABLE push_queue (
+  id              INTEGER PRIMARY KEY,
+  subscription_id TEXT NOT NULL REFERENCES push_subscriptions (id) ON DELETE CASCADE,
+  notification_id INTEGER NOT NULL REFERENCES notifications (id) ON DELETE CASCADE,
+  -- Who it names. A notification about reactions does not say who caused it.
+  actor           TEXT NOT NULL,
+  attempts        INTEGER NOT NULL DEFAULT 0,
+  next_attempt_at INTEGER NOT NULL DEFAULT 0,
+  UNIQUE (subscription_id, notification_id)
+);
+CREATE INDEX push_queue_notification ON push_queue (notification_id);
+
+-- When it was last pushed, null again once the owner has read it.
+ALTER TABLE notifications ADD COLUMN pushed_at INTEGER;
 `}
 
 // migrate brings the database at path up to date, after copying it: an older

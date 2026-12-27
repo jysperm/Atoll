@@ -530,7 +530,7 @@ func (a *App) verifyMention(ctx context.Context, signer, source, target string) 
 	if best == wire.RelReaction {
 		// Reactions to one item share a notification, which a new one brings back.
 		if !known {
-			a.notifyAgain(ctx, best, "", "", target, "")
+			a.notifyReaction(ctx, signer, target)
 		}
 		return nil
 	}

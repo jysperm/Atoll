@@ -1,5 +1,6 @@
 import type { Messages } from './en'
 import { numbers } from './numbers'
+import { ko as sentences } from './notifications/ko'
 
 const { num } = numbers('ko')
 const list = (items: string[]) => items.join(', ')
@@ -457,20 +458,8 @@ export const ko: Messages = {
   notifications: {
     empty: '새 알림이 없습니다',
     emptyText: '답글, 반응, 멘션, 새 팔로워, 그룹 초대가 여기에 표시됩니다.',
-    aGroup: '그룹',
-    aPage: '웹페이지',
-    replied: (who) => <>{who}님이 답글을 남겼습니다</>,
-    mentioned: (who) => <>{who}님이 나를 멘션했습니다</>,
-    quoted: (who) => <>{who}님이 내 게시물을 인용했습니다</>,
     reacted: (names, bold) => <>{bold(names)}이 내 게시물에 반응했습니다</>,
-    followed: (who) => <>{who}님이 나를 팔로우합니다</>,
-    moved: (who, domain) => <>{who}님의 새 도메인은 {domain}입니다. 새 도메인을 팔로우해야 계속 소식을 받을 수 있습니다.</>,
-    invited: (who, group) => <>{who}님이 {group}에 초대했습니다</>,
-    askedToJoin: (who, group) => <>{who}님이 {group} 참여를 요청했습니다</>,
-    joined: (who, group) => <>{who}님이 {group}에 참여했습니다</>,
-    left: (who, group) => <>{who}님이 {group}에서 나갔습니다</>,
-    youJoined: (group) => <>{group}에 참여했습니다</>,
-    linked: (site) => <>{site}에서 내 게시물을 언급했습니다. 승인을 기다리고 있습니다.</>,
+    sentences,
   },
 
   people: {
@@ -690,6 +679,26 @@ claude mcp add --transport http atoll ${mcp} --header "${header}"`,
     removePasskeyTitle: '이 패스키를 삭제할까요?',
     removePasskey: '패스키 삭제',
     removePasskeyText: '이 패스키가 저장된 기기로는 더 이상 로그인할 수 없습니다.',
+
+    pushTitle: '푸시 알림',
+    pushText: '알림은 브라우저 개발사의 푸시 서비스를 거쳐 전달됩니다. 내용은 암호화되며, 푸시 서비스에는 인스턴스의 도메인만 보입니다.',
+    pushHere: '이 기기에서 알림 받기',
+    pushUnsupported: '이 브라우저는 알림을 지원하지 않습니다.',
+    pushBlocked: '브라우저에서 이 사이트의 알림이 차단되어 있습니다. 브라우저 설정에서 허용한 뒤 페이지를 새로 고치세요.',
+    pushHomeScreen: 'iPhone이나 iPad에서는 먼저 사이트를 홈 화면에 추가해야 합니다. ‘공유’를 탭하고 ‘홈 화면에 추가’를 선택하세요. 홈 화면에서 열어 로그인한 뒤 설정에서 알림을 켜세요.',
+    pushFilter: '알림 받을 항목',
+    pushFilterText: '모든 기기에 적용됩니다. 같은 게시물에 달린 반응은 알림 하나로 묶어 보냅니다.',
+    pushCategories: {
+      replies: '답글과 멘션',
+      reactions: '반응',
+      follows: '팔로우',
+      groups: '그룹',
+      outside: '외부 사이트',
+    },
+    pushEveryone: '모든 사람',
+    pushFollowing: '내가 팔로우하는 사람',
+    pushOff: '끔',
+    pushOn: '켬',
 
     language: '언어',
     languageText: '화면에 표시되는 언어입니다. 내 사이트를 방문한 사람에게도 기본으로 이 언어가 표시됩니다. 게시물은 번역되지 않습니다.',

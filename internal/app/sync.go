@@ -35,7 +35,8 @@ type source struct {
 }
 
 // Run does the instance's background work until ctx ends: pulling feeds,
-// sending and verifying Webmentions, and keeping groups up to date.
+// sending and verifying Webmentions, pushing notifications, and keeping groups
+// up to date.
 func (a *App) Run(ctx context.Context) {
 	var wg sync.WaitGroup
 	loop := func(every time.Duration, wakeCh chan struct{}, fn func()) {
@@ -59,6 +60,7 @@ func (a *App) Run(ctx context.Context) {
 	loop(15*time.Second, a.wakeSync, func() { a.SyncDue(ctx) })
 	loop(20*time.Second, a.wakeOutbox, func() { a.ProcessOutbox(ctx) })
 	loop(20*time.Second, a.wakeInbox, func() { a.ProcessInbox(ctx) })
+	loop(20*time.Second, a.wakePush, func() { a.ProcessPush(ctx) })
 	loop(time.Minute, nil, func() { a.refreshGroups(ctx, false) })
 	loop(10*time.Minute, nil, func() { a.fetchReferenced(ctx) })
 	loop(time.Minute, a.wakeDiscovery, func() { a.StepDiscovery(ctx) })

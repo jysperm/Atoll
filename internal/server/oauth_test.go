@@ -21,7 +21,7 @@ func (in *instance) ownerBrowser(t *testing.T) http.Header {
 	t.Helper()
 	cookie := randomToken(32)
 	_, err := in.app.DB().Exec(`INSERT INTO sessions (hash, created_at, expires_at) VALUES (?, 0, ?)`,
-		hashToken(cookie), in.app.Now().Add(time.Hour).UnixMilli())
+		hashToken(cookie), in.app.Now().Add(sessionLifetime).UnixMilli())
 	check(t, err)
 	return http.Header{"Cookie": {in.srv.cookieName() + "=" + cookie}, "Content-Type": {"application/json"}}
 }

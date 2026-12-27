@@ -22,6 +22,7 @@ import (
 )
 
 const (
+	// Since it was last used.
 	sessionLifetime  = 90 * 24 * time.Hour
 	setupLifetime    = 7 * 24 * time.Hour
 	ceremonyLifetime = 5 * time.Minute
@@ -60,6 +61,11 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	s.setSessionCookie(w, token, now)
+	return nil
+}
+
+func (s *Server) setSessionCookie(w http.ResponseWriter, token string, now time.Time) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     s.cookieName(),
 		Value:    token,
@@ -69,23 +75,51 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request) error {
 		Secure:   !s.cfg.DebugLocalhost,
 		SameSite: http.SameSiteLaxMode,
 	})
-	return nil
 }
 
-// isOwner reports whether a request comes from the owner: a browser holding
-// a session, or a client holding a token.
-func (s *Server) isOwner(r *http.Request) bool {
+// renewSession makes the session of a request last from now on. Clients ask
+// for /api/session often, so once a day is enough.
+func (s *Server) renewSession(w http.ResponseWriter, r *http.Request) {
+	c, err := r.Cookie(s.cookieName())
+	if err != nil {
+		return
+	}
+	now := s.app.Now()
+	res, err := s.app.DB().ExecContext(r.Context(), `UPDATE sessions SET expires_at = ? WHERE hash = ? AND expires_at BETWEEN ? AND ?`,
+		now.Add(sessionLifetime).UnixMilli(), hashToken(c.Value), now.UnixMilli(), now.Add(sessionLifetime-24*time.Hour).UnixMilli())
+	if err != nil {
+		s.log.Warn("renewing a session", "error", err)
+		return
+	}
+	if n, _ := res.RowsAffected(); n > 0 {
+		s.setSessionCookie(w, c.Value, now)
+	}
+}
+
+// credential is what a request from the owner carries: the hash of the
+// session of a browser, or the id of the agent that a token belongs to.
+type credential struct{ session, agent string }
+
+func (s *Server) credential(r *http.Request) (credential, bool) {
 	if c, err := r.Cookie(s.cookieName()); err == nil && c.Value != "" {
+		hash := hashToken(c.Value)
 		var expires int64
-		err := s.app.DB().QueryRowContext(r.Context(), `SELECT expires_at FROM sessions WHERE hash = ?`, hashToken(c.Value)).Scan(&expires)
+		err := s.app.DB().QueryRowContext(r.Context(), `SELECT expires_at FROM sessions WHERE hash = ?`, hash).Scan(&expires)
 		if err == nil && expires > s.app.Now().UnixMilli() {
-			return true
+			return credential{session: hash}, true
 		}
 	}
 	if token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok {
-		return s.validToken(r.Context(), token)
+		if agent := s.agentOf(r.Context(), token); agent != "" {
+			return credential{agent: agent}, true
+		}
 	}
-	return false
+	return credential{}, false
+}
+
+func (s *Server) isOwner(r *http.Request) bool {
+	_, ok := s.credential(r)
+	return ok
 }
 
 func (s *Server) owner(next http.HandlerFunc) http.HandlerFunc {
@@ -120,6 +154,7 @@ func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
 		"profile":      profile,
 	}
 	if out["owner"].(bool) {
+		s.renewSession(w, r)
 		out["unread"] = s.app.UnreadNotifications(ctx)
 		out["version"] = s.app.Version()
 		if update := s.app.Update(); update != "" {
@@ -342,8 +377,10 @@ func (s *Server) handleRegisterFinish(w http.ResponseWriter, r *http.Request) {
 				s.log.Warn("setting the name during setup", "error", err)
 			}
 		}
-		if tag := r.URL.Query().Get("language"); languageTag.MatchString(tag) {
-			s.app.SetSetting(ctx, languageKey, tag)
+		if tag := r.URL.Query().Get("language"); tag != "" {
+			if err := s.app.SetLanguage(ctx, tag); err != nil {
+				s.log.Warn("setting the language during setup", "error", err)
+			}
 		}
 		if err := s.startSession(w, r); err != nil {
 			s.fail(w, r, err)
@@ -518,10 +555,11 @@ func (s *Server) handleAgentDelete(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
-// validToken reports whether a token is a current access token.
-func (s *Server) validToken(ctx context.Context, token string) bool {
+// agentOf returns the id of the agent that a current access token belongs to,
+// or "" for any other token.
+func (s *Server) agentOf(ctx context.Context, token string) string {
 	if token == "" {
-		return false
+		return ""
 	}
 	var agent string
 	var expires int64
@@ -529,11 +567,11 @@ func (s *Server) validToken(ctx context.Context, token string) bool {
 		hashToken(token)).Scan(&agent, &expires)
 	now := s.app.Now()
 	if err != nil || expires != 0 && expires <= now.UnixMilli() {
-		return false
+		return ""
 	}
 	s.app.DB().ExecContext(ctx, `UPDATE agents SET last_used_at = ? WHERE id = ? AND last_used_at < ?`,
 		now.UnixMilli(), agent, now.Add(-time.Minute).UnixMilli())
-	return true
+	return agent
 }
 
 func clipString(s string, n int) string {
