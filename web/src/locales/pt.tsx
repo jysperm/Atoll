@@ -160,6 +160,22 @@ export const pt: Messages = {
     remove: 'Remover a marca',
   },
 
+  warning: {
+    label: 'Aviso de conteúdo',
+    hint: 'O conteúdo fica desfocado até ser aberto.',
+    custom: 'Com minhas palavras',
+    words: 'Aviso',
+    show: 'Mostrar',
+  },
+
+  location: {
+    label: 'Local',
+    hint: 'Aparece abaixo do post: uma cidade, um café ou até “no trem de volta para casa”.',
+    current: 'Usar minha localização atual',
+    currentHint: 'Adiciona sua localização aproximada (com margem de uns 100 metros), que pode ser aberta em um mapa.',
+    unavailable: 'Não foi possível obter sua localização.',
+  },
+
   post: {
     post: 'Post',
     highlighted: 'Destaque para você',

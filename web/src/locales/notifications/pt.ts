@@ -16,4 +16,10 @@ export const pt: Sentences = {
   youJoined: 'Você entrou em {group}',
   linked: '{who} mencionou seu post. Aguardando sua aprovação.',
   other: 'Você tem uma nova notificação',
+  warnings: {
+    spoiler: 'Spoiler',
+    nudity: 'Nudez ou conteúdo adulto',
+    violence: 'Violência ou sangue',
+    sensitive: 'Conteúdo sensível',
+  },
 }

@@ -16,4 +16,10 @@ export const ja: Sentences = {
   youJoined: '{group}に参加しました',
   linked: '{who}であなたの投稿が紹介されました。承認待ちです。',
   other: '新しい通知があります',
+  warnings: {
+    spoiler: 'ネタバレ',
+    nudity: 'ヌードまたは成人向けの内容',
+    violence: '流血または暴力',
+    sensitive: 'センシティブな内容',
+  },
 }

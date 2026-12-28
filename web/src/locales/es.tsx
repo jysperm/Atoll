@@ -162,6 +162,22 @@ export const es: Messages = {
     remove: 'Quitar la marca',
   },
 
+  warning: {
+    label: 'Advertencia de contenido',
+    hint: 'El contenido se ve borroso hasta que se abre.',
+    custom: 'Con mis palabras',
+    words: 'Advertencia',
+    show: 'Mostrar',
+  },
+
+  location: {
+    label: 'Lugar',
+    hint: 'Aparece debajo de la publicación: una ciudad, un café o incluso «en el tren de vuelta a casa».',
+    current: 'Usar mi ubicación actual',
+    currentHint: 'Añade tu ubicación aproximada (con un margen de unos 100 metros), que se puede abrir en un mapa.',
+    unavailable: 'No se pudo obtener tu ubicación.',
+  },
+
   post: {
     post: 'Publicación',
     highlighted: 'Destacada para ti',

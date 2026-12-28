@@ -2,6 +2,7 @@
 package wire
 
 import (
+	"math"
 	"net/url"
 	"strings"
 	"time"
@@ -10,7 +11,7 @@ import (
 const (
 	// Version is that of the protocol, not of the program. It goes up whenever
 	// older versions could not fully show or handle what this one sends.
-	Version         = 4
+	Version         = 5
 	JSONFeedVersion = "https://jsonfeed.org/version/1.1"
 
 	FeedContentType = "application/feed+json"
@@ -193,6 +194,8 @@ type ItemMeta struct {
 	Deleted    bool      `json:"deleted,omitempty"`
 	Disclosed  bool      `json:"disclosed,omitempty"`
 	Assisted   *Assisted `json:"assisted,omitempty"`
+	Location   *Location `json:"location,omitempty"`
+	Warning    string    `json:"warning,omitempty"`
 	Replies    []Reply   `json:"replies,omitempty"`
 }
 
@@ -200,6 +203,19 @@ type ItemMeta struct {
 // AI or automation, and of what, when they name it.
 type Assisted struct {
 	By string `json:"by,omitempty"`
+}
+
+// Location is where an item is from or about, in its author's words. The
+// coordinates, in degrees of WGS 84, are both there or neither.
+type Location struct {
+	Label     string   `json:"label" jsonschema:"what readers see, such as Kamakura, Japan or my grandmother's kitchen: plain text, at most 100 characters"`
+	Latitude  *float64 `json:"latitude,omitempty" jsonschema:"in degrees, WGS 84; only together with longitude"`
+	Longitude *float64 `json:"longitude,omitempty" jsonschema:"in degrees, WGS 84; only together with latitude"`
+}
+
+// Placed reports whether the location has coordinates that exist.
+func (l *Location) Placed() bool {
+	return l.Latitude != nil && l.Longitude != nil && math.Abs(*l.Latitude) <= 90 && math.Abs(*l.Longitude) <= 180
 }
 
 type Ref struct {

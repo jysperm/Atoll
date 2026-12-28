@@ -16,4 +16,10 @@ export const de: Sentences = {
   youJoined: 'Du bist {group} beigetreten',
   linked: '{who} hat deinen Beitrag erwähnt. Wartet auf deine Freigabe.',
   other: 'Du hast eine neue Mitteilung',
+  warnings: {
+    spoiler: 'Spoiler',
+    nudity: 'Nacktheit oder Inhalte für Erwachsene',
+    violence: 'Gewalt oder Blut',
+    sensitive: 'Sensible Inhalte',
+  },
 }

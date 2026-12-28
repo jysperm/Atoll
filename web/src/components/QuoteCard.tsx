@@ -7,6 +7,7 @@ import type { Quote } from '../lib/types'
 import { useViewer } from '../lib/viewer'
 import { LinkCard } from './LinkCard'
 import { Avatar } from './ui'
+import { Veil } from './Veil'
 
 // Renders the quotes of a post: the first as a full card (Atoll post or page
 // preview), and any additional ones as compact two-line cards without images.
@@ -53,6 +54,8 @@ export function QuoteCard({
   if (post && !post.deleted) {
     const image = post.media?.find((m) => m.mime.startsWith('image/'))
     const text = plainText(post)
+    const words = text && <div className="line-clamp-6 text-[14.5px] text-soft">{text}</div>
+    const picture = image && <img src={image.thumbnail ?? image.url} alt={image.alt ?? ''} loading="lazy" className="max-h-72 w-full border-t border-line object-cover" />
     const inner = (
       <>
         <div className="px-3.5 py-2.5">
@@ -63,9 +66,16 @@ export function QuoteCard({
             <span className="shrink-0 text-muted">· {timeAgo(post.published_at)}</span>
           </div>
           {post.title && <div className="mt-1 font-semibold">{post.title}</div>}
-          {text && <div className="mt-1 line-clamp-6 text-[14.5px] text-soft">{text}</div>}
+          {!post.warning && words && <div className="mt-1">{words}</div>}
         </div>
-        {image && <img src={image.thumbnail ?? image.url} alt={image.alt ?? ''} loading="lazy" className="max-h-72 w-full border-t border-line object-cover" />}
+        {post.warning ? (
+          <Veil warning={post.warning} className={picture ? 'overflow-hidden' : 'mb-2'}>
+            {words && <div className={cx('px-3.5', picture && 'pb-2.5')}>{words}</div>}
+            {picture && <div className="overflow-hidden">{picture}</div>}
+          </Veil>
+        ) : (
+          picture
+        )}
       </>
     )
     const className = cx('block overflow-hidden rounded-2xl border border-line', interactive && 'transition-colors hover:bg-sunken/60')

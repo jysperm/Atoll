@@ -17,7 +17,7 @@ export function MediaGrid({ post }: { post: Post }) {
   return (
     <div className="mt-2.5 space-y-2" data-stop>
       {images.length === 1 && (
-        <button type="button" onClick={() => setOpen(0)} className="block overflow-hidden rounded-2xl border border-line bg-sunken">
+        <button type="button" onClick={() => setOpen(0)} data-picture className="block overflow-hidden rounded-2xl border border-line bg-sunken">
           <img
             src={images[0].thumbnail ?? images[0].url}
             alt={images[0].alt ?? ''}
@@ -47,7 +47,9 @@ export function MediaGrid({ post }: { post: Post }) {
       )}
       {others.map((m) =>
         m.mime.startsWith('video/') ? (
-          <video key={m.url} src={m.url} controls preload="metadata" className="max-h-[520px] w-full rounded-2xl border border-line bg-black" />
+          <div key={m.url} className="overflow-hidden rounded-2xl border border-line bg-black">
+            <video src={m.url} controls preload="metadata" className="block max-h-[520px] w-full" />
+          </div>
         ) : (
           <audio key={m.url} src={m.url} controls preload="metadata" className="w-full" />
         ),

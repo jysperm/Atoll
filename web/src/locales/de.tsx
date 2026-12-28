@@ -160,6 +160,22 @@ export const de: Messages = {
     remove: 'Markierung entfernen',
   },
 
+  warning: {
+    label: 'Inhaltswarnung',
+    hint: 'Der Inhalt ist unscharf, bis man ihn öffnet.',
+    custom: 'In eigenen Worten',
+    words: 'Warnung',
+    show: 'Anzeigen',
+  },
+
+  location: {
+    label: 'Ort',
+    hint: 'Steht unter dem Beitrag: eine Stadt, ein Café oder auch „im Zug nach Hause“.',
+    current: 'Aktuellen Standort verwenden',
+    currentHint: 'Fügt deinen ungefähren Standort hinzu (auf etwa 100 Meter genau), der sich auf einer Karte öffnen lässt.',
+    unavailable: 'Dein Standort konnte nicht ermittelt werden.',
+  },
+
   post: {
     post: 'Beitrag',
     highlighted: 'Für dich hervorgehoben',

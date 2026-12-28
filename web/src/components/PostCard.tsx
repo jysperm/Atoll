@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { Link } from 'react-router-dom'
-import { Bot, ChevronRight, CornerDownRight, Ellipsis, ExternalLink, GalleryHorizontalEnd, Link2, Lock, MessageCircle, Pencil, Sparkle, ThumbsDown, ThumbsUp, Trash2, Users } from 'lucide-react'
+import { Bot, ChevronRight, CornerDownRight, Ellipsis, ExternalLink, GalleryHorizontalEnd, Link2, Lock, MapPin, MessageCircle, Pencil, Sparkle, ThumbsDown, ThumbsUp, Trash2, Users } from 'lucide-react'
 import { call, errorMessage, useRefresh } from '../lib/api'
 import { cx, displayName, fullTime, groupName, groupPath, hostOf, names, plainText, previewText, timeAgo } from '../lib/format'
 import { t } from '../lib/i18n'
 import { PostLink, useContentLinks, useOpenPost, useSidePost } from '../lib/side'
-import type { Post } from '../lib/types'
+import type { Post, PostLocation } from '../lib/types'
 import { useViewer } from '../lib/viewer'
 import { AddToCollection } from './Collections'
 import { Composer } from './Composer'
@@ -15,6 +16,7 @@ import { QuoteList } from './QuoteCard'
 import { Reactions } from './Reactions'
 import { UpdateLink } from './Update'
 import { Avatar, Confirm, Dialog, Menu, Popover, useToast } from './ui'
+import { Veil } from './Veil'
 
 type MenuEntry = { label: string; icon?: ReactNode; onSelect: () => void; danger?: boolean } | false | null | undefined
 
@@ -448,38 +450,50 @@ function AudienceNote({ post }: { post: Post }) {
   )
 }
 
+// Posts with a warning that were opened, which stay open from the timeline to
+// the page of the post.
+const opened = new Set<string>()
+
+function LocationNote({ location: { label, latitude, longitude } }: { location: PostLocation }) {
+  const inner = (
+    <>
+      <MapPin className="size-3.5 shrink-0" />
+      <span className="min-w-0 truncate">{label}</span>
+    </>
+  )
+  const frame = 'inline-flex max-w-full items-center gap-1 text-[13px] text-muted'
+  return (
+    <div className="mt-1.5 flex">
+      {latitude !== undefined && longitude !== undefined ? (
+        <a
+          href={`https://www.openstreetmap.org/?mlat=${latitude}&mlon=${longitude}#map=15/${latitude}/${longitude}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={cx(frame, 'hover:text-ink hover:underline')}
+        >
+          {inner}
+        </a>
+      ) : (
+        <span className={frame}>{inner}</span>
+      )}
+    </div>
+  )
+}
+
 function Body({ post, underParent, omitQuoteURL, focus }: { post: Post; underParent?: boolean; omitQuoteURL?: string; focus?: boolean }) {
   const viewer = useViewer()
   const onContentClick = useContentLinks()
   const replyTo = underParent ? undefined : replyTarget(post)
   const allQuotes = post.quotes ?? post.refs?.filter((r) => r.rel === 'quote').map((r) => ({ url: r.url })) ?? []
   const quotes = omitQuoteURL ? allQuotes.filter((q) => q.url !== omitQuoteURL) : allQuotes
+  const [open, setOpen] = useState(() => opened.has(post.url))
+  // The button that opened it is gone, and with it the place of the keyboard.
+  const shown = useRef<HTMLDivElement>(null)
   const article = post.type === 'article'
   const truncated = !focus && (post.content.length > longText || article)
   const more = 'mt-1 inline-block text-sm font-medium text-accent hover:underline'
-  return (
+  const content = (
     <>
-      {replyTo && (
-        <div className="flex items-center gap-1 text-[13px] text-muted">
-          <CornerDownRight className="size-3.5" />
-          <span>
-            {t.post.replyingTo(
-              viewer.owner ? (
-                <PostLink url={replyTo} className="text-accent hover:underline">
-                  {hostOf(replyTo)}
-                </PostLink>
-              ) : (
-                <a href={replyTo} className="text-accent hover:underline">
-                  {hostOf(replyTo)}
-                </a>
-              ),
-            )}
-          </span>
-        </div>
-      )}
-      {post.title && (
-        <h2 className={cx('font-semibold', focus ? 'mb-2 font-serif text-[26px] leading-tight tracking-tight' : 'text-[17px] leading-snug')}>{post.title}</h2>
-      )}
       {article && truncated ? (
         // An article is introduced by its opening lines; the piece itself is read on its own page.
         <p className="mt-0.5 line-clamp-3">{plainText(post)}</p>
@@ -510,6 +524,51 @@ function Body({ post, underParent, omitQuoteURL, focus }: { post: Post; underPar
         ))}
       {post.media && post.media.length > 0 && <MediaGrid post={post} />}
       {quotes.length > 0 && <QuoteList quotes={quotes} />}
+    </>
+  )
+  return (
+    <>
+      {replyTo && (
+        <div className="flex items-center gap-1 text-[13px] text-muted">
+          <CornerDownRight className="size-3.5" />
+          <span>
+            {t.post.replyingTo(
+              viewer.owner ? (
+                <PostLink url={replyTo} className="text-accent hover:underline">
+                  {hostOf(replyTo)}
+                </PostLink>
+              ) : (
+                <a href={replyTo} className="text-accent hover:underline">
+                  {hostOf(replyTo)}
+                </a>
+              ),
+            )}
+          </span>
+        </div>
+      )}
+      {post.title && (
+        <h2 className={cx('font-semibold', focus ? 'mb-2 font-serif text-[26px] leading-tight tracking-tight' : 'text-[17px] leading-snug')}>{post.title}</h2>
+      )}
+      {post.warning && !open ? (
+        <Veil
+          warning={post.warning}
+          className="mt-1"
+          onOpen={() => {
+            opened.add(post.url)
+            flushSync(() => setOpen(true))
+            shown.current?.focus({ preventScroll: true })
+          }}
+        >
+          {content}
+        </Veil>
+      ) : post.warning ? (
+        <div ref={shown} tabIndex={-1} className="outline-none">
+          {content}
+        </div>
+      ) : (
+        content
+      )}
+      {post.location && <LocationNote location={post.location} />}
       {post.unsupported && (
         <div className="mt-2 rounded-xl bg-sunken px-3 py-2 text-[13px] text-soft">
           {viewer.owner

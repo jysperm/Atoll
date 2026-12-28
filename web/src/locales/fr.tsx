@@ -163,6 +163,22 @@ export const fr: Messages = {
     remove: 'Retirer la marque',
   },
 
+  warning: {
+    label: 'Avertissement de contenu',
+    hint: 'Le contenu est flouté tant qu’on ne l’ouvre pas.',
+    custom: 'Avec mes mots',
+    words: 'Avertissement',
+    show: 'Afficher',
+  },
+
+  location: {
+    label: 'Lieu',
+    hint: 'Affiché sous la publication : une ville, un café ou même « dans le train du retour ».',
+    current: 'Utiliser ma position',
+    currentHint: 'Ajoute votre position approximative (à une centaine de mètres près), à ouvrir sur une carte.',
+    unavailable: 'Impossible d’obtenir votre position.',
+  },
+
   post: {
     post: 'Publication',
     highlighted: 'Mis en avant pour vous',

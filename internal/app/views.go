@@ -34,28 +34,31 @@ type Audience struct {
 // Post is a piece of content as the owner's clients see it, whether the
 // owner wrote it or it came from someone else.
 type Post struct {
-	URL         string       `json:"url" jsonschema:"the post's permanent address, which identifies it"`
-	Author      Person       `json:"author"`
-	Mine        bool         `json:"mine"`
-	Type        string       `json:"type"`
-	Unsupported bool         `json:"unsupported,omitempty" jsonschema:"the type is from a later version of Atoll than the owner's, so something may be missing here; updating helps"`
-	Title       string       `json:"title,omitempty"`
-	Content     string       `json:"content" jsonschema:"the body, in Markdown"`
-	HTML        string       `json:"html,omitempty"`
-	Media       []Media      `json:"media,omitempty"`
-	Quotes      []Quote      `json:"quotes,omitempty" jsonschema:"what the post quotes, in order: an Atoll post, a web page's preview card, or only the URL"`
-	Refs        []wire.Ref   `json:"refs,omitempty"`
-	Visibility  string       `json:"visibility" jsonschema:"public or restricted"`
-	Audience    *Audience    `json:"audience,omitempty" jsonschema:"own posts only"`
-	Group       *GroupRef    `json:"group,omitempty" jsonschema:"the group the post is posted in"`
-	Assisted    bool         `json:"assisted,omitempty" jsonschema:"its author marked it as published with the help of AI or automation"`
-	AssistedBy  string       `json:"assisted_by,omitempty" jsonschema:"the tool or model that helped, as its author named it"`
-	PublishedAt string       `json:"published_at"`
-	ModifiedAt  string       `json:"modified_at,omitempty"`
-	Deleted     bool         `json:"deleted,omitempty"`
-	Counts      *Counts      `json:"counts,omitempty" jsonschema:"replies and public reactions"`
-	MyReaction  *OwnReaction `json:"my_reaction,omitempty"`
-	Annotation  *Annotation  `json:"annotation,omitempty" jsonschema:"what the owner's agent noted about this post"`
+	URL         string     `json:"url" jsonschema:"the post's permanent address, which identifies it"`
+	Author      Person     `json:"author"`
+	Mine        bool       `json:"mine"`
+	Type        string     `json:"type"`
+	Unsupported bool       `json:"unsupported,omitempty" jsonschema:"the type is from a later version of Atoll than the owner's, so something may be missing here; updating helps"`
+	Title       string     `json:"title,omitempty"`
+	Content     string     `json:"content" jsonschema:"the body, in Markdown"`
+	HTML        string     `json:"html,omitempty"`
+	Media       []Media    `json:"media,omitempty"`
+	Quotes      []Quote    `json:"quotes,omitempty" jsonschema:"what the post quotes, in order: an Atoll post, a web page's preview card, or only the URL"`
+	Refs        []wire.Ref `json:"refs,omitempty"`
+	Visibility  string     `json:"visibility" jsonschema:"public or restricted"`
+	Audience    *Audience  `json:"audience,omitempty" jsonschema:"own posts only"`
+	Group       *GroupRef  `json:"group,omitempty" jsonschema:"the group the post is posted in"`
+	Assisted    bool       `json:"assisted,omitempty" jsonschema:"its author marked it as published with the help of AI or automation"`
+	AssistedBy  string     `json:"assisted_by,omitempty" jsonschema:"the tool or model that helped, as its author named it"`
+	// The interface folds the post; agents get it whole.
+	Warning     string         `json:"warning,omitempty" jsonschema:"what its author warns of: spoiler, nudity, violence, sensitive, or their own words. Readers see the content only when they ask for it, so do not give it away in summaries, titles and reasons."`
+	Location    *wire.Location `json:"location,omitempty" jsonschema:"where the post is from or about"`
+	PublishedAt string         `json:"published_at"`
+	ModifiedAt  string         `json:"modified_at,omitempty"`
+	Deleted     bool           `json:"deleted,omitempty"`
+	Counts      *Counts        `json:"counts,omitempty" jsonschema:"replies and public reactions"`
+	MyReaction  *OwnReaction   `json:"my_reaction,omitempty"`
+	Annotation  *Annotation    `json:"annotation,omitempty" jsonschema:"what the owner's agent noted about this post"`
 
 	publishedMs int64
 	disclosed   bool
@@ -94,7 +97,7 @@ func anys[T any](in []T) []any {
 }
 
 const ownColumns = `i.id, i.type, i.title, i.content, i.audience, i.audience_group,
-	i.group_url, i.published_at, COALESCE(i.deleted_at, i.modified_at), i.deleted_at IS NOT NULL, i.disclosed, i.assisted`
+	i.group_url, i.published_at, COALESCE(i.deleted_at, i.modified_at), i.deleted_at IS NOT NULL, i.disclosed, i.assisted, i.location, i.warning`
 
 // loadOwn loads the owner's items matching a condition on "items i". Of a
 // deleted one it gives the marker only, without the content still stored.
@@ -117,13 +120,14 @@ func (a *App) loadOwn(ctx context.Context, tail string, args ...any) ([]*Post, e
 	for rows.Next() {
 		var localID, audience, audienceGroup, groupURL string
 		var modified int64
-		var assisted sql.NullString
+		var assisted, location sql.NullString
 		p := &Post{Author: author, Mine: true}
 		if err := rows.Scan(&localID, &p.Type, &p.Title, &p.Content, &audience, &audienceGroup,
-			&groupURL, &p.publishedMs, &modified, &p.Deleted, &p.disclosed, &assisted); err != nil {
+			&groupURL, &p.publishedMs, &modified, &p.Deleted, &p.disclosed, &assisted, &location, &p.Warning); err != nil {
 			return nil, err
 		}
 		p.Assisted, p.AssistedBy = assisted.Valid, assisted.String
+		p.Location = decodeLocation(location)
 		p.URL = a.itemURL(localID)
 		p.PublishedAt = wire.FormatTime(p.publishedMs)
 		if modified > p.publishedMs {
@@ -143,6 +147,7 @@ func (a *App) loadOwn(ctx context.Context, tail string, args ...any) ([]*Post, e
 		if p.Deleted {
 			p.Title, p.Content = "", ""
 			p.Assisted, p.AssistedBy = false, ""
+			p.Location, p.Warning = nil, ""
 		}
 	}
 	if err := rows.Err(); err != nil || len(posts) == 0 {
@@ -198,7 +203,7 @@ func (a *App) loadOwn(ctx context.Context, tail string, args ...any) ([]*Post, e
 }
 
 const remoteColumns = `r.url, r.domain, r.type, r.title, r.content, r.attachments,
-	r.visibility, r.group_url, r.published_at, r.modified_at, r.deleted, r.replies, r.assisted,
+	r.visibility, r.group_url, r.published_at, r.modified_at, r.deleted, r.replies, r.assisted, r.location, r.warning,
 	COALESCE(p.name, ''), COALESCE(p.avatar, ''), COALESCE(p.profile, '')`
 
 // loadRemote loads cached items from other instances matching a condition on "remote_items r".
@@ -215,14 +220,15 @@ func (a *App) loadRemote(ctx context.Context, tail string, args ...any) ([]*Post
 	for rows.Next() {
 		var attachments, groupURL, repliesJSON string
 		var modified int64
-		var assisted sql.NullString
+		var assisted, location sql.NullString
 		p := &Post{}
 		if err := rows.Scan(&p.URL, &p.Author.Domain, &p.Type, &p.Title, &p.Content, &attachments,
-			&p.Visibility, &groupURL, &p.publishedMs, &modified, &p.Deleted, &repliesJSON, &assisted,
+			&p.Visibility, &groupURL, &p.publishedMs, &modified, &p.Deleted, &repliesJSON, &assisted, &location, &p.Warning,
 			&p.Author.Name, &p.Author.Avatar, &p.Author.Profile); err != nil {
 			return nil, err
 		}
 		p.Assisted, p.AssistedBy = assisted.Valid, assisted.String
+		p.Location = decodeLocation(location)
 		p.PublishedAt = wire.FormatTime(p.publishedMs)
 		if modified > p.publishedMs {
 			p.ModifiedAt = wire.FormatTime(modified)

@@ -165,6 +165,22 @@ export const en = {
     remove: 'Remove the mark',
   },
 
+  warning: {
+    label: 'Content warning',
+    hint: 'The content is blurred until readers open it.',
+    custom: 'In my own words',
+    words: 'Warning',
+    show: 'Show',
+  },
+
+  location: {
+    label: 'Location',
+    hint: 'Shown below the post. Anything goes: a city, a café, “on the train home”.',
+    current: 'Use current location',
+    currentHint: 'Adds your approximate position, to about 100 metres, so that readers can open a map.',
+    unavailable: 'Could not get your location.',
+  },
+
   post: {
     post: 'Post',
     highlighted: 'Highlighted for you',

@@ -67,6 +67,7 @@ export interface QuotedPost {
   title?: string
   content: string
   html?: string
+  warning?: string
   media?: Media[]
   visibility: 'public' | 'restricted'
   group?: GroupRef
@@ -153,6 +154,12 @@ export interface DiscoveryState {
   kept: number
 }
 
+export interface PostLocation {
+  label: string
+  latitude?: number
+  longitude?: number
+}
+
 export interface Post {
   url: string
   author: Person
@@ -173,6 +180,9 @@ export interface Post {
   // Its author marked it as published with the help of AI or automation.
   assisted?: boolean
   assisted_by?: string
+  // One of those the protocol defines, or the author's own words.
+  warning?: string
+  location?: PostLocation
   published_at: string
   modified_at?: string
   deleted?: boolean

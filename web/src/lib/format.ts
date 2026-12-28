@@ -1,5 +1,6 @@
 import { language, t } from './i18n'
 import type { Person, Post, Quote } from './types'
+import { warningText } from './warnings'
 
 const day = 86_400_000
 
@@ -158,10 +159,16 @@ export function plainText(post: Pick<Post, 'content' | 'html'>): string {
   return (doc.body.textContent ?? '').replace(/\s+/g, ' ').trim()
 }
 
+export const warningLabel = (warning: string) => warningText(warning, t.notifications.sentences.warnings)
+
+// Where nothing else tells it from the author's words.
+export const warningNote = (warning: string) => `[${warningLabel(warning)}]`
+
 // What stands for a post in a line or two: its title, its text or, without
-// either, what it carries, such as "[Image]".
-export function previewText(post: Pick<Post, 'title' | 'content' | 'html' | 'media'>): string {
-  const text = post.title || plainText(post)
+// either, what it carries, such as "[Image]". A warning takes the place of all
+// but the title.
+export function previewText(post: Pick<Post, 'title' | 'content' | 'html' | 'media' | 'warning'>): string {
+  const text = post.title || (post.warning ? warningNote(post.warning) : plainText(post))
   const mime = post.media?.[0]?.mime
   if (text || !mime) return text
   return `[${mime.startsWith('image/') ? t.post.image : mime.startsWith('video/') ? t.post.video : t.post.audio}]`
@@ -211,6 +218,7 @@ function splitParts(parts: TextPart[], length: number): [TextPart[], TextPart[]]
 // a link. borrowed tells that a post without words of its own has those of
 // what it quotes.
 export function headline(post: Post): { title: TextPart[]; text: TextPart[]; borrowed?: boolean } {
+  if (post.warning) return { title: post.title ? [{ text: post.title }] : [], text: [{ text: warningNote(post.warning) }] }
   const text = plainText(post)
   const parts = post.html ? textParts(post.html) : text ? [{ text }] : []
   if (post.title) return { title: [{ text: post.title }], text: parts }
@@ -239,10 +247,11 @@ export function headlineText(post: Post): string {
 
 // The picture that stands for a post: its own, or that of what it quotes.
 export function pictureOf(post: Post): string | undefined {
-  return ownPicture(post) ?? post.quotes?.map(quotePicture).find(Boolean)
+  return post.warning ? undefined : (ownPicture(post) ?? post.quotes?.map(quotePicture).find(Boolean))
 }
 
-export function ownPicture(post: Pick<Post, 'media'>): string | undefined {
+export function ownPicture(post: Pick<Post, 'media' | 'warning'>): string | undefined {
+  if (post.warning) return undefined
   const image = post.media?.find((m) => m.mime.startsWith('image/'))
   return image && (image.thumbnail ?? image.url)
 }

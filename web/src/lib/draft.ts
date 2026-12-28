@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import type { AudienceKind, Collection, Media } from './types'
+import type { AudienceKind, Collection, Media, PostLocation } from './types'
 
 // What is being written, kept in this browser until it is published.
 export interface Draft {
@@ -16,6 +16,9 @@ export interface Draft {
   audienceGroup: string
   chosenGroup: string
   assisted: string | null
+  // Missing in drafts from before they existed.
+  location?: PostLocation | null
+  warning?: string
   collections: Pick<Collection, 'url' | 'name'>[]
 }
 

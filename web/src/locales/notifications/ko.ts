@@ -16,4 +16,10 @@ export const ko: Sentences = {
   youJoined: '{group}에 참여했습니다',
   linked: '{who}에서 내 게시물을 언급했습니다. 승인을 기다리고 있습니다.',
   other: '새 알림이 있습니다',
+  warnings: {
+    spoiler: '스포일러',
+    nudity: '노출 또는 성인 콘텐츠',
+    violence: '유혈 또는 폭력',
+    sensitive: '민감한 콘텐츠',
+  },
 }

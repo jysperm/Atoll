@@ -224,6 +224,9 @@ func (s *Server) pageContent(ctx context.Context, urlPath string, query url.Valu
 		found = true
 		p := thread.Post
 		text := strings.Join(strings.Fields(s.app.PlainText(ctx, p.Content)), " ")
+		if p.Warning != "" {
+			text = app.WarningText(p.Warning)
+		}
 		meta.title = profile.Name + ": " + excerpt(text, 70)
 		if p.Title != "" {
 			meta.title = p.Title + " · " + profile.Name
@@ -232,7 +235,7 @@ func (s *Server) pageContent(ctx context.Context, urlPath string, query url.Valu
 		meta.description = clipString(text, 300)
 		meta.url = p.URL
 		for _, m := range p.Media {
-			if strings.HasPrefix(m.Mime, "image/") {
+			if p.Warning == "" && strings.HasPrefix(m.Mime, "image/") {
 				meta.image = shownImage(m)
 				meta.kind = "article"
 				break
@@ -479,7 +482,11 @@ func staticPost(p *app.Post, at entry) string {
 		}
 		b.WriteString(` · in <a href="` + e(p.Group.URL) + `">` + e(group) + `</a>`)
 	}
+	if p.Location != nil {
+		b.WriteString(` · <span class="p-location">` + e(p.Location.Label) + `</span>`)
+	}
 	b.WriteString(`</p>`)
+	var folded strings.Builder
 	for _, ref := range p.Refs {
 		word := refWords[ref.Rel]
 		if ref.Rel == wire.RelReply && at.reply {
@@ -495,13 +502,23 @@ func staticPost(p *app.Post, at entry) string {
 				continue
 			}
 		}
-		b.WriteString(`<p class="meta">` + word + ` <a class="` + class + `" href="` + e(ref.URL) + `">` + e(shortURL(ref.URL)) + `</a></p>`)
+		out := &b
+		if p.Warning != "" && ref.Rel == wire.RelQuote {
+			out = &folded
+		}
+		out.WriteString(`<p class="meta">` + word + ` <a class="` + class + `" href="` + e(ref.URL) + `">` + e(shortURL(ref.URL)) + `</a></p>`)
+	}
+	if p.Warning != "" {
+		b.WriteString(`<details><summary>` + e(app.WarningText(p.Warning)) + `</summary>` + folded.String())
 	}
 	b.WriteString(`<div class="e-content">` + p.HTML + `</div>`)
 	for _, m := range p.Media {
 		if strings.HasPrefix(m.Mime, "image/") {
 			b.WriteString(`<img class="u-photo" loading="lazy" src="` + e(shownImage(m)) + `" alt="` + e(m.Alt) + `">`)
 		}
+	}
+	if p.Warning != "" {
+		b.WriteString(`</details>`)
 	}
 	b.WriteString(at.inner + `</article>`)
 	return b.String()

@@ -160,6 +160,22 @@ export const ja: Messages = {
     remove: 'マークを外す',
   },
 
+  warning: {
+    label: '閲覧注意',
+    hint: '内容はぼかして表示され、開くと見られます。',
+    custom: '自由記述',
+    words: '注意書き',
+    show: '表示',
+  },
+
+  location: {
+    label: '場所',
+    hint: '投稿の下に表示されます。都市や店の名前のほか、「帰りの電車」などでもかまいません。',
+    current: '現在地を使用',
+    currentHint: 'おおよその座標（誤差約100m）を付け、地図で開けるようにします。',
+    unavailable: '現在地を取得できませんでした。',
+  },
+
   post: {
     post: '投稿',
     highlighted: '注目の投稿',

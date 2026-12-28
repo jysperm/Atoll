@@ -311,6 +311,7 @@ type PushMessage struct {
 	Group    *GroupRef `json:"group,omitempty"`
 	MovedTo  string    `json:"moved_to,omitempty"`
 	Excerpt  string    `json:"excerpt,omitempty"`
+	Warning  string    `json:"warning,omitempty"`
 	Unread   int       `json:"unread"`
 }
 
@@ -379,7 +380,9 @@ func (a *App) pushMessage(ctx context.Context, id int64, actor string) ([]byte, 
 		if post == nil || post.Deleted {
 			return nil, nil
 		}
-		if m.Excerpt = post.Title; m.Excerpt == "" {
+		if m.Excerpt = post.Title; m.Excerpt == "" && post.Warning != "" {
+			m.Warning = post.Warning
+		} else if m.Excerpt == "" {
 			m.Excerpt = strings.Join(strings.Fields(a.PlainText(ctx, post.Content)), " ")
 		}
 	}

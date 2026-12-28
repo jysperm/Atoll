@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { ExternalLink, Play } from 'lucide-react'
-import { cx, displayName, headline, headlineText, hostOf, ownPicture, pictureOf, plainText, previewText, quotePicture, shortURL, timeAgo, type TextPart } from '../lib/format'
+import { cx, displayName, headline, headlineText, hostOf, ownPicture, pictureOf, plainText, previewText, quotePicture, shortURL, timeAgo, warningLabel, warningNote, type TextPart } from '../lib/format'
 import { t } from '../lib/i18n'
 import { PostLink, useContentLinks } from '../lib/side'
 import type { CollectionLayout, Media, Person, Post, Quote } from '../lib/types'
@@ -9,6 +9,7 @@ import { Slot } from './Arrange'
 import { Lightbox } from './Media'
 import { PostCard } from './PostCard'
 import { Avatar } from './ui'
+import { blurredPicture, blurredThumbnail } from './Veil'
 
 // CollectionPosts shows the posts of a collection in its layout.
 export function CollectionPosts({ posts, layout }: { posts: Post[]; layout: CollectionLayout }) {
@@ -34,9 +35,16 @@ export function CollectionPosts({ posts, layout }: { posts: Post[]; layout: Coll
   }
 }
 
-function Picture({ src, className }: { src: string; className: string }) {
+function Picture({ src, className, blurred }: { src: string; className: string; blurred?: string | false }) {
   const [broken, setBroken] = useState(false)
   if (broken) return null
+  if (blurred) {
+    return (
+      <span className={cx('block overflow-hidden bg-sunken', className)}>
+        <img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)} className={cx('size-full object-cover', blurred)} />
+      </span>
+    )
+  }
   return <img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)} className={cx('bg-sunken object-cover', className)} />
 }
 
@@ -88,7 +96,7 @@ function QuoteLink({ quote: { url, post }, className, children }: { quote: Quote
 // say about one that is deleted or could not be loaded.
 function quoted({ url, post, preview }: Quote): { from: string; author?: Person; title?: string; text?: string } {
   if (post?.deleted) return { from: t.post.quoteDeleted }
-  if (post) return { from: displayName(post.author), author: post.author, title: post.title, text: post.title ? plainText(post) : previewText(post) }
+  if (post) return { from: displayName(post.author), author: post.author, title: post.title, text: post.warning ? warningNote(post.warning) : post.title ? plainText(post) : previewText(post) }
   if (preview) return { from: preview.site || hostOf(url), title: preview.title, text: preview.description }
   return { from: shortURL(url) }
 }
@@ -154,14 +162,17 @@ function WholeLines({ className, children }: { className?: string; children: Rea
   )
 }
 
+// For what a post with a warning says, to be seen but not read.
+const blurredWords = 'blur-[6px] select-none'
+
 function Cover({ post }: { post: Post }) {
   return <PostLink url={post.url} className="absolute inset-0 rounded-[inherit]" label={headlineText(post) || t.collections.viewPost} />
 }
 
 function Row({ post }: { post: Post }) {
   const { title, text, borrowed } = headline(post)
-  const picture = ownPicture(post)
-  const quotes = post.quotes ?? []
+  const picture = ownPicture({ media: post.media })
+  const quotes = (!post.warning && post.quotes) || []
   return (
     <div className="relative border-b border-line transition-colors hover:bg-sunken/60">
       <Cover post={post} />
@@ -170,12 +181,17 @@ function Row({ post }: { post: Post }) {
           {/* Borrowed words are in the quote. */}
           {!borrowed && title.length > 0 && <Excerpt parts={title} className="line-clamp-2 leading-snug font-semibold" />}
           {!borrowed && text.length > 0 && <Excerpt parts={text} className={cx('text-[14px] text-soft', title.length ? 'mt-0.5 line-clamp-2' : 'line-clamp-3')} />}
+          {post.warning && (
+            <span inert className={cx('mt-0.5 line-clamp-2 text-[14px] text-soft', blurredWords)}>
+              {plainText(post)}
+            </span>
+          )}
           {quotes.length > 0 && <QuoteStrip quotes={quotes} className={borrowed ? 'mb-1.5' : 'my-2'} />}
           <time dateTime={post.published_at} className="mt-1 block text-[13px] text-muted">
             {timeAgo(post.published_at)}
           </time>
         </div>
-        {picture && <Picture src={picture} className="h-20 w-26 shrink-0 rounded-xl border border-line" />}
+        {picture && <Picture src={picture} blurred={!!post.warning && blurredThumbnail} className="h-20 w-26 shrink-0 rounded-xl border border-line" />}
       </div>
     </div>
   )
@@ -184,8 +200,8 @@ function Row({ post }: { post: Post }) {
 // All cards are equally high, and cut what does not fit.
 function Card({ post }: { post: Post }) {
   const { title, text, borrowed } = headline(post)
-  const picture = ownPicture(post)
-  const quotes = post.quotes ?? []
+  const picture = ownPicture({ media: post.media })
+  const quotes = (!post.warning && post.quotes) || []
   const said = quotes.length > 0 ? quoted(quotes[0]) : undefined
   const panel = !picture && !!(said?.title || said?.text)
   // With nothing but the words of a quote to show, they get the room of both.
@@ -195,7 +211,7 @@ function Card({ post }: { post: Post }) {
     <div className="relative h-56 overflow-hidden rounded-2xl border border-line transition-colors hover:bg-sunken/60 sm:h-62">
       <Cover post={post} />
       <div className="pointer-events-none relative flex h-full flex-col">
-        {picture && <Picture src={picture} className={cx('w-full border-b border-line', top)} />}
+        {picture && <Picture src={picture} blurred={!!post.warning && blurredPicture} className={cx('w-full border-b border-line', top)} />}
         {panel && <QuotePanel quotes={quotes} brief={borrowed} className={filled ? 'min-h-0 flex-1' : top} />}
         <div className={cx('flex min-h-0 flex-col px-3 pt-2.5 pb-2 [overflow-wrap:anywhere] sm:px-3.5', !filled && 'flex-1')}>
           {!filled && (
@@ -203,8 +219,9 @@ function Card({ post }: { post: Post }) {
               {title.length > 0 && (
                 <Excerpt parts={title} className={cx('shrink-0 text-[14.5px] leading-snug font-semibold', picture || panel ? 'line-clamp-2' : 'line-clamp-3')} />
               )}
-              <WholeLines className="mt-1">
-                <Excerpt parts={text} />
+              {post.warning && <Excerpt parts={text} className="mt-1 line-clamp-2 shrink-0 text-[13.5px] leading-5 text-soft" />}
+              <WholeLines className={post.warning ? blurredWords : 'mt-1'}>
+                {post.warning ? <span inert>{plainText(post)}</span> : <Excerpt parts={text} />}
               </WholeLines>
               {!panel && quotes.length > 0 && (
                 <QuoteLink quote={quotes[0]} className="mt-1 shrink-0 hover:underline">
@@ -239,7 +256,7 @@ function PhotoWall({ posts }: { posts: Post[] }) {
     const visual = (post.media ?? []).filter((m) => /^(image|video)\//.test(m.mime))
     return visual.length ? visual.map((media, part) => ({ post, part, parts: visual.length, media })) : [{ post, part: 0, parts: 1 }]
   })
-  const images = tiles.filter((tile) => tile.media?.mime.startsWith('image/'))
+  const images = tiles.filter((tile) => !tile.post.warning && tile.media?.mime.startsWith('image/'))
   return (
     <div className="flex flex-wrap gap-1 p-1 [--row:7.5rem] sm:[--row:11rem]">
       {tiles.map((tile) => (
@@ -254,6 +271,16 @@ function PhotoWall({ posts }: { posts: Post[] }) {
   )
 }
 
+function TileLabel({ post }: { post: Post }) {
+  return (
+    <span className="absolute inset-0 flex items-center justify-center p-1">
+      <span className="line-clamp-3 rounded-2xl bg-surface/90 px-2 py-1 text-center text-[13px] leading-[18px] text-soft [overflow-wrap:anywhere]">
+        {post.title || warningLabel(post.warning ?? '')}
+      </span>
+    </span>
+  )
+}
+
 function WordsTile({ post }: { post: Post }) {
   const [broken, setBroken] = useState(false)
   const picture = pictureOf(post)
@@ -264,6 +291,16 @@ function WordsTile({ post }: { post: Post }) {
         <span className="absolute inset-x-0 bottom-0 bg-linear-to-t from-black/85 via-black/60 to-transparent px-2.5 pt-8 pb-2 text-[13px] leading-[18px] text-white">
           <span className="line-clamp-2 [overflow-wrap:anywhere]">{headlineText(post)}</span>
         </span>
+      </PostLink>
+    )
+  }
+  if (post.warning) {
+    return (
+      <PostLink url={post.url} className="absolute inset-0 flex flex-col p-3 [overflow-wrap:anywhere]">
+        <WholeLines className={blurredWords}>
+          <span inert>{plainText(post)}</span>
+        </WholeLines>
+        <TileLabel post={post} />
       </PostLink>
     )
   }
@@ -284,6 +321,11 @@ function WallTile({ tile: { post, part, parts, media }, onOpen }: { tile: Tile; 
     <Slot post={post} part={part} parts={parts} style={style} className="min-w-0 overflow-hidden rounded-md bg-sunken">
       {!media ? (
         <WordsTile post={post} />
+      ) : post.warning ? (
+        <PostLink url={post.url} className="absolute inset-0">
+          {media.mime.startsWith('image/') && <img src={media.thumbnail ?? media.url} alt="" loading="lazy" draggable={false} className={cx('absolute inset-0 size-full object-cover', blurredPicture)} />}
+          <TileLabel post={post} />
+        </PostLink>
       ) : media.mime.startsWith('video/') ? (
         <PostLink url={post.url} className="absolute inset-0">
           <video

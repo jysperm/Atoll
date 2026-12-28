@@ -2,6 +2,7 @@ import type { Sentences } from './locales/notifications'
 import { sentences } from './locales/notifications'
 import { initial, tint } from './lib/initial'
 import type { Language } from './lib/languages'
+import { warningText } from './lib/warnings'
 
 // The service worker shows what the instance pushes while no page is open. It
 // does nothing else: the interface always comes from the instance.
@@ -19,6 +20,7 @@ interface PushMessage {
   group?: { url: string; name?: string }
   moved_to?: string
   excerpt?: string
+  warning?: string
   unread: number
 }
 
@@ -31,15 +33,16 @@ function describe(m: PushMessage, words: Sentences): Shown {
   const who = m.actor.name?.trim() || m.actor.domain
   const group = m.group?.name || words.aGroup
   const fill = (sentence: string) => sentence.replace('{who}', () => who).replace('{group}', () => group).replace('{domain}', () => m.moved_to ?? '')
+  const body = m.warning ? `[${warningText(m.warning, words.warnings)}]` : m.excerpt
   switch (m.kind) {
     case 'reply':
-      return { title: fill(words.replied), body: m.excerpt }
+      return { title: fill(words.replied), body }
     case 'mention':
-      return { title: fill(words.mentioned), body: m.excerpt }
+      return { title: fill(words.mentioned), body }
     case 'quote':
-      return { title: fill(words.quoted), body: m.excerpt }
+      return { title: fill(words.quoted), body }
     case 'reaction':
-      return { title: `${fill(words.reacted)} ${m.emoji ?? ''}`.trim(), body: m.excerpt }
+      return { title: `${fill(words.reacted)} ${m.emoji ?? ''}`.trim(), body }
     case 'follow':
       return { title: fill(words.followed) }
     // These two are too long for a title, which phones cut off.

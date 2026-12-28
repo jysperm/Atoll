@@ -1,12 +1,13 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQueries, useQuery } from '@tanstack/react-query'
-import { AtSign, Bot, ChevronDown, Ellipsis, GalleryHorizontalEnd, Globe, Heading, ImagePlus, Lock, Quote as QuoteIcon, Trash2, UserCheck, Users, X } from 'lucide-react'
+import { AtSign, Bot, ChevronDown, Ellipsis, GalleryHorizontalEnd, Globe, Heading, ImagePlus, LocateFixed, Lock, MapPin, Quote as QuoteIcon, Trash2, TriangleAlert, UserCheck, Users, X } from 'lucide-react'
 import { call, errorMessage, upload, useRefresh } from '../lib/api'
 import { clearDraft, loadDraft, useSavedDraft, type Draft } from '../lib/draft'
-import { cx, displayName } from '../lib/format'
+import { cx, displayName, warningLabel } from '../lib/format'
 import { t } from '../lib/i18n'
-import type { AudienceKind, Group, GroupRef, Post, Quote } from '../lib/types'
+import type { AudienceKind, Group, GroupRef, Post, PostLocation, Quote } from '../lib/types'
 import { useViewer } from '../lib/viewer'
+import { warnings, type Warning } from '../lib/warnings'
 import { Attachments, type Attached } from './Attachments'
 import { CollectionPicker } from './Collections'
 import { DomainInput, parseDomains } from './DomainInput'
@@ -153,6 +154,8 @@ function ComposerForm({ draftKey, replyTo, group: fixedGroup, groups: choices, e
     audienceGroup: edit?.audience?.group ?? '',
     chosenGroup: '',
     assisted: edit?.assisted ? (edit.assisted_by ?? '') : null,
+    location: edit?.location ?? null,
+    warning: edit?.warning ?? '',
     collections: [],
   }))
   const [initial] = useState(() => loadDraft(draftKey, editBase) ?? original)
@@ -182,6 +185,10 @@ function ComposerForm({ draftKey, replyTo, group: fixedGroup, groups: choices, e
   // null without the mark of AI or automation; otherwise what helped, which may be empty.
   const [assisted, setAssisted] = useState(initial.assisted)
   const [markingAssisted, setMarkingAssisted] = useState(false)
+  const [location, setLocation] = useState(initial.location ?? null)
+  const [locating, setLocating] = useState(false)
+  const [warning, setWarning] = useState(initial.warning ?? '')
+  const [addingWarning, setAddingWarning] = useState(false)
   const [collections, setCollections] = useState(initial.collections)
   const [collecting, setCollecting] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -345,6 +352,8 @@ function ComposerForm({ draftKey, replyTo, group: fixedGroup, groups: choices, e
     // The group offered first changes with the latest post.
     chosenGroup: (choices && group?.url) ?? '',
     assisted,
+    location,
+    warning,
     collections,
   }
   const unchanged = edit ? JSON.stringify(draft) === JSON.stringify(original) : empty && quotes.length === 0
@@ -363,6 +372,8 @@ function ComposerForm({ draftKey, replyTo, group: fixedGroup, groups: choices, e
     setQuotes([])
     setAsQuote(false)
     setAssisted(null)
+    setLocation(null)
+    setWarning('')
     setCollections([])
     setFocused(false)
   }
@@ -396,6 +407,8 @@ function ComposerForm({ draftKey, replyTo, group: fixedGroup, groups: choices, e
           quotes: shownQuotes,
           assisted: assisted !== null,
           assisted_by: assisted ?? '',
+          location: location ?? { label: '' },
+          warning,
           ...(fixedAudience ? {} : { audience, to: parseDomains(to), audience_group: audienceGroup }),
         })
       } else {
@@ -410,6 +423,8 @@ function ComposerForm({ draftKey, replyTo, group: fixedGroup, groups: choices, e
           group: group?.url,
           assisted: assisted !== null || undefined,
           assisted_by: assisted || undefined,
+          location: location ?? undefined,
+          warning: warning || undefined,
           collections: collections.length > 0 ? collections.map((c) => c.url) : undefined,
           ...(fixedAudience ? {} : { audience, to: parseDomains(to), audience_group: audienceGroup || undefined }),
         })
@@ -609,44 +624,25 @@ function ComposerForm({ draftKey, replyTo, group: fixedGroup, groups: choices, e
           </div>
         )}
 
-        {assisted !== null && (
-          <div className="mt-2 flex">
-            <span className="inline-flex max-w-full items-center gap-1 rounded-full bg-sunken py-0.5 pr-0.5 pl-2.5 text-[13px] text-muted">
-              <button type="button" onClick={() => setMarkingAssisted(true)} className="inline-flex min-w-0 items-center gap-1.5 hover:text-ink">
-                <Bot className="size-3.5 shrink-0" />
-                <span className="truncate">{assisted ? t.assisted.by(assisted) : t.assisted.label}</span>
-              </button>
-              <button
-                type="button"
-                aria-label={t.assisted.remove}
-                title={t.assisted.remove}
-                onClick={() => setAssisted(null)}
-                className="flex size-6 shrink-0 items-center justify-center rounded-full hover:bg-line hover:text-ink"
-              >
-                <X className="size-3.5" />
-              </button>
-            </span>
-          </div>
+        {warning && (
+          <Mark icon={<TriangleAlert />} onEdit={() => setAddingWarning(true)} onRemove={() => setWarning('')}>
+            {warningLabel(warning)}
+          </Mark>
         )}
-
+        {location && (
+          <Mark icon={<MapPin />} onEdit={() => setLocating(true)} onRemove={() => setLocation(null)}>
+            {location.label}
+          </Mark>
+        )}
+        {assisted !== null && (
+          <Mark icon={<Bot />} onEdit={() => setMarkingAssisted(true)} removeLabel={t.assisted.remove} onRemove={() => setAssisted(null)}>
+            {assisted ? t.assisted.by(assisted) : t.assisted.label}
+          </Mark>
+        )}
         {collections.length > 0 && (
-          <div className="mt-2 flex">
-            <span className="inline-flex max-w-full items-center gap-1 rounded-full bg-sunken py-0.5 pr-0.5 pl-2.5 text-[13px] text-muted">
-              <button type="button" onClick={() => setCollecting(true)} className="inline-flex min-w-0 items-center gap-1.5 hover:text-ink">
-                <GalleryHorizontalEnd className="size-3.5 shrink-0" />
-                <span className="truncate">{t.common.list(collections.map((c) => c.name))}</span>
-              </button>
-              <button
-                type="button"
-                aria-label={t.common.remove}
-                title={t.common.remove}
-                onClick={() => setCollections([])}
-                className="flex size-6 shrink-0 items-center justify-center rounded-full hover:bg-line hover:text-ink"
-              >
-                <X className="size-3.5" />
-              </button>
-            </span>
-          </div>
+          <Mark icon={<GalleryHorizontalEnd />} onEdit={() => setCollecting(true)} onRemove={() => setCollections([])}>
+            {t.common.list(collections.map((c) => c.name))}
+          </Mark>
         )}
 
         <ErrorNote className="mt-2">{error}</ErrorNote>
@@ -695,6 +691,8 @@ function ComposerForm({ draftKey, replyTo, group: fixedGroup, groups: choices, e
               align="start"
               className="text-accent"
               items={[
+                { label: t.warning.label, icon: <TriangleAlert />, checked: !!warning, onSelect: () => setAddingWarning(true) },
+                { label: t.location.label, icon: <MapPin />, checked: !!location, onSelect: () => setLocating(true) },
                 { label: t.assisted.label, icon: <Bot />, checked: assisted !== null, onSelect: () => setMarkingAssisted(true) },
                 !edit && { label: t.collections.addTo, icon: <GalleryHorizontalEnd />, checked: collections.length > 0, onSelect: () => setCollecting(true) },
                 // Where there is a Cancel button, it does this.
@@ -809,6 +807,26 @@ function ComposerForm({ draftKey, replyTo, group: fixedGroup, groups: choices, e
           }}
         />
       )}
+      {addingWarning && (
+        <WarningDialog
+          value={warning}
+          onClose={() => setAddingWarning(false)}
+          onSave={(text) => {
+            setAddingWarning(false)
+            setWarning(text)
+          }}
+        />
+      )}
+      {locating && (
+        <LocationDialog
+          value={location}
+          onClose={() => setLocating(false)}
+          onSave={(place) => {
+            setLocating(false)
+            setLocation(place)
+          }}
+        />
+      )}
       {markingAssisted && (
         <AssistedDialog
           value={assisted}
@@ -838,6 +856,158 @@ function ComposerForm({ draftKey, replyTo, group: fixedGroup, groups: choices, e
         />
       )}
     </div>
+  )
+}
+
+// Something set in a dialog, below the text: opens the dialog again, or is removed.
+function Mark({ icon, removeLabel = t.common.remove, onEdit, onRemove, children }: { icon: ReactNode; removeLabel?: string; onEdit: () => void; onRemove: () => void; children: ReactNode }) {
+  return (
+    <div className="mt-2 flex">
+      <span className="inline-flex max-w-full items-center gap-1 rounded-full bg-sunken py-0.5 pr-0.5 pl-2.5 text-[13px] text-muted">
+        <button type="button" onClick={onEdit} className="inline-flex min-w-0 items-center gap-1.5 hover:text-ink [&_svg]:size-3.5 [&_svg]:shrink-0">
+          {icon}
+          <span className="truncate">{children}</span>
+        </button>
+        <button
+          type="button"
+          aria-label={removeLabel}
+          title={removeLabel}
+          onClick={onRemove}
+          className="flex size-6 shrink-0 items-center justify-center rounded-full hover:bg-line hover:text-ink"
+        >
+          <X className="size-3.5" />
+        </button>
+      </span>
+    </div>
+  )
+}
+
+function WarningDialog({ value, onClose, onSave }: { value: string; onClose: () => void; onSave: (warning: string) => void }) {
+  const defined = warnings.find((w) => w === value)
+  const [choice, setChoice] = useState<Warning | 'custom'>(value && !defined ? 'custom' : (defined ?? 'sensitive'))
+  const [words, setWords] = useState(defined ? '' : value)
+  const warning = choice === 'custom' ? words.trim() : choice
+  const save = () => warning && onSave(warning)
+  return (
+    <Dialog open onClose={onClose} title={t.warning.label}>
+      <p className="mb-4 text-sm text-soft">{t.warning.hint}</p>
+      <Choices<Warning | 'custom'>
+        name="warning"
+        value={choice}
+        onChange={setChoice}
+        options={[...warnings.map((w) => ({ value: w, label: warningLabel(w) })), { value: 'custom', label: t.warning.custom }]}
+      />
+      {choice === 'custom' && (
+        <div className="mt-4">
+          <Field label={t.warning.words}>
+            <Input
+              value={words}
+              onChange={(event) => setWords(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                  event.preventDefault()
+                  save()
+                }
+              }}
+              maxLength={100}
+              autoFocus
+            />
+          </Field>
+        </div>
+      )}
+      <div className="mt-5 flex gap-2">
+        {value && (
+          <Button variant="ghost" onClick={() => onSave('')}>
+            {t.common.remove}
+          </Button>
+        )}
+        <span className="flex-1" />
+        <Button onClick={onClose}>{t.common.cancel}</Button>
+        <Button variant="primary" disabled={!warning} onClick={save}>
+          {t.common.done}
+        </Button>
+      </div>
+    </Dialog>
+  )
+}
+
+function LocationDialog({ value, onClose, onSave }: { value: PostLocation | null; onClose: () => void; onSave: (location: PostLocation | null) => void }) {
+  const [label, setLabel] = useState(value?.label ?? '')
+  const [position, setPosition] = useState(value?.latitude !== undefined && value.longitude !== undefined ? { latitude: value.latitude, longitude: value.longitude } : null)
+  const [asking, setAsking] = useState(false)
+  const [error, setError] = useState('')
+  const typed = label.trim()
+  const save = () => typed && onSave({ label: typed, ...position })
+  const locate = () => {
+    setAsking(true)
+    setError('')
+    // To about 100 metres, so as not to give away the very house.
+    const round = (degrees: number) => Math.round(degrees * 1000) / 1000
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        setPosition({ latitude: round(coords.latitude), longitude: round(coords.longitude) })
+        setAsking(false)
+      },
+      () => {
+        setError(t.location.unavailable)
+        setAsking(false)
+      },
+      { timeout: 15_000, maximumAge: 60_000 },
+    )
+  }
+  return (
+    <Dialog open onClose={onClose} title={t.location.label}>
+      <Field label={t.location.label} hint={t.location.hint}>
+        <Input
+          value={label}
+          onChange={(event) => setLabel(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+              event.preventDefault()
+              save()
+            }
+          }}
+          maxLength={100}
+          autoFocus
+        />
+      </Field>
+      <div className="mt-4 flex">
+        {position ? (
+          <span className="inline-flex items-center gap-1 rounded-full bg-sunken py-0.5 pr-0.5 pl-2.5 text-[13px] text-soft tabular-nums">
+            <MapPin className="size-3.5 shrink-0" />
+            {position.latitude}, {position.longitude}
+            <button
+              type="button"
+              aria-label={t.common.remove}
+              title={t.common.remove}
+              onClick={() => setPosition(null)}
+              className="flex size-6 shrink-0 items-center justify-center rounded-full hover:bg-line hover:text-ink"
+            >
+              <X className="size-3.5" />
+            </button>
+          </span>
+        ) : (
+          <Button size="sm" busy={asking} onClick={locate}>
+            <LocateFixed className="size-3.5" />
+            {t.location.current}
+          </Button>
+        )}
+      </div>
+      <p className="mt-1.5 text-[13px] text-muted">{t.location.currentHint}</p>
+      <ErrorNote className="mt-2">{error}</ErrorNote>
+      <div className="mt-5 flex gap-2">
+        {value && (
+          <Button variant="ghost" onClick={() => onSave(null)}>
+            {t.common.remove}
+          </Button>
+        )}
+        <span className="flex-1" />
+        <Button onClick={onClose}>{t.common.cancel}</Button>
+        <Button variant="primary" disabled={!typed} onClick={save}>
+          {t.common.done}
+        </Button>
+      </div>
+    </Dialog>
   )
 }
 

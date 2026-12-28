@@ -166,6 +166,22 @@ export const zh: Messages = {
     remove: '移除标记',
   },
 
+  warning: {
+    label: '内容提示',
+    hint: '内容会模糊显示，点开后才能看清。',
+    custom: '自定义',
+    words: '提示文字',
+    show: '显示',
+  },
+
+  location: {
+    label: '地点',
+    hint: '显示在帖子下方。可以是城市、店名，也可以是「回家的火车上」这样的描述。',
+    current: '使用当前位置',
+    currentHint: '附上大致坐标（精度约 100 米），可以在地图上查看。',
+    unavailable: '无法获取你的当前位置。',
+  },
+
   post: {
     post: '帖子',
     highlighted: '值得一看',

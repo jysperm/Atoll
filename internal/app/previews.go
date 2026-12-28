@@ -71,6 +71,7 @@ type QuotedPost struct {
 	Title       string    `json:"title,omitempty"`
 	Content     string    `json:"content"`
 	HTML        string    `json:"html,omitempty"`
+	Warning     string    `json:"warning,omitempty" jsonschema:"what its author warns of; the content is hidden until a reader asks for it"`
 	Media       []Media   `json:"media,omitempty"`
 	Visibility  string    `json:"visibility"`
 	Group       *GroupRef `json:"group,omitempty"`
@@ -90,6 +91,7 @@ func quotedPost(p *Post) *QuotedPost {
 		Title:       p.Title,
 		Content:     p.Content,
 		HTML:        p.HTML,
+		Warning:     p.Warning,
 		Media:       p.Media,
 		Visibility:  p.Visibility,
 		Group:       p.Group,

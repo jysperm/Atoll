@@ -139,6 +139,9 @@ interface Post {
                           // the owner is a member; only members can reply
   assisted?: boolean      // its author marked it as published with the help of AI or automation
   assisted_by?: string    // what helped, as the author named it
+  warning?: string        // spoiler, nudity, violence, sensitive or the author's own words: show this
+                          // instead of the content until the reader asks for it
+  location?: { label: string, latitude?: number, longitude?: number }   // both coordinates or neither
   published_at: string
   modified_at?: string
   deleted?: boolean       // the post is gone and its content empty
@@ -206,6 +209,7 @@ interface QuotedPost {
   title?: string
   content: string
   html?: string
+  warning?: string        // as in Post
   media?: Media[]
   visibility: 'public' | 'restricted'
   group?: { url: string, name?: string, member?: boolean }
@@ -497,8 +501,8 @@ In the tables, `?` marks optional input. Operations without a result answer `{ "
 
 | Operation | Input | Result |
 |---|---|---|
-| `post_create` | `content?`, `type?`, `title?`, `media?`, `alts?`, `refs?`, `audience?`, `to?`, `audience_group?`, `group?`, `published_at?`, `assisted?`, `assisted_by?`, `collections?` | `Post` |
-| `post_update` | `url`, `content?`, `type?`, `title?`, `media?`, `alts?`, `quotes?`, `audience?`, `to?`, `audience_group?`, `assisted?`, `assisted_by?` | `Post` |
+| `post_create` | `content?`, `type?`, `title?`, `media?`, `alts?`, `refs?`, `audience?`, `to?`, `audience_group?`, `group?`, `published_at?`, `assisted?`, `assisted_by?`, `location?`, `warning?`, `collections?` | `Post` |
+| `post_update` | `url`, `content?`, `type?`, `title?`, `media?`, `alts?`, `quotes?`, `audience?`, `to?`, `audience_group?`, `assisted?`, `assisted_by?`, `location?`, `warning?` | `Post` |
 | `quote_preview` | `url` | `Quote`, resolving an Atoll post or web page card before publishing |
 | `post_delete` | `url` | |
 | `react` | `url`, `emoji`, `public?` | `reaction?`: `emoji`, `public` |
@@ -511,6 +515,8 @@ In the tables, `?` marks optional input. Operations without a result answer `{ "
 - `collections`: URLs of the owner's collections to add the post to.
 - `published_at`: when it was originally written, for importing old content.
 - `assisted`: marks the post as published with the help of AI or automation. `assisted_by` names the tool or model, plain text of at most 64 characters, and adds the mark by itself. In an update, `assisted: false` removes the mark and the name.
+- `location`: where the post is from or about: a `label` of at most 100 characters, and optionally `latitude` and `longitude`. In an update it replaces the whole location, and `{ "label": "" }` removes it.
+- `warning`: `spoiler`, `nudity`, `violence`, `sensitive` or other plain text of at most 100 characters. In an update, `""` removes it.
 - `audience`: who can see the post:
   - `public`, the default
   - `following`: the people the owner follows
@@ -673,6 +679,7 @@ interface PushMessage {
   group?: { url: string, name?: string }
   moved_to?: string       // for moved
   excerpt?: string        // of post or, without one, of target; plain text
+  warning?: string        // instead of the excerpt, when that post has a warning and no title
   unread: number          // for the badge
 }
 ```

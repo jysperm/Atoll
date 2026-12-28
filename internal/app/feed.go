@@ -202,6 +202,9 @@ func (a *App) wireItem(ctx context.Context, p *Post) wire.Item {
 	// For feed readers that do not know Atoll. Atoll reads the Markdown.
 	item.ContentHTML, _ = a.renderMarkdown(ctx, p.Content)
 	item.ContentHTML += mediaHTML(p) + quoteHTML(p)
+	if p.Warning != "" {
+		item.ContentHTML = `<details><summary>` + html.EscapeString(WarningText(p.Warning)) + `</summary>` + item.ContentHTML + `</details>`
+	}
 	item.DatePublished = p.PublishedAt
 	for _, m := range p.Media {
 		at := wire.Attachment{URL: m.URL, MimeType: m.Mime, Title: m.Alt}
@@ -212,7 +215,8 @@ func (a *App) wireItem(ctx context.Context, p *Post) wire.Item {
 			}
 		}
 		item.Attachments = append(item.Attachments, at)
-		if item.Image == "" && strings.HasPrefix(m.Mime, "image/") {
+		// Feed readers may show it beside the title.
+		if p.Warning == "" && item.Image == "" && strings.HasPrefix(m.Mime, "image/") {
 			item.Image = m.URL
 		}
 	}
@@ -230,7 +234,25 @@ func (a *App) wireItem(ctx context.Context, p *Post) wire.Item {
 	if p.Assisted {
 		item.Atoll.Assisted = &wire.Assisted{By: p.AssistedBy}
 	}
+	item.Atoll.Location = p.Location
+	item.Atoll.Warning = p.Warning
 	return item
+}
+
+// WarningText says a warning in English, for what is read outside the
+// interface. The interface has the defined ones in its own languages.
+func WarningText(warning string) string {
+	switch warning {
+	case "spoiler":
+		return "Spoiler"
+	case "nudity":
+		return "Nudity or adult content"
+	case "violence":
+		return "Blood or violence"
+	case "sensitive":
+		return "Sensitive content"
+	}
+	return warning
 }
 
 // mediaHTML renders the attachments the text does not already show, for

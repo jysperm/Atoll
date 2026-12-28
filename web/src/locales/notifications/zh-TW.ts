@@ -16,4 +16,10 @@ export const zhTW: Sentences = {
   youJoined: '你已加入 {group}',
   linked: '{who} 提到了你的貼文，等待你核准。',
   other: '你有一則新通知',
+  warnings: {
+    spoiler: '劇透',
+    nudity: '裸露或成人內容',
+    violence: '血腥或暴力',
+    sensitive: '敏感內容',
+  },
 }

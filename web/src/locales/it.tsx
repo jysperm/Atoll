@@ -161,6 +161,22 @@ export const it: Messages = {
     remove: 'Rimuovi il contrassegno',
   },
 
+  warning: {
+    label: 'Avviso sul contenuto',
+    hint: 'Il contenuto resta sfocato finché non lo si apre.',
+    custom: 'A parole mie',
+    words: 'Avviso',
+    show: 'Mostra',
+  },
+
+  location: {
+    label: 'Luogo',
+    hint: 'Compare sotto il post: una città, un bar o anche «sul treno verso casa».',
+    current: 'Usa la posizione attuale',
+    currentHint: 'Aggiunge la tua posizione approssimativa (entro un centinaio di metri), da aprire su una mappa.',
+    unavailable: 'Impossibile rilevare la tua posizione.',
+  },
+
   post: {
     post: 'Post',
     highlighted: 'In evidenza per te',

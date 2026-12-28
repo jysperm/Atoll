@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"net/url"
 	"regexp"
 	"strings"
@@ -57,15 +58,35 @@ type PostInput struct {
 	PublishedAt   string            `json:"published_at,omitempty" jsonschema:"RFC 3339 time the content was originally written, for imported history. Posts older than a day do not notify the people they refer to."`
 	Assisted      bool              `json:"assisted,omitempty" jsonschema:"mark the post as published with the help of AI or automation. Readers see the mark beside the post."`
 	AssistedBy    string            `json:"assisted_by,omitempty" jsonschema:"the tool or model that helped, as readers should see it, such as Claude Opus 5.5; implies assisted. Plain text, at most 64 characters."`
+	Location      *wire.Location    `json:"location,omitempty" jsonschema:"where the post is from or about, shown below it. To share a particular shop or place, quote its link on a map instead."`
+	Warning       string            `json:"warning,omitempty" jsonschema:"warns of what the post contains: readers see this instead of the content until they ask for it. The title stays visible. One of spoiler, nudity, violence and sensitive (without saying why), which readers see in their language, or a few words of your own, such as Ending of Dune. Plain text, at most 100 characters."`
 	Collections   []string          `json:"collections,omitempty" jsonschema:"URLs of the owner's collections to add it to"`
 }
 
-const maxAssistedBy = 64
+const (
+	maxAssistedBy = 64
+	maxLocation   = 100
+	maxWarning    = 100
+)
 
-// assistedBy cleans up the name of what helped publish an item: plain text on
-// one line.
-func assistedBy(s string) string {
-	return strings.Join(strings.Fields(s), " ")
+func encodeLocation(l *wire.Location) *string {
+	if l == nil {
+		return nil
+	}
+	encoded, _ := json.Marshal(l)
+	s := string(encoded)
+	return &s
+}
+
+func decodeLocation(s sql.NullString) *wire.Location {
+	if !s.Valid {
+		return nil
+	}
+	l := &wire.Location{}
+	if json.Unmarshal([]byte(s.String), l) != nil {
+		return nil
+	}
+	return l
 }
 
 type itemSpec struct {
@@ -81,6 +102,8 @@ type itemSpec struct {
 	notify                         bool
 	// nil without the mark; otherwise what helped, which may be empty.
 	assisted *string
+	location *wire.Location
+	warning  string
 }
 
 func (a *App) CreatePost(ctx context.Context, in PostInput) (*Post, error) {
@@ -148,11 +171,31 @@ func (a *App) resolveInput(ctx context.Context, in PostInput, existing *Post) (*
 	if len(spec.content) > 200_000 {
 		return nil, invalid("the content is too long")
 	}
-	if by := assistedBy(in.AssistedBy); in.Assisted || by != "" {
+	if by := oneLine(in.AssistedBy); in.Assisted || by != "" {
 		if utf8.RuneCountInString(by) > maxAssistedBy {
 			return nil, invalid("assisted_by must be at most %d characters", maxAssistedBy)
 		}
 		spec.assisted = &by
+	}
+	if in.Location != nil {
+		l := *in.Location
+		l.Label = oneLine(l.Label)
+		located := l.Latitude != nil || l.Longitude != nil
+		if located && !l.Placed() {
+			return nil, invalid("a location needs both latitude, from -90 to 90, and longitude, from -180 to 180, or neither")
+		}
+		if located && l.Label == "" {
+			return nil, invalid("a location needs a label")
+		}
+		if utf8.RuneCountInString(l.Label) > maxLocation {
+			return nil, invalid("the label of a location must be at most %d characters", maxLocation)
+		}
+		if l.Label != "" {
+			spec.location = &l
+		}
+	}
+	if spec.warning = oneLine(in.Warning); utf8.RuneCountInString(spec.warning) > maxWarning {
+		return nil, invalid("the warning must be at most %d characters", maxWarning)
 	}
 
 	if in.PublishedAt != "" {
@@ -368,10 +411,10 @@ func (a *App) insertItem(ctx context.Context, tx *sql.Tx, spec *itemSpec) (strin
 	modified := spec.publishedAt
 	_, err := tx.ExecContext(ctx, `
 		INSERT INTO items (id, type, title, content, audience, audience_group, group_url,
-			listed, disclosed, assisted, published_at, modified_at, changed_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			listed, disclosed, assisted, location, warning, published_at, modified_at, changed_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		id, spec.typ, spec.title, spec.content, spec.audience, spec.audienceGroup, spec.group,
-		spec.listed, spec.disclosed, spec.assisted, spec.publishedAt, modified, a.nowMs())
+		spec.listed, spec.disclosed, spec.assisted, encodeLocation(spec.location), spec.warning, spec.publishedAt, modified, a.nowMs())
 	if err != nil {
 		return "", err
 	}
@@ -442,6 +485,8 @@ type PostUpdate struct {
 	Quotes        *[]string         `json:"quotes,omitempty" jsonschema:"the full new list of quoted URLs, in order; empty removes all quotes"`
 	Assisted      *bool             `json:"assisted,omitempty" jsonschema:"false removes the mark of AI or automation, and the name with it"`
 	AssistedBy    *string           `json:"assisted_by,omitempty" jsonschema:"the tool or model that helped; a name adds the mark, an empty one keeps the mark without a name"`
+	Location      *wire.Location    `json:"location,omitempty" jsonschema:"the whole new location; an empty label removes it"`
+	Warning       *string           `json:"warning,omitempty" jsonschema:"the new warning; empty removes it"`
 }
 
 func (a *App) UpdatePost(ctx context.Context, in PostUpdate) (*Post, error) {
@@ -459,7 +504,7 @@ func (a *App) UpdatePost(ctx context.Context, in PostUpdate) (*Post, error) {
 
 	merged := PostInput{Type: existing.Type, Title: existing.Title, Content: existing.Content,
 		Audience: existing.Audience.Kind, To: existing.Audience.To, AudienceGroup: existing.Audience.Group,
-		Assisted: existing.Assisted, AssistedBy: existing.AssistedBy}
+		Assisted: existing.Assisted, AssistedBy: existing.AssistedBy, Location: existing.Location, Warning: existing.Warning}
 	for _, m := range existing.Media {
 		merged.Media = append(merged.Media, m.ID)
 	}
@@ -513,6 +558,12 @@ func (a *App) UpdatePost(ctx context.Context, in PostUpdate) (*Post, error) {
 			merged.AssistedBy = ""
 		}
 	}
+	if in.Location != nil {
+		merged.Location = in.Location
+	}
+	if in.Warning != nil {
+		merged.Warning = *in.Warning
+	}
 
 	spec, err := a.resolveInput(ctx, merged, existing)
 	if err != nil {
@@ -522,10 +573,10 @@ func (a *App) UpdatePost(ctx context.Context, in PostUpdate) (*Post, error) {
 		now := a.nowMs()
 		_, err := tx.ExecContext(ctx, `
 			UPDATE items SET type = ?, title = ?, content = ?,
-				audience = ?, audience_group = ?, listed = ?, assisted = ?, modified_at = ?, changed_at = ?
+				audience = ?, audience_group = ?, listed = ?, assisted = ?, location = ?, warning = ?, modified_at = ?, changed_at = ?
 			WHERE id = ?`,
 			spec.typ, spec.title, spec.content, spec.audience, spec.audienceGroup,
-			spec.listed, spec.assisted, now, now, localID)
+			spec.listed, spec.assisted, encodeLocation(spec.location), spec.warning, now, now, localID)
 		if err != nil {
 			return err
 		}

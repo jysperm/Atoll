@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { call, errorMessage } from '../lib/api'
-import { count, cx, formatDay, plainText, shiftDay, timeAgo } from '../lib/format'
+import { count, cx, formatDay, plainText, shiftDay, timeAgo, warningNote } from '../lib/format'
 import { t } from '../lib/i18n'
 import { PostLink } from '../lib/side'
 import type { InsightDay, Insights, Interactions, Reach } from '../lib/types'
@@ -186,7 +186,7 @@ export function InsightsPage() {
                 <li key={post.url}>
                   <PostLink url={post.url} className="flex items-center gap-4 px-4 py-2.5 transition-colors hover:bg-sunken/60">
                     <span className="min-w-0 flex-1 leading-5">
-                      <span className="line-clamp-2 text-[15px]">{post.title || plainText(post) || (post.media?.length ? t.insights.withoutText : '')}</span>
+                      <span className="line-clamp-2 text-[15px]">{post.title || (post.warning ? warningNote(post.warning) : plainText(post)) || (post.media?.length ? t.insights.withoutText : '')}</span>
                       <span className="text-[13px] text-muted">
                         {[
                           timeAgo(post.published_at),

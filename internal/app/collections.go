@@ -213,12 +213,17 @@ func (a *App) introduce(ctx context.Context, c *Collection, r reader) (bool, err
 
 func (a *App) openingWords(ctx context.Context, p *Post) string {
 	text := p.Title
+	if text == "" && p.Warning != "" {
+		return ""
+	}
 	if text == "" {
 		text = oneLine(a.PlainText(ctx, p.Content))
 	}
 	if text == "" {
 		for _, q := range p.Quotes {
-			if q.Post != nil && !q.Post.Deleted {
+			if q.Post != nil && q.Post.Warning != "" {
+				text = q.Post.Title
+			} else if q.Post != nil && !q.Post.Deleted {
 				text = cmp.Or(q.Post.Title, oneLine(a.PlainText(ctx, q.Post.Content)))
 			} else if q.Preview != nil {
 				text = q.Preview.Title
@@ -236,12 +241,15 @@ func (a *App) openingWords(ctx context.Context, p *Post) string {
 
 // picturesOf returns the images of a post, or those of what it quotes.
 func picturesOf(p *Post) []string {
+	if p.Warning != "" {
+		return nil
+	}
 	out := imagesIn(p.Media)
 	for _, q := range p.Quotes {
 		if len(out) > 0 {
 			break
 		}
-		if q.Post != nil && !q.Post.Deleted {
+		if q.Post != nil && !q.Post.Deleted && q.Post.Warning == "" {
 			out = imagesIn(q.Post.Media)
 		} else if q.Preview != nil && q.Preview.Image != "" {
 			out = []string{q.Preview.Image}

@@ -167,6 +167,22 @@ export const zhTW: Messages = {
     remove: '移除標記',
   },
 
+  warning: {
+    label: '內容警告',
+    hint: '內容會以模糊顯示，點開後才看得清楚。',
+    custom: '自訂',
+    words: '警告文字',
+    show: '顯示',
+  },
+
+  location: {
+    label: '地點',
+    hint: '顯示在貼文下方。城市、店名都可以，也可以寫「回家的火車上」。',
+    current: '使用目前位置',
+    currentHint: '附上大略的座標（誤差約 100 公尺），可以在地圖上查看。',
+    unavailable: '無法取得你目前的位置。',
+  },
+
   post: {
     post: '貼文',
     highlighted: '值得一看',

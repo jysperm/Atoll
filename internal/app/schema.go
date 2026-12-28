@@ -504,6 +504,12 @@ CREATE INDEX push_queue_notification ON push_queue (notification_id);
 
 -- When it was last pushed, null again once the owner has read it.
 ALTER TABLE notifications ADD COLUMN pushed_at INTEGER;
+`, `
+-- location is JSON as in the protocol, null without one.
+ALTER TABLE items ADD COLUMN location TEXT;
+ALTER TABLE items ADD COLUMN warning TEXT NOT NULL DEFAULT '';
+ALTER TABLE remote_items ADD COLUMN location TEXT;
+ALTER TABLE remote_items ADD COLUMN warning TEXT NOT NULL DEFAULT '';
 `}
 
 // migrate brings the database at path up to date, after copying it: an older

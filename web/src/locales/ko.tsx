@@ -161,6 +161,22 @@ export const ko: Messages = {
     remove: '표시 삭제',
   },
 
+  warning: {
+    label: '콘텐츠 주의',
+    hint: '내용은 흐리게 표시되고, 열어야 볼 수 있습니다.',
+    custom: '직접 입력',
+    words: '주의 문구',
+    show: '보기',
+  },
+
+  location: {
+    label: '위치',
+    hint: '게시물 아래에 표시됩니다. 도시나 가게 이름은 물론 ‘집에 가는 기차 안’처럼 써도 됩니다.',
+    current: '현재 위치 사용',
+    currentHint: '대략적인 좌표(오차 약 100m)를 함께 올려 지도에서 볼 수 있게 합니다.',
+    unavailable: '현재 위치를 가져올 수 없습니다.',
+  },
+
   post: {
     post: '게시물',
     highlighted: '주목할 만한 게시물',

@@ -1,4 +1,5 @@
 import type { Language } from '../../lib/languages'
+import type { Warning } from '../../lib/warnings'
 import { de } from './de'
 import { en } from './en'
 import { es } from './es'
@@ -37,6 +38,8 @@ export interface Sentences {
   linked: With<'who'>
   // For kinds that this version does not know.
   other: string
+  // What stands for the text of a post with one of the warnings the protocol defines.
+  warnings: Record<Warning, string>
 }
 
 export const sentences: Record<Language, Sentences> = {

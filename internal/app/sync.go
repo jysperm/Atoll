@@ -329,7 +329,7 @@ func (a *App) storeRemoteItem(ctx context.Context, domain string, item *wire.Ite
 	if meta.Deleted {
 		return a.tx(ctx, func(tx *sql.Tx) error {
 			if _, err := tx.ExecContext(ctx, `
-				UPDATE remote_items SET deleted = 1, listed = 0, title = '', content = '', tags = '[]',
+				UPDATE remote_items SET deleted = 1, listed = 0, title = '', content = '', tags = '[]', location = NULL, warning = '',
 					attachments = '[]', replies = '[]', modified_at = ?, fetched_at = ?
 				WHERE url = ? AND domain = ?`, now, now, id, domain); err != nil {
 				return err
@@ -406,25 +406,39 @@ func (a *App) storeRemoteItem(ctx context.Context, domain string, item *wire.Ite
 	var assisted *string
 	if meta.Assisted != nil && listed {
 		// In bytes: room for maxAssistedBy characters of any script.
-		by := clip(assistedBy(meta.Assisted.By), 4*maxAssistedBy)
+		by := clip(oneLine(meta.Assisted.By), 4*maxAssistedBy)
 		assisted = &by
+	}
+	var location *wire.Location
+	warning := ""
+	if listed {
+		warning = clip(oneLine(meta.Warning), 4*maxWarning)
+		if l := meta.Location; l != nil {
+			if label := clip(oneLine(l.Label), 4*maxLocation); label != "" {
+				location = &wire.Location{Label: label}
+				if l.Placed() {
+					location.Latitude, location.Longitude = l.Latitude, l.Longitude
+				}
+			}
+		}
 	}
 
 	return a.tx(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `
 			INSERT INTO remote_items (url, domain, type, title, content, attachments,
-				visibility, group_url, listed, disclosed, assisted, in_timeline, deleted, published_at, modified_at, fetched_at, replies)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
+				visibility, group_url, listed, disclosed, assisted, location, warning, in_timeline, deleted, published_at, modified_at, fetched_at, replies)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
 			ON CONFLICT (url) DO UPDATE SET type = excluded.type, title = excluded.title,
 				content = excluded.content,
 				attachments = excluded.attachments, visibility = excluded.visibility,
 				group_url = excluded.group_url, listed = excluded.listed, disclosed = excluded.disclosed, assisted = excluded.assisted,
+				location = excluded.location, warning = excluded.warning,
 				in_timeline = MAX(remote_items.in_timeline, excluded.in_timeline), deleted = 0,
 				published_at = excluded.published_at, modified_at = excluded.modified_at, fetched_at = excluded.fetched_at,
 				replies = excluded.replies
 			WHERE remote_items.domain = excluded.domain`,
 			id, domain, typ, clip(item.Title, 300), content, string(attachmentsJSON),
-			visibility, meta.Group, listed, disclosed, assisted, inTimeline, published, modified, now, string(repliesJSON))
+			visibility, meta.Group, listed, disclosed, assisted, encodeLocation(location), warning, inTimeline, published, modified, now, string(repliesJSON))
 		if err != nil {
 			return err
 		}
