@@ -5,22 +5,14 @@ import { call, errorMessage, upload, useRefresh } from '../lib/api'
 import { clearDraft, loadDraft, useSavedDraft, type Draft } from '../lib/draft'
 import { cx, displayName } from '../lib/format'
 import { t } from '../lib/i18n'
-import type { AudienceKind, Group, GroupRef, Media, Post, Quote } from '../lib/types'
+import type { AudienceKind, Group, GroupRef, Post, Quote } from '../lib/types'
 import { useViewer } from '../lib/viewer'
+import { Attachments, type Attached } from './Attachments'
 import { CollectionPicker } from './Collections'
 import { DomainInput, parseDomains } from './DomainInput'
 import { matchPeople, useFollowing, usePeopleSuggestions } from './PeopleSuggestions'
 import { isShortQuote, QuoteCard } from './QuoteCard'
 import { Avatar, Button, Choices, Dialog, ErrorNote, Field, fieldText, IconButton, Input, Menu, Spinner } from './ui'
-
-interface Attached {
-  key: number
-  file?: File
-  media?: Media
-  preview: string
-  alt: string
-  uploading: boolean
-}
 
 interface Props {
   // Replying to this post: the reply goes to the same circle as the original,
@@ -546,46 +538,7 @@ function ComposerForm({ draftKey, replyTo, group: fixedGroup, groups: choices, e
           {mentions.list}
         </div>
 
-        {attached.length > 0 && (
-          <div className="mt-2 flex flex-wrap gap-2">
-            {attached.map((item) => (
-              <div key={item.key} className="group relative size-24 overflow-hidden rounded-xl border border-line bg-sunken">
-                {item.preview ? (
-                  <img src={item.preview} alt={item.alt} className="size-full object-cover" />
-                ) : (
-                  <div className="flex size-full items-center justify-center px-2 text-center text-xs text-muted">
-                    {item.file?.name ?? item.media?.mime}
-                  </div>
-                )}
-                {item.uploading && (
-                  <div className="absolute inset-0 flex items-center justify-center bg-surface/70">
-                    <Spinner />
-                  </div>
-                )}
-                <button
-                  type="button"
-                  aria-label={t.common.remove}
-                  onClick={() => setAttached((list) => list.filter((a) => a.key !== item.key))}
-                  className="absolute top-1 right-1 flex size-6 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80"
-                >
-                  <X className="size-3.5" />
-                </button>
-                {item.media && !item.uploading && (
-                  <button
-                    type="button"
-                    onClick={() => setDescribing(item)}
-                    className={cx(
-                      'absolute bottom-1 left-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold tracking-wide',
-                      item.alt ? 'bg-accent text-on-accent' : 'bg-black/60 text-white hover:bg-black/80',
-                    )}
-                  >
-                    ALT
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
+        {attached.length > 0 && <Attachments items={attached} onChange={setAttached} onDescribe={setDescribing} />}
 
         {shownQuotes.length > 0 && (
           <div>
