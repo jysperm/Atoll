@@ -133,6 +133,7 @@ export const pt: Messages = {
     addTitle: 'Adicionar um título (para textos longos)',
     removeTitle: 'Remover o título',
     moreOptions: 'Mais opções',
+    clearDraft: 'Limpar rascunho',
     noPreview: 'Prévia indisponível',
     previewFailed: 'Não foi possível carregar a prévia',
     removeQuote: 'Remover citação',
@@ -147,7 +148,6 @@ export const pt: Messages = {
     describeTitle: 'Descreva esta imagem',
     description: 'Descrição',
     descriptionHint: 'É lida por leitores de tela para quem não pode ver a imagem.',
-    descriptionFixed: 'Só dá para mudar a descrição de mídias recém-adicionadas. Remova e adicione de novo.',
   },
 
   assisted: {

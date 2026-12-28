@@ -7,6 +7,7 @@ import { CSS } from '@dnd-kit/utilities'
 import { AtSign, Bot, Camera, Check, ChevronDown, Copy, GripVertical, KeyRound, Plus, Trash2, Users, X } from 'lucide-react'
 import { call, errorMessage, request, upload } from '../lib/api'
 import { commonLanguages, definedFields, fieldName, languageName, timeZones } from '../lib/details'
+import { clearDrafts } from '../lib/draft'
 import { cx, dateTag, fullTime, monthNames, timeSince } from '../lib/format'
 import { t } from '../lib/i18n'
 import { useDiscovery } from '../lib/discovery'
@@ -1012,6 +1013,7 @@ function SessionSection() {
     try {
       await forgetPush().catch(() => {})
       await request('POST', '/api/auth/logout')
+      clearDrafts()
     } finally {
       // A full load drops everything the interface held about the owner.
       window.location.href = '/'

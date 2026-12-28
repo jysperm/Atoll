@@ -134,6 +134,7 @@ export const it: Messages = {
     addTitle: 'Aggiungi un titolo (per testi lunghi)',
     removeTitle: 'Rimuovi il titolo',
     moreOptions: 'Altre opzioni',
+    clearDraft: 'Cancella bozza',
     noPreview: 'Anteprima non disponibile',
     previewFailed: 'Impossibile caricare l’anteprima',
     removeQuote: 'Rimuovi la citazione',
@@ -148,7 +149,6 @@ export const it: Messages = {
     describeTitle: 'Descrivi questa immagine',
     description: 'Descrizione',
     descriptionHint: 'Viene letta dagli screen reader a chi non può vedere l’immagine.',
-    descriptionFixed: 'La descrizione si può modificare solo per i file appena aggiunti. Rimuovi il file e aggiungilo di nuovo.',
   },
 
   assisted: {

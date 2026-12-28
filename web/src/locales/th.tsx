@@ -134,6 +134,7 @@ export const th: Messages = {
     addTitle: 'ใส่ชื่อเรื่อง สำหรับงานเขียนที่ยาวขึ้น',
     removeTitle: 'เอาชื่อเรื่องออก',
     moreOptions: 'ตัวเลือกเพิ่มเติม',
+    clearDraft: 'ล้างฉบับร่าง',
     noPreview: 'ไม่มีตัวอย่างให้แสดง',
     previewFailed: 'โหลดตัวอย่างไม่ได้',
     removeQuote: 'เอาการอ้างอิงออก',
@@ -148,7 +149,6 @@ export const th: Messages = {
     describeTitle: 'คำอธิบายรูปภาพ',
     description: 'คำอธิบาย',
     descriptionHint: 'โปรแกรมจะอ่านออกเสียงให้คนที่มองไม่เห็นรูปภาพฟัง',
-    descriptionFixed: 'แก้คำอธิบายได้เฉพาะไฟล์ที่เพิ่งเพิ่มเข้ามา หากต้องการแก้ ให้ลบไฟล์นี้ออกแล้วเพิ่มใหม่',
   },
 
   assisted: {

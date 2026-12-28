@@ -47,10 +47,9 @@ export function call<T>(op: string, input: object = {}): Promise<T> {
   return request<T>('POST', `/api/${op}`, input)
 }
 
-export async function upload(file: File, alt = ''): Promise<Media> {
+export async function upload(file: File): Promise<Media> {
   const form = new FormData()
   form.append('file', file)
-  if (alt) form.append('alt', alt)
   let res: Response
   try {
     res = await fetch('/api/upload', { method: 'POST', credentials: 'same-origin', body: form })

@@ -134,6 +134,7 @@ export const ru: Messages = {
     addTitle: 'Добавить заголовок (для длинных текстов)',
     removeTitle: 'Убрать заголовок',
     moreOptions: 'Другие параметры',
+    clearDraft: 'Очистить черновик',
     noPreview: 'Предпросмотр недоступен',
     previewFailed: 'Не удалось загрузить предпросмотр',
     removeQuote: 'Убрать цитату',
@@ -148,7 +149,6 @@ export const ru: Messages = {
     describeTitle: 'Опишите изображение',
     description: 'Описание',
     descriptionHint: 'Программа экранного доступа прочитает его тем, кто не видит изображение.',
-    descriptionFixed: 'Изменить описание можно только у только что добавленного файла. Удалите его и добавьте снова.',
   },
 
   assisted: {

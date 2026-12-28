@@ -133,6 +133,7 @@ export const ja: Messages = {
     addTitle: 'タイトルを付ける（長めの文章に）',
     removeTitle: 'タイトルを外す',
     moreOptions: 'その他のオプション',
+    clearDraft: '下書きを消去',
     noPreview: 'プレビューはありません',
     previewFailed: 'プレビューを読み込めませんでした',
     removeQuote: '引用を外す',
@@ -147,7 +148,6 @@ export const ja: Messages = {
     describeTitle: '画像の説明',
     description: '説明',
     descriptionHint: '画像が見えない人のために読み上げられます。',
-    descriptionFixed: '説明を編集できるのは、新しく追加したメディアだけです。変更するには、削除してから追加し直してください。',
   },
 
   assisted: {

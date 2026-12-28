@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQueries, useQuery } from '@tanstack/react-query'
-import { AtSign, Bot, ChevronDown, Ellipsis, GalleryHorizontalEnd, Globe, Heading, ImagePlus, Lock, Quote as QuoteIcon, UserCheck, Users, X } from 'lucide-react'
+import { AtSign, Bot, ChevronDown, Ellipsis, GalleryHorizontalEnd, Globe, Heading, ImagePlus, Lock, Quote as QuoteIcon, Trash2, UserCheck, Users, X } from 'lucide-react'
 import { call, errorMessage, upload, useRefresh } from '../lib/api'
+import { clearDraft, loadDraft, useSavedDraft, type Draft } from '../lib/draft'
 import { cx, displayName } from '../lib/format'
 import { t } from '../lib/i18n'
-import type { AudienceKind, Collection, Group, GroupRef, Media, Post, Quote } from '../lib/types'
+import type { AudienceKind, Group, GroupRef, Media, Post, Quote } from '../lib/types'
 import { useViewer } from '../lib/viewer'
 import { CollectionPicker } from './Collections'
 import { isShortQuote, QuoteCard } from './QuoteCard'
@@ -113,35 +114,63 @@ function defaultQuoteAudience(post: Post): { kind: AudienceKind; to: string; gro
   return { kind: 'direct', to: post.author.domain, group: '' }
 }
 
-export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, placeholder, autoFocus, compact, onDone, onCancel }: Props) {
+export function Composer(props: Props) {
+  const { replyTo, group, groups, edit } = props
+  const draftKey = edit ? `edit:${edit.url}` : replyTo ? `reply:${replyTo.url}` : group ? `group:${group.url}` : groups ? 'groups' : 'post'
+  return <ComposerForm key={draftKey} draftKey={draftKey} {...props} />
+}
+
+function ComposerForm({ draftKey, replyTo, group: fixedGroup, groups: choices, edit, placeholder, autoFocus, compact, onDone, onCancel }: Props & { draftKey: string }) {
   const viewer = useViewer()
   const refresh = useRefresh()
   const textarea = useRef<HTMLTextAreaElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const nextKey = useRef(1)
 
-  const [content, setContent] = useState(edit?.content ?? '')
-  const [title, setTitle] = useState(edit?.title ?? '')
-  const [withTitle, setWithTitle] = useState(!!edit?.title)
+  // As it was when editing started, even if the post is reloaded meanwhile.
+  const [editBase] = useState(edit && (edit.modified_at ?? edit.published_at))
+  const [original] = useState<Draft>(() => ({
+    content: edit?.content ?? '',
+    title: edit?.title ?? '',
+    withTitle: !!edit?.title,
+    media: edit?.media ?? [],
+    quotes: edit ? (edit.quotes?.map((q) => q.url) ?? edit.refs?.filter((r) => r.rel === 'quote').map((r) => r.url) ?? []) : [],
+    asQuote: false,
+    audience: edit?.audience?.kind ?? 'public',
+    to: (edit?.audience?.to ?? []).join(', '),
+    audienceGroup: edit?.audience?.group ?? '',
+    chosenGroup: '',
+    assisted: edit?.assisted ? (edit.assisted_by ?? '') : null,
+    collections: [],
+  }))
+  const [initial] = useState(() => loadDraft(draftKey, editBase) ?? original)
+
+  const [content, setContent] = useState(initial.content)
+  const [title, setTitle] = useState(initial.title)
+  const [withTitle, setWithTitle] = useState(initial.withTitle)
   const [attached, setAttached] = useState<Attached[]>(() =>
-    (edit?.media ?? []).map((media, i) => ({ key: -1 - i, media, preview: media.thumbnail ?? media.url, alt: media.alt ?? '', uploading: false })),
+    initial.media.map((media, i) => ({
+      key: -1 - i,
+      media,
+      preview: media.mime.startsWith('image/') ? (media.thumbnail ?? media.url) : '',
+      alt: media.alt ?? '',
+      uploading: false,
+    })),
   )
-  const [quotes, setQuotes] = useState<string[]>(() =>
-    edit ? (edit.quotes?.map((q) => q.url) ?? edit.refs?.filter((r) => r.rel === 'quote').map((r) => r.url) ?? []) : [],
-  )
-  const [asQuote, setAsQuote] = useState(false)
+  const [quotes, setQuotes] = useState(initial.quotes)
+  const [asQuote, setAsQuote] = useState(initial.asQuote)
   const [addingQuote, setAddingQuote] = useState(false)
-  const [audience, setAudience] = useState<AudienceKind>(edit?.audience?.kind ?? 'public')
-  const [to, setTo] = useState((edit?.audience?.to ?? []).join(', '))
-  const [audienceGroup, setAudienceGroup] = useState(edit?.audience?.group ?? '')
+  const [audience, setAudience] = useState(initial.audience)
+  const [to, setTo] = useState(initial.to)
+  const [audienceGroup, setAudienceGroup] = useState(initial.audienceGroup)
   const [picking, setPicking] = useState(false)
-  const [chosenGroup, setChosenGroup] = useState('')
+  const [chosenGroup, setChosenGroup] = useState(initial.chosenGroup)
   const group = fixedGroup ?? choices?.find((g) => g.url === chosenGroup) ?? choices?.[0]
   const [describing, setDescribing] = useState<Attached | null>(null)
   // null without the mark of AI or automation; otherwise what helped, which may be empty.
-  const [assisted, setAssisted] = useState<string | null>(edit?.assisted ? (edit.assisted_by ?? '') : null)
+  const [assisted, setAssisted] = useState(initial.assisted)
   const [markingAssisted, setMarkingAssisted] = useState(false)
-  const [collections, setCollections] = useState<Collection[]>([])
+  const [collections, setCollections] = useState(initial.collections)
   const [collecting, setCollecting] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -153,19 +182,15 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
   const groups = useQuery({
     queryKey: ['group', 'list'],
     queryFn: () => call<{ groups: Group[] }>('group_list'),
-    enabled: picking || (asQuote && audience === 'group'),
+    enabled: picking || audience === 'group',
   })
   const joined = (groups.data?.groups ?? []).filter((g) => g.mine || g.status === 'active')
 
   useEffect(() => {
     const el = textarea.current
-    if (!el) return
-    el.style.height = 'auto'
-    el.style.height = Math.min(el.scrollHeight, 480) + 'px'
-  }, [content])
-
-  useEffect(() => {
-    if (autoFocus) textarea.current?.focus()
+    if (!autoFocus || !el) return
+    el.focus()
+    el.setSelectionRange(el.value.length, el.value.length)
   }, [autoFocus])
 
   const addFiles = async (files: FileList | File[]) => {
@@ -181,24 +206,6 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
         setAttached((list) => list.filter((a) => a.key !== key))
         setError(errorMessage(err))
       }
-    }
-  }
-
-  // The description is stored with the file, so changing it stores the file again.
-  const describe = async (item: Attached, alt: string) => {
-    setDescribing(null)
-    if (alt === item.alt) return
-    if (!item.file) {
-      setError(t.composer.descriptionFixed)
-      return
-    }
-    setAttached((list) => list.map((a) => (a.key === item.key ? { ...a, alt, uploading: true } : a)))
-    try {
-      const media = await upload(item.file, alt)
-      setAttached((list) => list.map((a) => (a.key === item.key ? { ...a, media, uploading: false } : a)))
-    } catch (err) {
-      setAttached((list) => list.map((a) => (a.key === item.key ? { ...a, alt: item.alt, uploading: false } : a)))
-      setError(errorMessage(err))
     }
   }
 
@@ -274,11 +281,56 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
   const audienceIncomplete =
     !fixedAudience && ((audience === 'direct' && parseDomains(to).length === 0) || (audience === 'group' && !audienceGroup))
 
+  const draft: Draft = {
+    content,
+    title,
+    withTitle,
+    media: attached.flatMap(({ media, alt }) => (media ? [alt === (media.alt ?? '') ? media : { ...media, alt }] : [])),
+    quotes,
+    asQuote,
+    audience,
+    to,
+    audienceGroup,
+    // The group offered first changes with the latest post.
+    chosenGroup: (choices && group?.url) ?? '',
+    assisted,
+    collections,
+  }
+  const unchanged = edit ? JSON.stringify(draft) === JSON.stringify(original) : empty && quotes.length === 0
+  useSavedDraft(draftKey, editBase, unchanged ? null : draft)
+
+  const cancel = () => {
+    clearDraft(draftKey)
+    onCancel?.()
+  }
+
+  const reset = () => {
+    setContent('')
+    setTitle('')
+    setWithTitle(false)
+    setAttached([])
+    setQuotes([])
+    setAsQuote(false)
+    setAssisted(null)
+    setCollections([])
+    setFocused(false)
+  }
+
+  const discard = () => {
+    reset()
+    setAudience(original.audience)
+    setTo(original.to)
+    setAudienceGroup(original.audienceGroup)
+    setChosenGroup(original.chosenGroup)
+    setError('')
+  }
+
   const submit = async () => {
     if (busy || uploading || empty || audienceIncomplete) return
     setBusy(true)
     setError('')
     const media = attached.map((a) => a.media?.id).filter(Boolean) as string[]
+    const alts = Object.fromEntries(attached.flatMap((a) => (a.media?.id ? [[a.media.id, a.alt]] : [])))
     const articleTitle = withTitle ? title.trim() : ''
     try {
       let post: Post
@@ -289,6 +341,7 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
           title: articleTitle,
           type: articleTitle ? 'article' : edit.type === 'article' ? 'note' : edit.type,
           media,
+          alts,
           quotes: shownQuotes,
           assisted: assisted !== null,
           assisted_by: assisted ?? '',
@@ -301,6 +354,7 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
           title: articleTitle || undefined,
           type: articleTitle ? 'article' : undefined,
           media,
+          alts,
           refs: refs.length > 0 ? refs : undefined,
           group: group?.url,
           assisted: assisted !== null || undefined,
@@ -308,16 +362,9 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
           collections: collections.length > 0 ? collections.map((c) => c.url) : undefined,
           ...(fixedAudience ? {} : { audience, to: parseDomains(to), audience_group: audienceGroup || undefined }),
         })
-        setContent('')
-        setTitle('')
-        setWithTitle(false)
-        setAttached([])
-        setQuotes([])
-        setAsQuote(false)
-        setAssisted(null)
-        setCollections([])
-        setFocused(false)
+        reset()
       }
+      clearDraft(draftKey)
       await refresh()
       onDone?.(post)
     } catch (err) {
@@ -328,6 +375,14 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
   }
 
   const expanded = focused || !empty || !!edit
+  const rows = expanded && !compact ? 2 : 1
+  useEffect(() => {
+    const el = textarea.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = Math.min(el.scrollHeight, 480) + 'px'
+  }, [content, rows])
+
   const groupPicker = choices && choices.length > 1 && (
     <span className="relative inline-flex">
       <select
@@ -382,7 +437,7 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
         <textarea
           ref={textarea}
           value={content}
-          rows={expanded && !compact ? 3 : 1}
+          rows={rows}
           placeholder={
             placeholder ??
             (replyTo
@@ -440,7 +495,7 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
                 >
                   <X className="size-3.5" />
                 </button>
-                {item.file && !item.uploading && (
+                {item.media && !item.uploading && (
                   <button
                     type="button"
                     onClick={() => setDescribing(item)}
@@ -614,6 +669,8 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
               items={[
                 { label: t.assisted.label, icon: <Bot />, checked: assisted !== null, onSelect: () => setMarkingAssisted(true) },
                 !edit && { label: t.collections.addTo, icon: <GalleryHorizontalEnd />, checked: collections.length > 0, onSelect: () => setCollecting(true) },
+                // Where there is a Cancel button, it does this.
+                !onCancel && !unchanged && !busy && { label: t.composer.clearDraft, icon: <Trash2 />, danger: true, onSelect: discard },
               ]}
             >
               <Ellipsis className="size-4.5" />
@@ -647,7 +704,7 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
             <div className="ml-auto flex items-center gap-2">
               {groupPicker}
               {onCancel && (
-                <Button size="sm" variant="ghost" onClick={onCancel}>
+                <Button size="sm" variant="ghost" onClick={cancel}>
                   {t.common.cancel}
                 </Button>
               )}
@@ -740,11 +797,20 @@ export function Composer({ replyTo, group: fixedGroup, groups: choices, edit, pl
       {collecting && (
         <CollectionPicker
           chosen={(c) => collections.some((other) => other.url === c.url)}
-          onToggle={(c, on) => setCollections((list) => (on ? [...list, c] : list.filter((other) => other.url !== c.url)))}
+          onToggle={(c, on) => setCollections((list) => (on ? [...list, { url: c.url, name: c.name }] : list.filter((other) => other.url !== c.url)))}
           onClose={() => setCollecting(false)}
         />
       )}
-      {describing && <DescribeDialog item={describing} onClose={() => setDescribing(null)} onSave={(alt) => describe(describing, alt)} />}
+      {describing && (
+        <DescribeDialog
+          item={describing}
+          onClose={() => setDescribing(null)}
+          onSave={(alt) => {
+            setAttached((list) => list.map((a) => (a.key === describing.key ? { ...a, alt } : a)))
+            setDescribing(null)
+          }}
+        />
+      )}
     </div>
   )
 }

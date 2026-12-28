@@ -136,6 +136,7 @@ export const fr: Messages = {
     addTitle: 'Ajouter un titre (pour un texte long)',
     removeTitle: 'Retirer le titre',
     moreOptions: 'Plus d’options',
+    clearDraft: 'Effacer le brouillon',
     noPreview: 'Aucun aperçu disponible',
     previewFailed: 'Impossible de charger l’aperçu',
     removeQuote: 'Retirer la citation',
@@ -150,7 +151,6 @@ export const fr: Messages = {
     describeTitle: 'Décrire cette image',
     description: 'Description',
     descriptionHint: 'Lue par les lecteurs d’écran aux personnes qui ne voient pas l’image.',
-    descriptionFixed: 'Seule la description d’un média tout juste ajouté peut être modifiée. Retirez-le, puis ajoutez-le de nouveau.',
   },
 
   assisted: {

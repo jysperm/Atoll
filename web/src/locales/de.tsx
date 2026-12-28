@@ -133,6 +133,7 @@ export const de: Messages = {
     addTitle: 'Titel hinzufügen (für längere Texte)',
     removeTitle: 'Titel entfernen',
     moreOptions: 'Weitere Optionen',
+    clearDraft: 'Entwurf löschen',
     noPreview: 'Keine Vorschau verfügbar',
     previewFailed: 'Vorschau konnte nicht geladen werden',
     removeQuote: 'Zitat entfernen',
@@ -147,7 +148,6 @@ export const de: Messages = {
     describeTitle: 'Bild beschreiben',
     description: 'Beschreibung',
     descriptionHint: 'Wird Menschen, die das Bild nicht sehen können, vom Screenreader vorgelesen.',
-    descriptionFixed: 'Beschreibungen lassen sich nur bei neu hinzugefügten Medien ändern. Entferne die Datei und füge sie noch einmal hinzu.',
   },
 
   assisted: {

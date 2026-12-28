@@ -139,6 +139,7 @@ export const zh: Messages = {
     addTitle: '添加标题（适合长文）',
     removeTitle: '移除标题',
     moreOptions: '更多选项',
+    clearDraft: '清除草稿',
     noPreview: '暂无预览',
     previewFailed: '预览加载失败',
     removeQuote: '移除引用',
@@ -153,7 +154,6 @@ export const zh: Messages = {
     describeTitle: '添加图片描述',
     description: '描述',
     descriptionHint: '供读屏软件朗读，方便看不到图片的人。',
-    descriptionFixed: '只能为新添加的媒体填写描述。如需修改，请移除后重新添加。',
   },
 
   assisted: {

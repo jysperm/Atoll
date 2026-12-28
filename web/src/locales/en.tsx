@@ -138,6 +138,7 @@ export const en = {
     addTitle: 'Add a title, for a longer piece',
     removeTitle: 'Remove the title',
     moreOptions: 'More options',
+    clearDraft: 'Clear draft',
     noPreview: 'No preview available',
     previewFailed: 'Could not load preview',
     removeQuote: 'Remove quote',
@@ -152,7 +153,6 @@ export const en = {
     describeTitle: 'Describe this image',
     description: 'Description',
     descriptionHint: 'Read aloud to people who cannot see the image.',
-    descriptionFixed: 'Descriptions can only be changed on newly added media. Remove it and add it again.',
   },
 
   assisted: {

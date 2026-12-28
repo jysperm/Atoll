@@ -134,6 +134,7 @@ export const ko: Messages = {
     addTitle: '제목 추가 (긴 글에 적합)',
     removeTitle: '제목 삭제',
     moreOptions: '옵션 더 보기',
+    clearDraft: '임시 저장 글 지우기',
     noPreview: '미리보기가 없습니다',
     previewFailed: '미리보기를 불러오지 못했습니다',
     removeQuote: '인용 삭제',
@@ -148,7 +149,6 @@ export const ko: Messages = {
     describeTitle: '이미지 설명',
     description: '설명',
     descriptionHint: '이미지를 볼 수 없는 사람을 위해 화면 낭독기가 읽어 줍니다.',
-    descriptionFixed: '새로 추가한 미디어에만 설명을 입력할 수 있습니다. 바꾸려면 삭제한 뒤 다시 추가하세요.',
   },
 
   assisted: {

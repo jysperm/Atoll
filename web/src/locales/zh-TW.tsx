@@ -140,6 +140,7 @@ export const zhTW: Messages = {
     addTitle: '新增標題（適合長文）',
     removeTitle: '移除標題',
     moreOptions: '更多選項',
+    clearDraft: '清除草稿',
     noPreview: '沒有預覽',
     previewFailed: '無法載入預覽',
     removeQuote: '移除引用',
@@ -154,7 +155,6 @@ export const zhTW: Messages = {
     describeTitle: '新增圖片說明',
     description: '說明',
     descriptionHint: '會由螢幕閱讀器朗讀，方便看不到圖片的人。',
-    descriptionFixed: '只有剛加入的媒體可以編輯說明。如需修改，請移除後重新加入。',
   },
 
   assisted: {
