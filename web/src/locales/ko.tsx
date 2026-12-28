@@ -330,7 +330,6 @@ export const ko: Messages = {
     inviteTitle: (group) => `${group}에 초대하기`,
     inviteDomain: '상대방의 도메인',
     inviteHint: '상대방의 인스턴스에 알림이 가고, 수락하면 멤버가 됩니다.',
-    peopleYouFollow: '내가 팔로우하는 사람',
     sendInvitation: '초대 보내기',
     invitationSent: (domain) => `${domain}에 초대를 보냈습니다`,
     accept: '초대 수락',

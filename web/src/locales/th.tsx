@@ -330,7 +330,6 @@ export const th: Messages = {
     inviteTitle: (group) => `เชิญเข้ากลุ่ม ${group}`,
     inviteDomain: 'โดเมนของคนที่จะเชิญ',
     inviteHint: 'คนที่คุณเชิญจะได้รับการแจ้งเตือนบนอินสแตนซ์ของตัวเอง และเป็นสมาชิกเมื่อตอบรับ',
-    peopleYouFollow: 'คนที่คุณติดตาม',
     sendInvitation: 'ส่งคำเชิญ',
     invitationSent: (domain) => `ส่งคำเชิญถึง ${domain} แล้ว`,
     accept: 'ตอบรับคำเชิญ',

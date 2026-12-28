@@ -9,11 +9,12 @@ import { useTab } from '../lib/tab'
 import type { Collection, Connection, FollowCounts, PersonDetail, PostList } from '../lib/types'
 import { CollectionShelf } from '../components/Collections'
 import { DetailList } from '../components/Details'
+import { DomainInput } from '../components/DomainInput'
 import { FollowNumbers } from '../components/Follows'
 import { LoadMore } from '../components/Layout'
 import { PostCard } from '../components/PostCard'
 import { Summary } from '../components/Summary'
-import { Avatar, Badge, Button, Empty, ErrorNote, IconButton, Input, Loading, Menu, MovedNote, PageHeader, PersonLine, Segmented, Tabs, useToast } from '../components/ui'
+import { Avatar, Badge, Button, Empty, ErrorNote, IconButton, Loading, Menu, MovedNote, PageHeader, PersonLine, Segmented, Tabs, useToast } from '../components/ui'
 
 function cleanDomain(value: string): string {
   return value.trim().replace(/^@/, '').replace(/^https?:\/\//, '').replace(/\/.*$/, '').toLowerCase()
@@ -39,14 +40,14 @@ export function PeoplePage() {
       <PageHeader title={t.nav.people} />
       <div className="border-b border-line px-4 py-4">
         <div className="flex gap-2">
-          <Input
-            value={domain}
-            onChange={(event) => setDomain(event.target.value)}
-            onKeyDown={(event) => event.key === 'Enter' && find()}
+          <DomainInput
+            label={t.people.findPlaceholder}
+            hideLabel
             placeholder={t.people.findPlaceholder}
-            autoCapitalize="none"
-            spellCheck={false}
-            inputMode="url"
+            value={domain}
+            onChange={setDomain}
+            onPick={(person) => navigate(personPath(person.domain))}
+            onEnter={find}
           />
           <Button variant="primary" onClick={find} disabled={!cleanDomain(domain)}>
             {t.people.find}

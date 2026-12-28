@@ -343,7 +343,6 @@ export const en = {
     inviteTitle: (group: string) => `Invite to ${group}`,
     inviteDomain: 'Their domain',
     inviteHint: 'They get a notification on their own instance and become a member once they accept.',
-    peopleYouFollow: 'People you follow',
     sendInvitation: 'Send invitation',
     invitationSent: (domain: string) => `Invitation sent to ${domain}`,
     accept: 'Accept invitation',

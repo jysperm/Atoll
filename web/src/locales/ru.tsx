@@ -331,7 +331,6 @@ export const ru: Messages = {
     inviteTitle: (group) => `Пригласить в «${group}»`,
     inviteDomain: 'Домен человека',
     inviteHint: 'Человек получит уведомление на своём инстансе и станет участником, когда примет приглашение.',
-    peopleYouFollow: 'Ваши подписки',
     sendInvitation: 'Отправить приглашение',
     invitationSent: (domain) => `Приглашение отправлено: ${domain}`,
     accept: 'Принять приглашение',

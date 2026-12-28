@@ -15,6 +15,7 @@ import { forgetPush, pushSupport, turnOffPush, turnOnPush, usePushHere, type Pus
 import type { Agent, AudienceKind, Credential, Credentials, CurationState, Detail, DiscoveryState, Group, Profile } from '../lib/types'
 import { releasesURL, useViewer } from '../lib/viewer'
 import { passkeysSupported, registerPasskey } from '../lib/webauthn'
+import { DomainInput, parseDomains } from '../components/DomainInput'
 import { DownloadProgress } from '../components/DownloadProgress'
 import { AudienceIcon } from '../components/Composer'
 import { InstanceLanguage } from '../components/Language'
@@ -287,6 +288,8 @@ function DetailRow(props: {
 }) {
   const { row, focus, groups, onChange, onRemove } = props
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: row.key })
+  // As typed: joining the domains again would take away a comma just typed.
+  const [to, setTo] = useState((row.to ?? []).join(', '))
   const audience = row.audience ?? (row.field === 'birthday' ? 'following' : 'public')
   return (
     <div
@@ -343,13 +346,18 @@ function DetailRow(props: {
         <X className="size-4" />
       </IconButton>
       {audience === 'direct' && (
-        <div className="col-start-2 flex items-center gap-2 sm:col-start-3">
-          <AtSign className="size-4 shrink-0 text-muted" aria-hidden />
-          <Input
-            aria-label={t.settings.domainsLabel}
+        <div className="col-start-2 flex items-start gap-2 sm:col-start-3">
+          <AtSign className="mt-3 size-4 shrink-0 text-muted" aria-hidden />
+          <DomainInput
+            label={t.settings.domainsLabel}
+            hideLabel
             placeholder={t.settings.domainsPlaceholder}
-            value={(row.to ?? []).join(', ')}
-            onChange={(event) => onChange({ to: event.target.value.split(/[\s,]+/).filter(Boolean) })}
+            several
+            value={to}
+            onChange={(value) => {
+              setTo(value)
+              onChange({ to: parseDomains(value) })
+            }}
           />
         </div>
       )}

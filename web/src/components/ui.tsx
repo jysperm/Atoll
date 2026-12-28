@@ -82,8 +82,12 @@ export function IconButton({ label, active, className, children, ...rest }: Icon
 
 // --- Form fields ---
 
+// iOS zooms the page in on a field with text under 16px, which pushes dialogs
+// and what is beside the field off the screen.
+export const fieldText = 'text-[15px] pointer-coarse:text-[16px]'
+
 const fieldClass =
-  'w-full rounded-xl border border-line bg-surface px-3.5 py-2 text-[15px] text-ink placeholder:text-muted transition-colors focus:border-accent focus:outline-none focus-visible:outline-none focus:ring-2 focus:ring-accent/20'
+  `${fieldText} w-full rounded-xl border border-line bg-surface px-3.5 py-2 text-ink placeholder:text-muted transition-colors focus:border-accent focus:outline-none focus-visible:outline-none focus:ring-2 focus:ring-accent/20`
 
 export function Input({ className, ...rest }: ComponentProps<'input'>) {
   return <input {...rest} className={cx(fieldClass, className)} />
@@ -357,19 +361,35 @@ export function useScrollLock(locked: boolean) {
   }, [locked])
 }
 
+// Pinch zoom also shrinks the visual viewport, so it does not count.
+function keyboardUp(viewport: VisualViewport): boolean {
+  return Math.abs(viewport.scale - 1) < 0.01 && window.innerHeight - viewport.height > 100
+}
+
+// useKeyboard says whether the on-screen keyboard is up.
+export function useKeyboard(): boolean {
+  const [up, setUp] = useState(false)
+  useEffect(() => {
+    const viewport = window.visualViewport
+    if (!viewport) return
+    const update = () => setUp(keyboardUp(viewport))
+    viewport.addEventListener('resize', update)
+    return () => viewport.removeEventListener('resize', update)
+  }, [])
+  return up
+}
+
 // useVisibleArea is the part of the screen the on-screen keyboard leaves, while
 // it is up. iOS lays the keyboard over the page without resizing it, so a sheet
 // held to the bottom would sit behind the keyboard; the dialog fits itself to
-// this area instead. Pinch zoom also shrinks the visual viewport, so it is left
-// alone then.
+// this area instead.
 function useVisibleArea(active: boolean) {
   const [area, setArea] = useState<{ top: number; height: number } | null>(null)
   useEffect(() => {
     const viewport = window.visualViewport
     if (!active || !viewport) return
     const update = () => {
-      const keyboard = Math.abs(viewport.scale - 1) < 0.01 && window.innerHeight - viewport.height > 100
-      setArea(keyboard ? { top: viewport.offsetTop, height: viewport.height } : null)
+      setArea(keyboardUp(viewport) ? { top: viewport.offsetTop, height: viewport.height } : null)
     }
     update()
     viewport.addEventListener('resize', update)
@@ -405,6 +425,12 @@ export function Dialog(props: {
   }, [open, onClose])
   useScrollLock(open)
   const visible = useVisibleArea(open)
+  const box = useRef<HTMLDivElement>(null)
+  // Fitting above the keyboard can leave the field it came up for out of sight.
+  useEffect(() => {
+    const field = document.activeElement
+    if (visible?.height && field && box.current?.contains(field)) field.scrollIntoView({ block: 'center' })
+  }, [visible?.height])
   if (!open) return null
   return createPortal(
     <div
@@ -413,6 +439,7 @@ export function Dialog(props: {
     >
       <div className="animate-fade absolute inset-0 bg-black/45 backdrop-blur-[2px]" onClick={onClose} />
       <div
+        ref={box}
         role="dialog"
         aria-modal="true"
         aria-label={props.title}

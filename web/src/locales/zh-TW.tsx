@@ -331,7 +331,6 @@ export const zhTW: Messages = {
     inviteTitle: (group) => `邀請別人加入 ${group}`,
     inviteDomain: '對方的網域',
     inviteHint: '對方會在自己的實例上收到通知，接受後就會加入群組。',
-    peopleYouFollow: '你追蹤的人',
     sendInvitation: '傳送邀請',
     invitationSent: (domain) => `已邀請 ${domain}`,
     accept: '接受邀請',

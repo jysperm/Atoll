@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { AtSign, Bot, ChevronDown, Ellipsis, GalleryHorizontalEnd, Globe, Heading, ImagePlus, Lock, Quote as QuoteIcon, Trash2, UserCheck, Users, X } from 'lucide-react'
 import { call, errorMessage, upload, useRefresh } from '../lib/api'
@@ -8,8 +8,10 @@ import { t } from '../lib/i18n'
 import type { AudienceKind, Group, GroupRef, Media, Post, Quote } from '../lib/types'
 import { useViewer } from '../lib/viewer'
 import { CollectionPicker } from './Collections'
+import { DomainInput, parseDomains } from './DomainInput'
+import { matchPeople, useFollowing, usePeopleSuggestions } from './PeopleSuggestions'
 import { isShortQuote, QuoteCard } from './QuoteCard'
-import { Avatar, Button, Choices, Dialog, ErrorNote, Field, IconButton, Input, Menu, Spinner } from './ui'
+import { Avatar, Button, Choices, Dialog, ErrorNote, Field, fieldText, IconButton, Input, Menu, Spinner } from './ui'
 
 interface Attached {
   key: number
@@ -96,11 +98,29 @@ function extractLinks(content: string): string[] {
   return out
 }
 
-function parseDomains(value: string): string[] {
-  return value
-    .split(/[\s,]+/)
-    .map((part) => part.trim().replace(/^@/, '').replace(/^https?:\/\//, '').replace(/\/.*$/, '').toLowerCase())
-    .filter(Boolean)
+// The mention the caret is at the end of, while it is being written. What may
+// come before one is as the instance has it when it links mentions.
+function mentionAt(content: string, caret: number): { start: number; typed: string } | null {
+  const match = /(?:^|[\s([{>])@([^\s@]+)$/.exec(content.slice(0, caret))
+  return match && { start: caret - match[1].length, typed: match[1] }
+}
+
+// Where the line with this character is on the screen. A textarea does not say,
+// so its text is laid out once more in an element of the same shape.
+function lineAt(textarea: HTMLTextAreaElement, index: number): { top: number; bottom: number } {
+  const style = getComputedStyle(textarea)
+  const copy = document.createElement('div')
+  for (const name of ['font', 'letter-spacing', 'line-height', 'padding', 'border', 'box-sizing', 'tab-size']) copy.style.setProperty(name, style.getPropertyValue(name))
+  Object.assign(copy.style, { position: 'absolute', visibility: 'hidden', whiteSpace: 'pre-wrap', overflowWrap: 'break-word', width: style.width })
+  const mark = document.createElement('span')
+  mark.textContent = textarea.value.slice(index).match(/^\S*/)![0] || '.'
+  copy.append(textarea.value.slice(0, index), mark)
+  document.body.append(copy)
+  const lines = mark.getClientRects()
+  const last = lines[lines.length - 1]
+  const offset = textarea.getBoundingClientRect().top - textarea.scrollTop - copy.getBoundingClientRect().top
+  copy.remove()
+  return { top: last.top + offset, bottom: last.bottom + offset }
 }
 
 // Safe default audience when switching a reply to a quote: keep restricted
@@ -192,6 +212,45 @@ function ComposerForm({ draftKey, replyTo, group: fixedGroup, groups: choices, e
     el.focus()
     el.setSelectionRange(el.value.length, el.value.length)
   }, [autoFocus])
+
+  const [caret, setCaret] = useState(0)
+  const pickedCaret = useRef<number | null>(null)
+  const mention = mentionAt(content, caret)
+  const following = useFollowing(!!mention)
+  const mentionGroup = (group ?? replyTo?.group ?? edit?.group)?.url
+  const members = useQuery({
+    queryKey: ['group', 'detail', mentionGroup],
+    queryFn: () => call<Group>('group_get', { url: mentionGroup }),
+    enabled: !!mention && !!mentionGroup,
+    staleTime: 5 * 60_000,
+    retry: false,
+  })
+  const known = [
+    ...[replyTo?.author, edit?.reply_to?.author].filter((p) => !!p),
+    ...(members.data ? [members.data.owner, ...(members.data.members ?? []).filter((m) => m.status === 'active')] : []),
+    ...following,
+  ]
+  const mentionable = mention ? matchPeople(known, mention.typed, new Set([viewer.profile.domain])) : []
+  const mentions = usePeopleSuggestions(
+    mentionable,
+    mention?.typed ?? '',
+    (person) => {
+      if (!mention) return
+      const before = content.slice(0, mention.start) + person.domain
+      const after = content.slice(caret)
+      const next = before.length + 1
+      setContent(before + (/^\s/.test(after) ? '' : ' ') + after)
+      setCaret(next)
+      pickedCaret.current = next
+    },
+    () => lineAt(textarea.current!, mention?.start ?? 0),
+  )
+  // Before the next key can arrive, which would otherwise land in the wrong place.
+  useLayoutEffect(() => {
+    if (pickedCaret.current === null) return
+    textarea.current?.setSelectionRange(pickedCaret.current, pickedCaret.current)
+    pickedCaret.current = null
+  }, [content])
 
   const addFiles = async (files: FileList | File[]) => {
     setError('')
@@ -434,42 +493,58 @@ function ComposerForm({ draftKey, replyTo, group: fixedGroup, groups: choices, e
             className="mb-1 w-full bg-transparent text-lg font-semibold placeholder:text-muted focus-visible:outline-none"
           />
         )}
-        <textarea
-          ref={textarea}
-          value={content}
-          rows={rows}
-          placeholder={
-            placeholder ??
-            (replyTo
-              ? asQuote
-                ? t.composer.quotePlaceholder
-                : t.composer.replyPlaceholder(displayName(replyTo.author))
-              : choices
-                ? t.composer.groupsPlaceholder
-                : group
-                  ? t.composer.groupPlaceholder(group.name)
-                  : t.composer.placeholder)
-          }
-          onChange={(event) => setContent(event.target.value)}
-          onFocus={() => setFocused(true)}
-          onPaste={(event) => {
-            const files = Array.from(event.clipboardData.files)
-            if (files.length) {
-              event.preventDefault()
-              addFiles(files)
+        <div className="relative">
+          <textarea
+            ref={textarea}
+            value={content}
+            rows={rows}
+            placeholder={
+              placeholder ??
+              (replyTo
+                ? asQuote
+                  ? t.composer.quotePlaceholder
+                  : t.composer.replyPlaceholder(displayName(replyTo.author))
+                : choices
+                  ? t.composer.groupsPlaceholder
+                  : group
+                    ? t.composer.groupPlaceholder(group.name)
+                    : t.composer.placeholder)
             }
-          }}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
-              event.preventDefault()
-              submit()
-            }
-          }}
-          className={cx(
-            'block w-full resize-none bg-transparent text-[16px] leading-relaxed placeholder:text-muted focus-visible:outline-none',
-            replyTo && !expanded ? 'rounded-full border border-line px-4 py-1.5' : 'py-1.5',
-          )}
-        />
+            onChange={(event) => {
+              setContent(event.target.value)
+              // Not the start: an input method selects what it is composing.
+              setCaret(event.target.selectionEnd)
+              mentions.reopen(event)
+            }}
+            onSelect={(event) => {
+              if (event.currentTarget.selectionEnd === caret) return
+              setCaret(event.currentTarget.selectionEnd)
+              mentions.close()
+            }}
+            onFocus={() => setFocused(true)}
+            onBlur={mentions.close}
+            onPaste={(event) => {
+              const files = Array.from(event.clipboardData.files)
+              if (files.length) {
+                event.preventDefault()
+                addFiles(files)
+              }
+            }}
+            onKeyDown={(event) => {
+              if (mentions.onKeyDown(event)) return
+              if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+                event.preventDefault()
+                submit()
+              }
+            }}
+            className={cx(
+              'block w-full resize-none bg-transparent text-[16px] leading-relaxed placeholder:text-muted focus-visible:outline-none',
+              replyTo && !expanded ? 'rounded-full border border-line px-4 py-1.5' : 'py-1.5',
+            )}
+            {...mentions.inputProps}
+          />
+          {mentions.list}
+        </div>
 
         {attached.length > 0 && (
           <div className="mt-2 flex flex-wrap gap-2">
@@ -738,9 +813,7 @@ function ComposerForm({ draftKey, replyTo, group: fixedGroup, groups: choices, e
         />
         {audience === 'direct' && (
           <div className="mt-4">
-            <Field label={t.audience.domains} hint={t.audience.domainsHint}>
-              <Input value={to} onChange={(event) => setTo(event.target.value)} placeholder="alice.example, bob.example" autoFocus />
-            </Field>
+            <DomainInput label={t.audience.domains} hint={t.audience.domainsHint} placeholder="alice.example, bob.example" autoFocus several value={to} onChange={setTo} />
           </div>
         )}
         {audience === 'group' && (
@@ -869,7 +942,7 @@ function DescribeDialog({ item, onClose, onSave }: { item: Attached; onClose: ()
           rows={3}
           maxLength={1000}
           autoFocus
-          className="w-full resize-none rounded-xl border border-line bg-surface px-3.5 py-2 text-[15px] focus:border-accent focus-visible:outline-none"
+          className={cx(fieldText, 'w-full resize-none rounded-xl border border-line bg-surface px-3.5 py-2 focus:border-accent focus-visible:outline-none')}
         />
       </Field>
       <div className="mt-5 flex justify-end gap-2">

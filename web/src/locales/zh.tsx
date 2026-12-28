@@ -330,7 +330,6 @@ export const zh: Messages = {
     inviteTitle: (group) => `邀请别人加入 ${group}`,
     inviteDomain: '对方的域名',
     inviteHint: '对方会在自己的实例上收到通知，接受后就会加入群组。',
-    peopleYouFollow: '你关注的人',
     sendInvitation: '发送邀请',
     invitationSent: (domain) => `已邀请 ${domain}`,
     accept: '接受邀请',

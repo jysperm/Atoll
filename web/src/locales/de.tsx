@@ -329,7 +329,6 @@ export const de: Messages = {
     inviteTitle: (group) => `In ${group} einladen`,
     inviteDomain: 'Domain der Person',
     inviteHint: 'Die Person bekommt eine Mitteilung auf ihrer eigenen Instanz und wird Mitglied, sobald sie annimmt.',
-    peopleYouFollow: 'Personen, denen du folgst',
     sendInvitation: 'Einladung senden',
     invitationSent: (domain) => `Einladung an ${domain} gesendet`,
     accept: 'Einladung annehmen',

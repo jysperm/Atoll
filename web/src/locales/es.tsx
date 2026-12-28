@@ -331,7 +331,6 @@ export const es: Messages = {
     inviteTitle: (group) => `Invitar al grupo ${group}`,
     inviteDomain: 'Su dominio',
     inviteHint: 'Recibirá una notificación en su propia instancia y entrará en el grupo cuando acepte.',
-    peopleYouFollow: 'Personas que sigues',
     sendInvitation: 'Enviar invitación',
     invitationSent: (domain) => `Invitación enviada a ${domain}`,
     accept: 'Aceptar invitación',

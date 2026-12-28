@@ -329,7 +329,6 @@ export const ja: Messages = {
     inviteTitle: (group) => `${group}に招待`,
     inviteDomain: '相手のドメイン',
     inviteHint: '相手のインスタンスに通知が届き、承諾するとメンバーになります。',
-    peopleYouFollow: 'フォロー中の人',
     sendInvitation: '招待を送る',
     invitationSent: (domain) => `${domain}に招待を送りました`,
     accept: '招待を承諾',

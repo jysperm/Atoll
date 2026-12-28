@@ -9,7 +9,7 @@ import { useViewer } from '../lib/viewer'
 import { VisitorLanguage } from './Language'
 import { SideColumn } from './SideColumn'
 import { UpdateDialog } from './Update'
-import { Avatar, Button, Popover, Spinner, usePageTitle } from './ui'
+import { Avatar, Button, Popover, Spinner, useKeyboard, usePageTitle } from './ui'
 
 // The files in public/ are scaled-down copies of Atoll.png at the repository
 // root. icon-64 and mark-192 have rounded corners, the others get them where
@@ -61,6 +61,7 @@ export function OwnerLayout() {
   const { wide, enabled } = useSide()
   const split = wide && enabled
   const [updating, setUpdating] = useState(false)
+  const typing = useKeyboard()
   useEffect(() => {
     window.scrollTo(0, 0)
   }, [location.pathname, location.search])
@@ -123,7 +124,8 @@ export function OwnerLayout() {
         </aside>
       )}
 
-      <nav className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-surface/92 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden">
+      {/* iOS can lift the bar above the keyboard, over what is being written. */}
+      <nav className={cx('fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-surface/92 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden', typing && 'hidden')}>
         {bar.map((item) => (
           <NavLink
             key={item.to}
