@@ -711,7 +711,6 @@ claude mcp add --transport http atoll ${mcp} --header "${header}"`,
 
   auth: {
     almostThere: '还差一步',
-    instanceFor: (domain) => `这是 ${domain} 的 Atoll 实例。`,
     notSetUp: '实例还没有完成设置，需要使用服务器启动时输出的一次性链接。如需新的链接，请在服务器上运行：',
     backToSite: '返回主页',
     newPasskey: '设置新的通行密钥',
@@ -726,9 +725,8 @@ claude mcp add --transport http atoll ${mcp} --header "${header}"`,
     create: '创建通行密钥',
     passkeyText: '通行密钥保存在你的设备上，用来代替密码，使用时需要验证指纹、面容或锁屏密码。',
     signIn: '登录',
-    signInText: (domain) => <>仅限 {domain} 的站长登录。</>,
     withPasskey: '使用通行密钥登录',
-    withoutPasskey: '不使用通行密钥登录（调试模式）',
+    withoutPasskey: '调试登录',
     lostPasskey: (link) => <>通行密钥丢失了？可以在服务器上 {link('重新设置')}。</>,
 
     approveTitle: '授权访问',

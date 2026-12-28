@@ -279,3 +279,13 @@ func (s *Server) handleMedia(w http.ResponseWriter, r *http.Request) {
 	h.Set("Cross-Origin-Resource-Policy", "cross-origin")
 	http.ServeFile(w, r, file.Path)
 }
+
+func (s *Server) handleIcon(w http.ResponseWriter, r *http.Request) {
+	file, err := s.app.OpenIcon(r.PathValue("name"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "public, max-age=2592000, s-maxage=86400, immutable")
+	http.ServeFile(w, r, file)
+}

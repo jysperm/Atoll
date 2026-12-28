@@ -397,7 +397,7 @@ interface Notification {
   post?: Post             // what the actor wrote
   target?: Post           // the owner's post it is about
   url?: string            // for outside_mention
-  group?: { url: string, name?: string }
+  group?: { url: string, name?: string, icon?: string }
   moved_to?: string       // for moved
   created_at: string
   read: boolean
@@ -664,6 +664,7 @@ interface PushMessage {
   kind: string            // as in Notification
   language: string        // of the interface, such as en or zh-CN
   actor: { domain: string, name?: string }
+  icon?: string           // URL of a PNG on the instance, cut to shape: the actor's avatar as a circle, or the group's icon for group_joined with rounded corners; without one, the client shows its own, or for a group its initial
   emoji?: string          // for reaction
   post?: string           // URL of what the actor wrote
   target?: string         // URL of the owner's post it is about

@@ -37,7 +37,7 @@ type instance struct {
 }
 
 var testIndex = fstest.MapFS{"index.html": {Data: []byte(
-	`<!doctype html><html lang="en"><head><!--atoll:head--></head><body><div id="root"><!--atoll:root--></div></body></html>`)}, "assets/sw.js": {Data: []byte(`// worker`)}}
+	`<!doctype html><html lang="en"><head><link rel="icon" href="/icon-64.png"><link rel="apple-touch-icon" href="/icon-192.png"><!--atoll:head--></head><body><div id="root"><!--atoll:root--></div></body></html>`)}, "assets/sw.js": {Data: []byte(`// worker`)}}
 
 func newWorld(t *testing.T, names ...string) *world {
 	t.Helper()

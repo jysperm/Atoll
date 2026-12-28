@@ -1,5 +1,6 @@
 import type { Sentences } from './locales/notifications'
 import { sentences } from './locales/notifications'
+import { initial, tint } from './lib/initial'
 import type { Language } from './lib/languages'
 
 // The service worker shows what the instance pushes while no page is open. It
@@ -13,8 +14,9 @@ interface PushMessage {
   kind: string
   language: string
   actor: { domain: string; name?: string }
+  icon?: string
   emoji?: string
-  group?: { name?: string }
+  group?: { url: string; name?: string }
   moved_to?: string
   excerpt?: string
   unread: number
@@ -60,6 +62,33 @@ function describe(m: PushMessage, words: Sentences): Shown {
   }
 }
 
+const mark = '/assets/mark-192.png'
+
+async function iconOf(m?: PushMessage): Promise<string> {
+  if (m?.icon) return m.icon
+  return m?.kind === 'group_joined' && m.group ? groupIcon(m.group) : mark
+}
+
+// The same as components/GroupIcon.tsx shows for a group without an icon. It is
+// drawn here because the instance has no fonts, let alone for every language.
+async function groupIcon(group: { url: string; name?: string }): Promise<string> {
+  const size = 192
+  const canvas = new OffscreenCanvas(size, size)
+  const pen = canvas.getContext('2d')!
+  pen.fillStyle = tint(group.url)
+  pen.beginPath()
+  pen.roundRect(0, 0, size, size, size * 0.28)
+  pen.fill()
+  pen.fillStyle = 'white'
+  pen.font = `600 ${size * 0.42}px system-ui, sans-serif`
+  pen.textAlign = 'center'
+  const letter = initial(group)
+  const { actualBoundingBoxAscent: above, actualBoundingBoxDescent: below } = pen.measureText(letter)
+  pen.fillText(letter, size / 2, (size + above - below) / 2)
+  const png = new Uint8Array(await (await canvas.convertToBlob()).arrayBuffer())
+  return 'data:image/png;base64,' + btoa(String.fromCharCode(...png))
+}
+
 // Told of what happens as in WorkerMessage of lib/push.ts.
 const windows = () => self.clients.matchAll({ type: 'window', includeUncontrolled: true })
 
@@ -75,7 +104,7 @@ async function show(event: PushEvent) {
   if (message) await self.navigator.setAppBadge?.(message.unread).catch(() => {})
   await self.registration.showNotification(title, {
     body,
-    icon: '/icon-192.png',
+    icon: await iconOf(message).catch(() => mark),
     lang: message?.language,
     // The same notification again, such as for further reactions, takes the place of the earlier one.
     tag: message && String(message.id),

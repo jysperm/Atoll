@@ -721,7 +721,6 @@ claude mcp add --transport http atoll ${mcp} --header "${header}"`,
 
   auth: {
     almostThere: 'Почти готово',
-    instanceFor: (domain) => `Это инстанс Atoll для ${domain}.`,
     notSetUp: 'Он ещё не настроен. Для настройки нужна одноразовая ссылка, которую сервер выводит при запуске. Чтобы получить новую, выполните на сервере:',
     backToSite: 'Вернуться на сайт',
     newPasskey: 'Новый ключ доступа',
@@ -736,9 +735,8 @@ claude mcp add --transport http atoll ${mcp} --header "${header}"`,
     create: 'Создать ключ доступа',
     passkeyText: 'Ключ доступа хранится на вашем устройстве и заменяет пароль. Устройство попросит приложить палец, показать лицо или разблокировать экран.',
     signIn: 'Вход',
-    signInText: (domain) => <>Вход только для владельца {domain}.</>,
     withPasskey: 'Войти с ключом доступа',
-    withoutPasskey: 'Войти без ключа доступа (отладка)',
+    withoutPasskey: 'Отладочный вход',
     lostPasskey: (link) => <>Потеряли ключ доступа? {link('Создайте новый')} с помощью сервера.</>,
 
     approveTitle: 'Разрешить доступ',

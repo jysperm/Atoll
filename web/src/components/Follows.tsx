@@ -82,7 +82,7 @@ function Groups({ domain, self, onLeave }: { domain: string; self: boolean; onLe
         <li key={group.url}>
           {/* Visitors read other people's groups on the group's own site. */}
           <Link to={viewer.owner ? groupPath(group.url, viewer.baseURL) : group.url} onClick={onLeave} className="group flex items-center gap-3">
-            <GroupIcon group={{ ...group, name: groupName(group) }} />
+            <GroupIcon group={group} />
             <span className="min-w-0 flex-1">
               <span className="flex items-center gap-1.5">
                 <span className="truncate font-semibold group-hover:underline">{groupName(group)}</span>

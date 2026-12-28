@@ -19,6 +19,7 @@ import { t } from '../lib/i18n'
 import { nameTab } from '../lib/title'
 import { useSide } from '../lib/side'
 import type { Person } from '../lib/types'
+import { useViewer } from '../lib/viewer'
 
 // --- Buttons ---
 
@@ -210,6 +211,16 @@ export function Avatar({ person, size = 40, className }: { person: Person; size?
   }
   return (
     <span aria-hidden style={{ ...style, background: defaultAvatar(person.domain) }} className={cx('inline-block shrink-0 rounded-full align-top', className)} />
+  )
+}
+
+// Holds the icon of what is not a person, such as a website, in the shape that
+// groups have: only people are round.
+export function Tile({ size, className, children }: { size: number; className?: string; children: ReactNode }) {
+  return (
+    <span style={{ width: size, height: size, borderRadius: size * 0.28 }} className={cx('flex shrink-0 items-center justify-center', className)}>
+      {children}
+    </span>
   )
 }
 
@@ -672,9 +683,16 @@ export function useTitle(title: string | undefined) {
   }, [title])
 }
 
+// The same with whose page it is: visitors are on the owner's site, the owner
+// is in Atoll.
+export function usePageTitle(title: string) {
+  const viewer = useViewer()
+  useTitle(`${title} · ${viewer.owner ? 'Atoll' : displayName(viewer.profile) || 'Atoll'}`)
+}
+
 // wrap gives a title that people write two lines, where it can be too long for one.
 export function PageHeader({ title, badge, back, wrap, children }: { title: string; badge?: ReactNode; back?: ReactNode; wrap?: boolean; children?: ReactNode }) {
-  useTitle(`${title} · Atoll`)
+  usePageTitle(title)
   const { wide, enabled, setEnabled } = useSide()
   return (
     <header className="sticky top-0 z-20 flex h-13 items-center gap-2 border-b border-line bg-surface/85 px-4 backdrop-blur-md">

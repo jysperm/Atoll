@@ -86,8 +86,9 @@ func (s *Server) handlePushUnsubscribe(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleManifest describes the interface as an app for the home screen,
-// without which iPhones do not take notifications from it. It goes by the
-// domain, as someone may have several instances there.
+// without which iPhones do not take notifications from it. Its icon is the mark
+// of Atoll, not the owner's avatar: iPhones show it on every notification, where
+// the owner's own face would stand beside what someone else did.
 func (s *Server) handleManifest(w http.ResponseWriter, r *http.Request) {
 	icon := func(src, size string) map[string]string {
 		return map[string]string{"src": src, "sizes": size + "x" + size, "type": "image/png"}
@@ -96,7 +97,7 @@ func (s *Server) handleManifest(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/manifest+json")
 	json.NewEncoder(w).Encode(map[string]any{
 		"id": "/timeline", "start_url": "/timeline", "scope": "/", "display": "standalone",
-		"name": s.cfg.Domain, "short_name": s.cfg.Domain,
+		"name": "Atoll (" + s.cfg.Domain + ")", "short_name": "Atoll",
 		"icons": []any{icon("/icon-192.png", "192"), icon("/assets/icon-512.png", "512")},
 	})
 }

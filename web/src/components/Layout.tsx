@@ -4,13 +4,16 @@ import { Bell, ChartColumn, CircleArrowUp, Compass, Ellipsis, Rows3, Settings, U
 import { cx, displayName, inGroups } from '../lib/format'
 import { t } from '../lib/i18n'
 import { useSide } from '../lib/side'
+import type { Person } from '../lib/types'
 import { useViewer } from '../lib/viewer'
 import { VisitorLanguage } from './Language'
 import { SideColumn } from './SideColumn'
 import { UpdateDialog } from './Update'
-import { Avatar, Button, Popover, Spinner } from './ui'
+import { Avatar, Button, Popover, Spinner, usePageTitle } from './ui'
 
-// public/icon-*.png are scaled-down copies of Atoll.png at the repository root.
+// The files in public/ are scaled-down copies of Atoll.png at the repository
+// root. icon-64 and mark-192 have rounded corners, the others get them where
+// they are shown.
 export function Mark({ size = 28 }: { size?: number }) {
   return <img src="/icon-192.png" alt="" width={size} height={size} style={{ borderRadius: size * 0.26 }} className="shrink-0" />
 }
@@ -233,12 +236,14 @@ export function OwnerOnly() {
 }
 
 // A centred panel for the pages outside both layouts: setup, sign-in, consent.
-export function Panel({ children, title, subtitle }: { children: ReactNode; title: string; subtitle?: ReactNode }) {
+// person is whose instance it is, where that matters more than that it is Atoll.
+export function Panel({ children, person, title, subtitle }: { children: ReactNode; person?: Person; title: string; subtitle?: ReactNode }) {
+  usePageTitle(title)
   return (
     <div className="flex min-h-dvh items-center justify-center px-4 py-10">
       <div className="w-full max-w-sm">
         <div className="mb-6 flex flex-col items-center text-center">
-          <Mark size={48} />
+          {person ? <Avatar person={person} size={64} /> : <Mark size={48} />}
           <h1 className="mt-5 text-2xl font-semibold tracking-tight">{title}</h1>
           {subtitle && <p className="mt-2 text-[15px] text-muted">{subtitle}</p>}
         </div>

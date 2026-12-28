@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowRightLeft, AtSign, Bell, Link2, MessageCircle, Quote, SmilePlus, UserPlus, UsersRound } from 'lucide-react'
+import { ArrowRightLeft, AtSign, Bell, Globe, Link2, MessageCircle, Quote, SmilePlus, UserPlus, UsersRound } from 'lucide-react'
 import { call, errorMessage } from '../lib/api'
 import { cx, displayName, groupName, groupPath, hostOf, names, personPath, previewText, timeAgo } from '../lib/format'
 import { t } from '../lib/i18n'
@@ -9,9 +9,10 @@ import { closeShown, onWorker } from '../lib/push'
 import type { Notification, NotificationList } from '../lib/types'
 import { PostLink, useSidePost } from '../lib/side'
 import { useViewer } from '../lib/viewer'
+import { GroupIcon } from '../components/GroupIcon'
 import { LoadMore } from '../components/Layout'
 import { ReactorLine } from '../components/Reactions'
-import { Avatar, Empty, ErrorNote, Loading, PageHeader } from '../components/ui'
+import { Avatar, Empty, ErrorNote, Loading, PageHeader, Tile } from '../components/ui'
 
 interface Shape {
   icon: React.ReactNode
@@ -72,6 +73,20 @@ function describe(n: Notification, baseURL: string): Shape {
   }
 }
 
+// Whom or what a notification comes from.
+function Face({ of: n }: { of: Notification }) {
+  if (n.reactors) return <ReactorLine reactors={n.reactors} />
+  if (n.kind === 'group_joined' && n.group) return <GroupIcon group={n.group} size={30} />
+  if (n.kind === 'outside_mention') {
+    return (
+      <Tile size={30} className="bg-sunken text-muted">
+        <Globe className="size-4" />
+      </Tile>
+    )
+  }
+  return <Avatar person={n.actor} size={30} />
+}
+
 export function NotificationsPage() {
   const viewer = useViewer()
   const client = useQueryClient()
@@ -119,7 +134,7 @@ export function NotificationsPage() {
               <>
                 <span className="flex w-10 shrink-0 justify-center pt-1 text-accent [&>svg]:size-[18px]">{shape.icon}</span>
                 <span className="min-w-0 flex-1">
-                  {n.reactors ? <ReactorLine reactors={n.reactors} /> : <Avatar person={n.actor} size={30} />}
+                  <Face of={n} />
                   <span className="mt-1.5 block">
                     {shape.text} <span className="text-[13px] whitespace-nowrap text-muted">· {timeAgo(n.created_at)}</span>
                   </span>

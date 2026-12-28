@@ -708,7 +708,6 @@ claude mcp add --transport http atoll ${mcp} --header "${header}"`,
 
   auth: {
     almostThere: '거의 다 됐습니다',
-    instanceFor: (domain) => `${domain}의 Atoll 인스턴스입니다.`,
     notSetUp: '아직 설정이 끝나지 않았습니다. 설정하려면 서버가 시작될 때 출력되는 일회용 링크가 필요합니다. 새 링크를 받으려면 서버에서 다음 명령을 실행하세요.',
     backToSite: '사이트로 돌아가기',
     newPasskey: '새 패스키 설정',
@@ -723,9 +722,8 @@ claude mcp add --transport http atoll ${mcp} --header "${header}"`,
     create: '패스키 만들기',
     passkeyText: '패스키는 기기에 저장되며 비밀번호를 대신합니다. 사용할 때 기기가 지문, 얼굴 또는 화면 잠금으로 본인을 확인합니다.',
     signIn: '로그인',
-    signInText: (domain) => <>{domain}의 관리자만 로그인할 수 있습니다.</>,
     withPasskey: '패스키로 로그인',
-    withoutPasskey: '패스키 없이 로그인 (디버그 모드)',
+    withoutPasskey: '디버그 로그인',
     lostPasskey: (link) => <>패스키를 잃어버렸나요? 서버에서 {link('새로 설정')}할 수 있습니다.</>,
 
     approveTitle: '접근 승인',

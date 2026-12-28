@@ -48,12 +48,19 @@ function offerApp() {
   document.head.append(link)
 }
 
+// The page of a visitor has the owner's avatar here, and signing in does not load another.
+function showMark() {
+  document.querySelector('link[rel=icon]')?.setAttribute('href', '/icon-64.png')
+  document.querySelector('link[rel=apple-touch-icon]')?.setAttribute('href', '/icon-192.png')
+}
+
 function App() {
   const session = useSession()
   const owner = session.data?.owner
   useEffect(() => {
     if (!owner) return
     followInstance()
+    showMark()
     offerApp()
   }, [owner])
   usePushHere(!!owner)

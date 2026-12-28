@@ -8,7 +8,7 @@ import { useViewer } from '../lib/viewer'
 import { passkeysSupported, registerPasskey, signInWithPasskey } from '../lib/webauthn'
 import { LanguageSelect } from '../components/Language'
 import { Panel } from '../components/Layout'
-import { Button, ErrorNote, Field, Input, Loading, useTitle } from '../components/ui'
+import { Button, ErrorNote, Field, Input, Loading } from '../components/ui'
 
 // Only paths on this site are followed after signing in.
 function safeNext(value: string | null, fallback: string): string {
@@ -20,7 +20,7 @@ function safeNext(value: string | null, fallback: string): string {
 function NotSetUp() {
   const viewer = useViewer()
   return (
-    <Panel title={t.auth.almostThere} subtitle={t.auth.instanceFor(viewer.domain)}>
+    <Panel title={t.auth.almostThere} subtitle={viewer.domain}>
       <p className="text-sm text-soft">{t.auth.notSetUp}</p>
       <pre className="mt-3 overflow-x-auto rounded-xl bg-sunken px-3.5 py-2.5 font-mono text-[13px]">atoll setup-link</pre>
       <Link to={viewer.profilePath} className="mt-4 block text-center text-sm text-muted hover:text-ink">
@@ -50,7 +50,7 @@ export function SetupPage() {
   if (!token) {
     if (viewer.setup) return <NotSetUp />
     return (
-      <Panel title={t.auth.newPasskey} subtitle={t.auth.instanceFor(viewer.domain)}>
+      <Panel person={viewer.profile} title={t.auth.newPasskey} subtitle={viewer.domain}>
         <p className="text-sm text-soft">{t.auth.newPasskeyText}</p>
         <pre className="mt-3 overflow-x-auto rounded-xl bg-sunken px-3.5 py-2.5 font-mono text-[13px]">atoll setup-link</pre>
         <Link to="/login" className="mt-4 block text-center text-sm text-accent hover:underline">
@@ -155,7 +155,7 @@ export function LoginPage() {
   if (viewer.owner) return <Navigate to={next} replace />
   if (viewer.setup) return <NotSetUp />
   return (
-    <Panel title={t.auth.signIn} subtitle={t.auth.signInText(<Name>{viewer.domain}</Name>)}>
+    <Panel person={viewer.profile} title={t.auth.signIn} subtitle={viewer.domain}>
       <SignIn onDone={() => navigate(next, { replace: true })} />
       <Link to={viewer.profilePath} className="mt-4 block text-center text-sm text-muted hover:text-ink">
         {t.auth.backToSite}
@@ -172,7 +172,6 @@ export function ConsentPage() {
   const query = useLocation().search.replace(/^\?/, '')
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
-  useTitle(t.auth.approveTitle)
 
   const asking = useQuery({
     queryKey: ['oauth-request', query],
@@ -184,7 +183,7 @@ export function ConsentPage() {
 
   if (!viewer.owner) {
     return (
-      <Panel title={t.auth.approveTitle} subtitle={t.auth.appAsking(<Name>{viewer.domain}</Name>)}>
+      <Panel person={viewer.profile} title={t.auth.approveTitle} subtitle={t.auth.appAsking(<Name>{viewer.domain}</Name>)}>
         {!viewer.setup && (
           <>
             <SignIn onDone={() => {}} />
@@ -199,14 +198,14 @@ export function ConsentPage() {
   }
   if (asking.isLoading) {
     return (
-      <Panel title={t.auth.approveTitle}>
+      <Panel person={viewer.profile} title={t.auth.approveTitle}>
         <Loading />
       </Panel>
     )
   }
   if (!asking.data) {
     return (
-      <Panel title={t.auth.cannotApprove}>
+      <Panel person={viewer.profile} title={t.auth.cannotApprove}>
         <ErrorNote>{errorMessage(asking.error)}</ErrorNote>
         <p className="mt-3 text-sm text-muted">{t.auth.nothingShared}</p>
       </Panel>
@@ -227,7 +226,7 @@ export function ConsentPage() {
 
   const app = asking.data
   return (
-    <Panel title={t.auth.approveTitle} subtitle={t.auth.wantsToAct(<Name>{app.name}</Name>, viewer.domain)}>
+    <Panel person={viewer.profile} title={t.auth.approveTitle} subtitle={t.auth.wantsToAct(<Name>{app.name}</Name>, viewer.domain)}>
       <AccessWarning app={app} />
       <ErrorNote className="mt-3">{error}</ErrorNote>
       <div className="mt-5 flex gap-2">

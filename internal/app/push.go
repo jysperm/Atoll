@@ -303,6 +303,7 @@ type PushMessage struct {
 	Kind     string    `json:"kind"`
 	Language string    `json:"language"`
 	Actor    PushActor `json:"actor"`
+	Icon     string    `json:"icon,omitempty"`
 	Emoji    string    `json:"emoji,omitempty"`
 	Post     string    `json:"post,omitempty"`
 	Target   string    `json:"target,omitempty"`
@@ -333,7 +334,8 @@ func (a *App) pushMessage(ctx context.Context, id int64, actor string) ([]byte, 
 	if err != nil {
 		return nil, err
 	}
-	m.Actor.Name = clip(a.person(ctx, actor).Name, 200)
+	who := a.person(ctx, actor)
+	m.Actor.Name = clip(who.Name, 200)
 	m.Unread = a.UnreadNotifications(ctx)
 
 	// What the excerpt is from, which has to be there still.
@@ -381,7 +383,26 @@ func (a *App) pushMessage(ctx context.Context, id int64, actor string) ([]byte, 
 			m.Excerpt = strings.Join(strings.Fields(a.PlainText(ctx, post.Content)), " ")
 		}
 	}
+	if m.Icon, err = a.pushIcon(ctx, m.Kind, who, group); err != nil {
+		a.log.Warn("making the icon of a notification", "error", err)
+	}
 	return encodePush(m)
+}
+
+// pushIcon is empty where the client is to show the mark of Atoll.
+func (a *App) pushIcon(ctx context.Context, kind string, who Person, group string) (string, error) {
+	switch kind {
+	case "outside_mention":
+		return "", nil // from a site, not a person
+	case "group_joined":
+		var icon string
+		a.db.QueryRowContext(ctx, `SELECT icon FROM groups WHERE url = ?`, group).Scan(&icon)
+		if icon == "" {
+			return "", nil
+		}
+		return a.remoteIcon(ctx, icon, rounded)
+	}
+	return a.personIcon(ctx, who)
 }
 
 // encodePush shortens the excerpt until the message fits: how long it gets

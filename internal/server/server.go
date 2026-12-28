@@ -49,7 +49,7 @@ func New(a *app.App, static fs.FS, log *slog.Logger) (*Server, error) {
 
 	wa, err := webauthn.New(&webauthn.Config{
 		RPID:          s.cfg.Hostname(),
-		RPDisplayName: "Atoll",
+		RPDisplayName: s.cfg.Domain,
 		RPOrigins:     []string{s.cfg.BaseURL()},
 	})
 	if err != nil {
@@ -83,6 +83,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /collections/{id}", s.pageOrData(s.handleCollection))
 	mux.HandleFunc("POST /webmention", s.handleWebmention)
 	mux.HandleFunc("GET /media/{name}", s.handleMedia)
+	mux.HandleFunc("GET /media/icons/{name}", s.handleIcon)
 
 	mux.HandleFunc("/discovery/", s.handleDiscovery)
 

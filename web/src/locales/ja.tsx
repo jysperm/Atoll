@@ -708,7 +708,6 @@ claude mcp add --transport http atoll ${mcp} --header "${header}"`,
 
   auth: {
     almostThere: 'あと少しです',
-    instanceFor: (domain) => `${domain}のAtollインスタンスです。`,
     notSetUp: 'まだセットアップが完了していません。サーバーの起動時に表示される、1回限り有効なリンクを使ってください。新しいリンクを発行するには、サーバーで次のコマンドを実行します。',
     backToSite: 'サイトに戻る',
     newPasskey: '新しいパスキーの設定',
@@ -723,9 +722,8 @@ claude mcp add --transport http atoll ${mcp} --header "${header}"`,
     create: 'パスキーを作成',
     passkeyText: 'パスキーはデバイスに保存され、パスワードの代わりになります。使うときは、指紋・顔・画面ロックで本人確認をします。',
     signIn: 'ログイン',
-    signInText: (domain) => <>{domain}の管理者のみログインできます。</>,
     withPasskey: 'パスキーでログイン',
-    withoutPasskey: 'パスキーなしでログイン（デバッグモード）',
+    withoutPasskey: 'デバッグログイン',
     lostPasskey: (link) => <>パスキーをなくした場合は、サーバーで{link('再設定')}できます。</>,
 
     approveTitle: 'アクセスの承認',

@@ -712,7 +712,6 @@ claude mcp add --transport http atoll ${mcp} --header "${header}"`,
 
   auth: {
     almostThere: 'Fast geschafft',
-    instanceFor: (domain) => `Das ist die Atoll-Instanz für ${domain}.`,
     notSetUp: 'Sie ist noch nicht eingerichtet. Dafür brauchst du den Einmal-Link, den der Server beim Start ausgibt. Einen neuen bekommst du, wenn du auf dem Server Folgendes ausführst:',
     backToSite: 'Zurück zur Website',
     newPasskey: 'Neuen Passkey einrichten',
@@ -727,9 +726,8 @@ claude mcp add --transport http atoll ${mcp} --header "${header}"`,
     create: 'Passkey erstellen',
     passkeyText: 'Ein Passkey bleibt auf deinem Gerät und ersetzt das Passwort. Dein Gerät fragt nach Fingerabdruck, Gesicht oder Displaysperre.',
     signIn: 'Anmelden',
-    signInText: (domain) => <>Nur wer {domain} betreibt, kann sich anmelden.</>,
     withPasskey: 'Mit Passkey anmelden',
-    withoutPasskey: 'Ohne Passkey anmelden (Debug-Modus)',
+    withoutPasskey: 'Debug-Anmeldung',
     lostPasskey: (link) => <>Passkey verloren? {link('Richte einen neuen ein')}, direkt vom Server aus.</>,
 
     approveTitle: 'Zugriff erlauben',

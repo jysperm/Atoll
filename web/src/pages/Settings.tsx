@@ -18,7 +18,7 @@ import { DownloadProgress } from '../components/DownloadProgress'
 import { AudienceIcon } from '../components/Composer'
 import { InstanceLanguage } from '../components/Language'
 import { UpdateDialog } from '../components/Update'
-import { Avatar, Button, Confirm, Dialog, ErrorNote, ExpBadge, Field, IconButton, Input, Loading, Menu, PageHeader, Section, Select, Switch, Textarea, useToast } from '../components/ui'
+import { Avatar, Button, Confirm, Dialog, ErrorNote, ExpBadge, Field, IconButton, Input, Loading, Menu, PageHeader, Section, Select, Switch, Textarea, Tile, useToast } from '../components/ui'
 
 export function SettingsPage() {
   useEffect(() => {
@@ -764,7 +764,9 @@ function CopyButton({ value }: { value: string }) {
 function CredentialRow({ item, icon, onDelete }: { item: Credential; icon: React.ReactNode; onDelete?: () => void }) {
   return (
     <div className="flex items-center gap-3 py-2.5">
-      <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-sunken text-soft">{icon}</span>
+      <Tile size={36} className="bg-sunken text-soft">
+        {icon}
+      </Tile>
       <div className="min-w-0 flex-1">
         <div className="truncate text-sm font-medium">{item.name}</div>
         <div className="text-[13px] text-muted">{t.settings.credential(timeSince(item.created_at), item.last_used && timeSince(item.last_used))}</div>

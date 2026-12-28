@@ -149,7 +149,7 @@ func (a *App) Notifications(ctx context.Context, before string, limit int) (*Not
 		n.Target = posts[r.target]
 		if r.group != "" {
 			n.Group = &GroupRef{URL: r.group}
-			a.db.QueryRowContext(ctx, `SELECT name FROM groups WHERE url = ?`, r.group).Scan(&n.Group.Name)
+			a.db.QueryRowContext(ctx, `SELECT name, icon FROM groups WHERE url = ?`, r.group).Scan(&n.Group.Name, &n.Group.Icon)
 		}
 		out.Notifications = append(out.Notifications, n)
 	}

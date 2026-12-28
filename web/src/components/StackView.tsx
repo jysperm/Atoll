@@ -5,7 +5,7 @@ import { cx, displayName, names } from '../lib/format'
 import { t } from '../lib/i18n'
 import type { Person, Post, Stack } from '../lib/types'
 import { PostCard } from './PostCard'
-import { Avatar, IconButton, useToast } from './ui'
+import { Avatar, IconButton, Tile, useToast } from './ui'
 
 function authorsOf(posts: Post[]): Person[] {
   return [...new Map(posts.map((p) => [p.author.domain, p.author])).values()]
@@ -34,9 +34,9 @@ export function StackView({ stack }: { stack: Stack }) {
   return (
     <section className="border-b border-line px-4 py-3.5">
       <header className="flex items-start gap-3">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent">
+        <Tile size={40} className="bg-accent-soft text-accent">
           <Sparkle className="size-5" strokeWidth={1.8} aria-label={t.common.fromYourAgent} />
-        </span>
+        </Tile>
         <div className="min-w-0 flex-1">
           <h2 className="leading-[22px] font-semibold">{stack.title}</h2>
           <div className="mt-1 flex items-center gap-2 text-[13px] text-muted">

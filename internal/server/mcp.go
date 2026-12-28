@@ -42,6 +42,7 @@ func (s *Server) newMCPHandler() http.Handler {
 		Name:    "atoll",
 		Title:   "Atoll (" + s.cfg.Domain + ")",
 		Version: s.app.Version(),
+		Icons:   []mcp.Icon{{Source: s.cfg.BaseURL() + "/assets/icon-512.png", MIMEType: "image/png", Sizes: []string{"512x512"}}},
 	}, &mcp.ServerOptions{Instructions: instructions})
 	s.ops.RegisterTools(server)
 	addPrompts(server)

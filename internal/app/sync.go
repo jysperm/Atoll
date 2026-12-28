@@ -77,6 +77,7 @@ func (a *App) housekeeping(ctx context.Context) {
 		a.log.Warn("reloading the signing key", "error", err)
 	}
 	a.db.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at < ?`, now)
+	a.removeOldIcons()
 	if err := a.settleInsights(ctx); err != nil {
 		a.log.Warn("settling insights", "error", err)
 	}

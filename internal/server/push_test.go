@@ -364,7 +364,7 @@ func TestSessionRenewal(t *testing.T) {
 func TestManifest(t *testing.T) {
 	alice := newWorld(t, "alice").get("alice")
 	res, body := alice.call(t, "GET", "/assets/manifest.webmanifest", nil, "")
-	if res.Header.Get("Content-Type") != "application/manifest+json" || !strings.Contains(body, `"name":"alice.test"`) {
+	if res.Header.Get("Content-Type") != "application/manifest+json" || !strings.Contains(body, `"name":"Atoll (alice.test)"`) || !strings.Contains(body, `"short_name":"Atoll"`) {
 		t.Errorf("the manifest is %s, %s", res.Header.Get("Content-Type"), body)
 	}
 	// Unlike the rest of the build, the service worker keeps its name.

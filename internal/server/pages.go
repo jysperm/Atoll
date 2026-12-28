@@ -75,11 +75,20 @@ func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	head, root, found := s.pageContent(r.Context(), r.URL.Path, r.URL.Query())
+	index, owner := s.index, s.isOwner(r)
+	if !owner {
+		// To visitors this is the owner's site, to the owner it is Atoll.
+		if tab, home, err := s.app.OwnerIcons(r.Context()); err != nil {
+			s.log.Warn("making the icon of the site", "error", err)
+		} else {
+			index = strings.NewReplacer(`"/icon-64.png"`, `"`+tab+`"`, `"/icon-192.png"`, `"`+home+`"`).Replace(index)
+		}
+	}
+	head, root, found := s.pageContent(r.Context(), r.URL.Path, r.URL.Query(), owner)
 	if root != "" {
 		head += staticStyle
 	}
-	page := strings.Replace(s.index, headSlot, head, 1)
+	page := strings.Replace(index, headSlot, head, 1)
 	// The interface reads its language from here.
 	page = strings.Replace(page, `<html lang="en">`, `<html lang="`+s.app.Language(r.Context())+`">`, 1)
 	page = strings.Replace(page, rootSlot, root, 1)
@@ -91,7 +100,7 @@ func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
 	h.Add("Link", `<`+s.cfg.BaseURL()+`/webmention>; rel="webmention"`)
 	// What a visitor cannot see looks the same as what does not exist. The
 	// owner's interface can show more than is known here.
-	if !found && !s.isOwner(r) {
+	if !found && !owner {
 		w.WriteHeader(http.StatusNotFound)
 	}
 	w.Write([]byte(page))
@@ -116,6 +125,7 @@ var appPages = []string{"timeline", "notifications", "groups", "manage-groups", 
 	"oauth"}
 
 type pageMeta struct {
+	site        string
 	title       string
 	description string
 	image       string
@@ -138,7 +148,7 @@ func (m pageMeta) html(feedURL string) string {
 	tag("property", "og:type", m.kind)
 	tag("property", "og:url", m.url)
 	tag("property", "og:image", m.image)
-	tag("property", "og:site_name", "Atoll")
+	tag("property", "og:site_name", m.site)
 	card := "summary"
 	if m.image != "" && m.kind == "article" {
 		card = "summary_large_image"
@@ -160,10 +170,13 @@ func (m pageMeta) html(feedURL string) string {
 // query it reads tab, the tab of the owner's page that the interface shows,
 // and before, for further pages of a list: the interface loads those itself,
 // but readers without JavaScript need a link.
-func (s *Server) pageContent(ctx context.Context, urlPath string, query url.Values) (head, root string, found bool) {
+func (s *Server) pageContent(ctx context.Context, urlPath string, query url.Values, owner bool) (head, root string, found bool) {
 	profile := s.app.Profile(ctx)
 	feedURL := s.cfg.BaseURL() + "/feed.json"
-	meta := pageMeta{title: "Atoll", kind: "website"}
+	meta := pageMeta{site: s.cfg.Domain, title: s.cfg.Domain, kind: "website"}
+	if owner {
+		meta.title = "Atoll"
+	}
 
 	switch {
 	case urlPath == s.cfg.ProfilePath:

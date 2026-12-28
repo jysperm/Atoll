@@ -716,7 +716,6 @@ claude mcp add --transport http atoll ${mcp} --header "${header}"`,
 
   auth: {
     almostThere: 'Quase lá',
-    instanceFor: (domain) => `Esta é a instância do Atoll de ${domain}.`,
     notSetUp: 'Ela ainda não foi configurada. Para isso, você precisa do link de uso único que o servidor mostra ao iniciar. Para gerar um novo, execute no servidor:',
     backToSite: 'Voltar ao site',
     newPasskey: 'Configurar uma nova chave de acesso',
@@ -731,9 +730,8 @@ claude mcp add --transport http atoll ${mcp} --header "${header}"`,
     create: 'Criar uma chave de acesso',
     passkeyText: 'A chave de acesso fica no seu dispositivo e substitui a senha. O dispositivo vai pedir sua digital, seu rosto ou o bloqueio de tela.',
     signIn: 'Entrar',
-    signInText: (domain) => <>Só quem administra {domain} pode entrar.</>,
     withPasskey: 'Entrar com chave de acesso',
-    withoutPasskey: 'Entrar sem chave de acesso (depuração)',
+    withoutPasskey: 'Login de depuração',
     lostPasskey: (link) => <>Perdeu sua chave de acesso? {link('Configure uma nova')} pelo servidor.</>,
 
     approveTitle: 'Aprovar acesso',

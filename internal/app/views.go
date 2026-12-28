@@ -20,6 +20,7 @@ type Person struct {
 type GroupRef struct {
 	URL  string `json:"url"`
 	Name string `json:"name,omitempty"`
+	Icon string `json:"icon,omitempty" jsonschema:"on notifications only"`
 	// Only members can reply to what is posted in a group.
 	Member bool `json:"member,omitempty" jsonschema:"the owner is a member, and can post and reply in it"`
 }

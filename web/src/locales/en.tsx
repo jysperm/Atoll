@@ -734,7 +734,6 @@ claude mcp add --transport http atoll ${connection.mcp} --header "${connection.h
 
   auth: {
     almostThere: 'Almost there',
-    instanceFor: (domain: string) => `This is the Atoll instance for ${domain}.`,
     notSetUp: 'It has not been set up yet. Setting up needs the one-time link the server prints when it starts. To get a fresh one, run this on the server:',
     backToSite: 'Back to the site',
     newPasskey: 'Set up a new passkey',
@@ -749,9 +748,8 @@ claude mcp add --transport http atoll ${connection.mcp} --header "${connection.h
     create: 'Create a passkey',
     passkeyText: 'A passkey stays on your device and replaces a password. Your device will ask for your fingerprint, face or screen lock.',
     signIn: 'Sign in',
-    signInText: (domain: ReactNode) => <>Only the owner of {domain} signs in here.</>,
     withPasskey: 'Sign in with a passkey',
-    withoutPasskey: 'Sign in without a passkey (debug mode)',
+    withoutPasskey: 'Debug sign-in',
     lostPasskey: (link: Mark) => <>Lost your passkey? {link('Set up a new one')} from the server.</>,
 
     approveTitle: 'Approve access',

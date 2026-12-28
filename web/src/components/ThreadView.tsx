@@ -10,7 +10,7 @@ import { Composer } from './Composer'
 import { FocusPost, PostRow, canReply } from './PostCard'
 import { PostInsightsLine } from './PostInsights'
 import { ReactorSummary } from './Reactions'
-import { Badge, Button, Empty, ErrorNote, Loading, Spinner, useToast } from './ui'
+import { Badge, Button, Empty, ErrorNote, Loading, Spinner, Tile, useToast } from './ui'
 
 export function useThread(url: string, enabled = true) {
   const viewer = useViewer()
@@ -184,9 +184,9 @@ function ReplyEntry({ reply, post }: { reply: ThreadReply; post: Post }) {
   return (
     <div className={cx('border-b border-line', hidden && 'opacity-60')}>
       <a href={reply.url} target="_blank" rel="noopener noreferrer nofollow ugc" className="flex items-center gap-3 px-4 py-3.5 transition-colors hover:bg-sunken/50">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-sunken text-muted">
+        <Tile size={36} className="bg-sunken text-muted">
           <ExternalLink className="size-4" />
-        </span>
+        </Tile>
         <span className="min-w-0">
           <span className="block truncate font-medium">{reply.title || shortURL(reply.url)}</span>
           <span className="block truncate text-[13px] text-muted">

@@ -125,6 +125,8 @@ export interface Audience {
 export interface GroupRef {
   url: string
   name?: string
+  // On notifications only.
+  icon?: string
   // Only members can reply to what is posted in a group.
   member?: boolean
 }

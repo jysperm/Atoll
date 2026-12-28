@@ -67,7 +67,7 @@ function palette(domain: string): { from: number; to: number; light: number } {
   return { from, to: (from + ((h >>> 17) & 1 ? turn : 360 - turn)) % 360, light: 34 + 6 * ((h >>> 19) % 4) }
 }
 
-// The avatar of someone who has not set one.
+// The avatar of someone who has not set one. internal/app/icons.go draws the same.
 export function defaultAvatar(domain: string): string {
   const { from, to, light } = palette(domain)
   return `radial-gradient(ellipse 16% 16% at 68% 30%, rgb(255 255 255 / 0.35) 96%, transparent), linear-gradient(135deg, hsl(${from} 52% ${light}%), hsl(${to} 62% ${light + 24}%))`
@@ -76,13 +76,6 @@ export function defaultAvatar(domain: string): string {
 export function banner(domain: string): string {
   const { from, to } = palette(domain)
   return `linear-gradient(120deg, hsl(${from} 52% var(--banner-from)), hsl(${to} 62% var(--banner-to)))`
-}
-
-// A stable colour for groups without an icon.
-export function tint(seed: string): string {
-  let hash = 0
-  for (let i = 0; i < seed.length; i++) hash = (hash * 31 + seed.charCodeAt(i)) | 0
-  return `hsl(${Math.abs(hash) % 360} 42% 46%)`
 }
 
 export function hostOf(url: string): string {
