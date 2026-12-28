@@ -45,6 +45,8 @@ type Media struct {
 	Thumbnail string `json:"thumbnail,omitempty" jsonschema:"a smaller copy, when the image is large"`
 }
 
+func cleanAlt(alt string) string { return clip(strings.TrimSpace(alt), 1000) }
+
 // SaveMedia stores an upload and returns its id. The type is taken from the
 // content itself, never from what the uploader claims.
 func (a *App) SaveMedia(ctx context.Context, r io.Reader, alt string) (*Media, error) {
@@ -66,7 +68,7 @@ func (a *App) SaveMedia(ctx context.Context, r io.Reader, alt string) (*Media, e
 	if !ok {
 		return nil, invalid("unsupported file type %s; images (JPEG, PNG, GIF, WebP), MP4 and WebM video, and MP3, WAV and Ogg audio are accepted", mime)
 	}
-	m := &Media{ID: NewID(16), Mime: mime, Alt: clip(strings.TrimSpace(alt), 1000)}
+	m := &Media{ID: NewID(16), Mime: mime, Alt: cleanAlt(alt)}
 	if strings.HasPrefix(mime, "image/") {
 		if cfg, _, err := image.DecodeConfig(bytes.NewReader(data)); err == nil {
 			m.Width, m.Height = shownSize(data, cfg.Width, cfg.Height)

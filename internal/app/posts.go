@@ -44,19 +44,20 @@ func supportedType(typ string) bool {
 var typePattern = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
 
 type PostInput struct {
-	Type          string     `json:"type,omitempty" jsonschema:"what kind of content this is: note (default) or article (long form with a title). A type of your own starts with x-, such as x-recipe, and is shown as a note."`
-	Title         string     `json:"title,omitempty" jsonschema:"a title, for articles"`
-	Content       string     `json:"content,omitempty" jsonschema:"the body, in Markdown. Write @domain to mention someone."`
-	Audience      string     `json:"audience,omitempty" jsonschema:"who may see it: public (default), following (only people the owner follows), direct (only the domains in 'to') or group (only members of 'audience_group'). Ignored when 'group' is set."`
-	To            []string   `json:"to,omitempty" jsonschema:"domains that may see it, when audience is direct"`
-	AudienceGroup string     `json:"audience_group,omitempty" jsonschema:"URL of the group whose members may see it, when audience is group. The post still appears on the owner's own timeline, not in the group."`
-	Group         string     `json:"group,omitempty" jsonschema:"URL of a group to post in. The post then appears in the group and is visible to whoever may read the group."`
-	Refs          []wire.Ref `json:"refs,omitempty" jsonschema:"what this content refers to. rel is reply (a reply to or comment on the URL), quote (shown as a card under the post; first full, others compact) or mention; url is an Atoll post or any web page."`
-	Media         []string   `json:"media,omitempty" jsonschema:"ids of uploaded media to attach, in order"`
-	PublishedAt   string     `json:"published_at,omitempty" jsonschema:"RFC 3339 time the content was originally written, for imported history. Posts older than a day do not notify the people they refer to."`
-	Assisted      bool       `json:"assisted,omitempty" jsonschema:"mark the post as published with the help of AI or automation. Readers see the mark beside the post."`
-	AssistedBy    string     `json:"assisted_by,omitempty" jsonschema:"the tool or model that helped, as readers should see it, such as Claude Opus 5.5; implies assisted. Plain text, at most 64 characters."`
-	Collections   []string   `json:"collections,omitempty" jsonschema:"URLs of the owner's collections to add it to"`
+	Type          string            `json:"type,omitempty" jsonschema:"what kind of content this is: note (default) or article (long form with a title). A type of your own starts with x-, such as x-recipe, and is shown as a note."`
+	Title         string            `json:"title,omitempty" jsonschema:"a title, for articles"`
+	Content       string            `json:"content,omitempty" jsonschema:"the body, in Markdown. Write @domain to mention someone."`
+	Audience      string            `json:"audience,omitempty" jsonschema:"who may see it: public (default), following (only people the owner follows), direct (only the domains in 'to') or group (only members of 'audience_group'). Ignored when 'group' is set."`
+	To            []string          `json:"to,omitempty" jsonschema:"domains that may see it, when audience is direct"`
+	AudienceGroup string            `json:"audience_group,omitempty" jsonschema:"URL of the group whose members may see it, when audience is group. The post still appears on the owner's own timeline, not in the group."`
+	Group         string            `json:"group,omitempty" jsonschema:"URL of a group to post in. The post then appears in the group and is visible to whoever may read the group."`
+	Refs          []wire.Ref        `json:"refs,omitempty" jsonschema:"what this content refers to. rel is reply (a reply to or comment on the URL), quote (shown as a card under the post; first full, others compact) or mention; url is an Atoll post or any web page."`
+	Media         []string          `json:"media,omitempty" jsonschema:"ids of uploaded media to attach, in order"`
+	Alts          map[string]string `json:"alts,omitempty" jsonschema:"descriptions of the attached media by id, for people who cannot see them and for discovery. Media left out keep theirs."`
+	PublishedAt   string            `json:"published_at,omitempty" jsonschema:"RFC 3339 time the content was originally written, for imported history. Posts older than a day do not notify the people they refer to."`
+	Assisted      bool              `json:"assisted,omitempty" jsonschema:"mark the post as published with the help of AI or automation. Readers see the mark beside the post."`
+	AssistedBy    string            `json:"assisted_by,omitempty" jsonschema:"the tool or model that helped, as readers should see it, such as Claude Opus 5.5; implies assisted. Plain text, at most 64 characters."`
+	Collections   []string          `json:"collections,omitempty" jsonschema:"URLs of the owner's collections to add it to"`
 }
 
 const maxAssistedBy = 64
@@ -73,6 +74,7 @@ type itemSpec struct {
 	to                             []string
 	refs                           []wire.Ref
 	media                          []string
+	alts                           map[string]string
 	publishedAt                    int64
 	listed                         bool
 	disclosed                      bool
@@ -216,6 +218,13 @@ func (a *App) resolveInput(ctx context.Context, in PostInput, existing *Post) (*
 			return nil, invalid("media %q has not been uploaded", id)
 		}
 		spec.media = append(spec.media, id)
+	}
+	spec.alts = map[string]string{}
+	for id, alt := range in.Alts {
+		if !seenMedia[id] {
+			return nil, invalid("media %q is described but not attached", id)
+		}
+		spec.alts[id] = cleanAlt(alt)
 	}
 	if len(spec.media) > 20 {
 		return nil, invalid("at most 20 attachments")
@@ -400,21 +409,39 @@ func (a *App) writeItemParts(ctx context.Context, tx *sql.Tx, id string, spec *i
 			return err
 		}
 	}
+	for media, alt := range spec.alts {
+		res, err := tx.ExecContext(ctx, `UPDATE media SET alt = ? WHERE id = ? AND alt != ?`, alt, media, alt)
+		if err != nil {
+			return err
+		}
+		if n, err := res.RowsAffected(); err != nil {
+			return err
+		} else if n == 0 {
+			continue
+		}
+		// The description belongs to the file, so other items showing it changed too.
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE items SET changed_at = ?
+			WHERE id != ? AND id IN (SELECT item_id FROM item_media WHERE media_id = ?)`, a.nowMs(), id, media); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
 type PostUpdate struct {
-	URL           string    `json:"url" jsonschema:"URL of one of the owner's own posts"`
-	Type          *string   `json:"type,omitempty"`
-	Title         *string   `json:"title,omitempty"`
-	Content       *string   `json:"content,omitempty" jsonschema:"the new body, in Markdown"`
-	Audience      *string   `json:"audience,omitempty" jsonschema:"public, following, direct or group. People who lose access are not told; to withdraw content, delete it and publish again."`
-	To            *[]string `json:"to,omitempty"`
-	AudienceGroup *string   `json:"audience_group,omitempty"`
-	Media         *[]string `json:"media,omitempty" jsonschema:"the full new list of attached media ids"`
-	Quotes        *[]string `json:"quotes,omitempty" jsonschema:"the full new list of quoted URLs, in order; empty removes all quotes"`
-	Assisted      *bool     `json:"assisted,omitempty" jsonschema:"false removes the mark of AI or automation, and the name with it"`
-	AssistedBy    *string   `json:"assisted_by,omitempty" jsonschema:"the tool or model that helped; a name adds the mark, an empty one keeps the mark without a name"`
+	URL           string            `json:"url" jsonschema:"URL of one of the owner's own posts"`
+	Type          *string           `json:"type,omitempty"`
+	Title         *string           `json:"title,omitempty"`
+	Content       *string           `json:"content,omitempty" jsonschema:"the new body, in Markdown"`
+	Audience      *string           `json:"audience,omitempty" jsonschema:"public, following, direct or group. People who lose access are not told; to withdraw content, delete it and publish again."`
+	To            *[]string         `json:"to,omitempty"`
+	AudienceGroup *string           `json:"audience_group,omitempty"`
+	Media         *[]string         `json:"media,omitempty" jsonschema:"the full new list of attached media ids"`
+	Alts          map[string]string `json:"alts,omitempty" jsonschema:"new descriptions of attached media by id; empty removes one. Media left out keep theirs."`
+	Quotes        *[]string         `json:"quotes,omitempty" jsonschema:"the full new list of quoted URLs, in order; empty removes all quotes"`
+	Assisted      *bool             `json:"assisted,omitempty" jsonschema:"false removes the mark of AI or automation, and the name with it"`
+	AssistedBy    *string           `json:"assisted_by,omitempty" jsonschema:"the tool or model that helped; a name adds the mark, an empty one keeps the mark without a name"`
 }
 
 func (a *App) UpdatePost(ctx context.Context, in PostUpdate) (*Post, error) {
@@ -476,6 +503,7 @@ func (a *App) UpdatePost(ctx context.Context, in PostUpdate) (*Post, error) {
 	if in.Media != nil {
 		merged.Media = *in.Media
 	}
+	merged.Alts = in.Alts
 	if in.AssistedBy != nil {
 		merged.AssistedBy = *in.AssistedBy
 	}

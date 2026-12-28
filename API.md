@@ -497,8 +497,8 @@ In the tables, `?` marks optional input. Operations without a result answer `{ "
 
 | Operation | Input | Result |
 |---|---|---|
-| `post_create` | `content?`, `type?`, `title?`, `media?`, `refs?`, `audience?`, `to?`, `audience_group?`, `group?`, `published_at?`, `assisted?`, `assisted_by?`, `collections?` | `Post` |
-| `post_update` | `url`, `content?`, `type?`, `title?`, `media?`, `quotes?`, `audience?`, `to?`, `audience_group?`, `assisted?`, `assisted_by?` | `Post` |
+| `post_create` | `content?`, `type?`, `title?`, `media?`, `alts?`, `refs?`, `audience?`, `to?`, `audience_group?`, `group?`, `published_at?`, `assisted?`, `assisted_by?`, `collections?` | `Post` |
+| `post_update` | `url`, `content?`, `type?`, `title?`, `media?`, `alts?`, `quotes?`, `audience?`, `to?`, `audience_group?`, `assisted?`, `assisted_by?` | `Post` |
 | `quote_preview` | `url` | `Quote`, resolving an Atoll post or web page card before publishing |
 | `post_delete` | `url` | |
 | `react` | `url`, `emoji`, `public?` | `reaction?`: `emoji`, `public` |
@@ -506,6 +506,7 @@ In the tables, `?` marks optional input. Operations without a result answer `{ "
 
 - `content`: Markdown. `@domain` mentions someone.
 - `media`: ids of uploaded files, in order.
+- `alts`: descriptions of the attached files, as an object from id to text; `""` removes one, and files left out keep theirs. A description belongs to the file, so it changes in every post that has it.
 - `quotes` (on `post_update`): the full new list of quoted URLs, in order; `[]` removes all quotes. Omitted, existing quotes stay.
 - `collections`: URLs of the owner's collections to add the post to.
 - `published_at`: when it was originally written, for importing old content.
