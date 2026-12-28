@@ -24,4 +24,4 @@ directory = "dist"
 binding = "ASSETS"
 not_found_handling = "404-page"
 # All pages, since the worker picks their language.
-run_worker_first = ["/", "/docs", "/docs/*", "/community", "/community.json", "/site/home"]
+run_worker_first = ["/", "/docs", "/docs/*", "/community", "/site/home"]

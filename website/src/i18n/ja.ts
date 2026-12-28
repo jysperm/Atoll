@@ -28,6 +28,7 @@ export const ja: Messages = {
     description: 'Atollを使っている人たち。',
     heading: 'Atollを使っている人たち',
     lead: 'Atollには全ユーザーの一覧がないため、掲載を希望した人を紹介しています。表示内容は、それぞれのインスタンスから取得したものです。',
+    kinds: { people: '個人', products: 'プロダクト', bots: 'ボット' },
     join: 'Atollをお使いですか？[GitHubでドメインの掲載を申請]({repo}/edit/main/website/src/people.json)できます。',
   },
   home: {

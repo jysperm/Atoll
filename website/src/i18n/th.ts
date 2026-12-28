@@ -28,6 +28,7 @@ export const th: Messages = {
     description: 'ผู้คนที่มีอินสแตนซ์ Atoll เป็นของตัวเอง',
     heading: 'ผู้คนบน Atoll',
     lead: 'Atoll ไม่มีรายชื่อผู้ใช้ส่วนกลาง คนที่อยู่ในหน้านี้จึงเป็นคนที่ขอให้เราใส่ชื่อไว้ ข้อมูลทั้งหมดดึงมาจากอินสแตนซ์ของแต่ละคนโดยตรง',
+    kinds: { people: 'บุคคล', products: 'ผลิตภัณฑ์', bots: 'บอต' },
     join: 'ใช้ Atoll อยู่แล้วใช่ไหม [เสนอโดเมนของคุณบน GitHub]({repo}/edit/main/website/src/people.json) ได้เลย',
   },
   home: {

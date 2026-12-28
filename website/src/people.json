@@ -1,1 +1,13 @@
-["atoll.land", "ziting.wang"]
+{
+  "people": [
+    "ziting.wang"
+  ],
+  "products": [
+    "atoll.land",
+    "muchroom.spdso.app",
+    "sleepenough.spdso.app"
+  ],
+  "bots": [
+    "chiangmai.atoll.land"
+  ]
+}

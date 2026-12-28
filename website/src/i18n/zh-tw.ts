@@ -30,6 +30,7 @@ export const zhTW: Messages = {
     description: '正在使用 Atoll 的人。',
     heading: '誰在使用 Atoll',
     lead: 'Atoll 沒有全域的使用者名錄，這裡的人都是自願列出的，顯示的資訊來自他們各自的實例。',
+    kinds: { people: '個人', products: '產品', bots: '機器人' },
     join: '你也在使用 Atoll 嗎？[在 GitHub 上提交你的網域]({repo}/edit/main/website/src/people.json)。',
   },
   home: {

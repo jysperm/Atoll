@@ -28,8 +28,9 @@ export const en = {
   community: {
     title: 'Community',
     description: 'People who run their own Atoll instance.',
-    heading: 'People on Atoll',
+    heading: 'Who’s on Atoll',
     lead: 'There is no central list of who is on Atoll, so this is a list of people who asked to be on it. Everything shown here comes from their own instances.',
+    kinds: { people: 'People', products: 'Products', bots: 'Bots' },
     join: 'Running Atoll yourself? [Suggest your domain on GitHub]({repo}/edit/main/website/src/people.json).',
   },
   home: {

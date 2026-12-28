@@ -1,6 +1,6 @@
-// Serves the built site in the visitor's language, and the current names, avatars and follower counts
-// for the community page. wrangler.toml says which addresses come here.
-import { loadPeople } from './src/lib/people'
+// Serves the built site in the visitor's language, and the community page with
+// current data in it. wrangler.toml says which addresses come here.
+import { loadPeople, type Person } from './src/lib/people'
 
 interface Env {
   ASSETS: { fetch(request: Request): Promise<Response> }
@@ -10,18 +10,38 @@ interface Context {
   waitUntil(promise: Promise<unknown>): void
 }
 
-async function people(url: string, ctx: Context): Promise<Response> {
-  // Cached as a whole, so that visitors cause each instance at most one
-  // request every ten minutes per Cloudflare location. The key leaves out the
-  // query, which could otherwise be used to get around the cache.
+// Loading takes as long as the slowest instance, so visitors get what is in the
+// cache, and what is older than ten minutes is replaced for the next one.
+async function people(url: URL, ctx: Context): Promise<Person[]> {
   const cache = (caches as unknown as { default: Cache }).default
-  const key = new URL('/community.json', url).href
+  const key = new URL('/site/people', url).href
+  const load = async () => {
+    const people = await loadPeople()
+    const headers = { 'Cache-Control': 'public, max-age=86400' }
+    await cache.put(key, Response.json({ loaded: Date.now(), people }, { headers }))
+    return people
+  }
   const cached = await cache.match(key)
-  if (cached) return cached
+  if (cached) {
+    const { loaded, people } = (await cached.json()) as { loaded: number; people: Person[] }
+    if (Date.now() - loaded > 600_000) ctx.waitUntil(load())
+    return people
+  }
+  const loading = load().catch(() => [])
+  ctx.waitUntil(loading)
+  return Promise.race([loading, new Promise<Person[]>((resolve) => setTimeout(resolve, 1000, []))])
+}
 
-  const response = Response.json(await loadPeople(), { headers: { 'Cache-Control': 'public, max-age=600' } })
-  ctx.waitUntil(cache.put(key, response.clone()))
-  return response
+// Puts the people into the page rather than have it ask for them, which would
+// move the cards after they are shown.
+async function withPeople(response: Response, people: Person[]): Promise<Response> {
+  const json = JSON.stringify(people).replaceAll('<', '\\u003c')
+  const html = (await response.text()).replace('id="current">[]<', () => `id="current">${json}<`)
+  const headers = new Headers(response.headers)
+  // It stands for the built page, without the people.
+  headers.delete('ETag')
+  headers.delete('Content-Length')
+  return new Response(html, { status: response.status, headers })
 }
 
 // The page in the language chosen in the menu, which src/layouts/Base.astro
@@ -46,9 +66,12 @@ async function page(url: URL, request: Request, env: Env): Promise<Response> {
 export default {
   async fetch(request: Request, env: Env, ctx: Context): Promise<Response> {
     const url = new URL(request.url)
-    if (url.pathname === '/community.json') return people(request.url, ctx)
     // The front page when its address has a query, see wrangler.toml.
     if (url.pathname === '/site/home') url.pathname = '/'
+    if (url.pathname === '/community') {
+      const [response, current] = await Promise.all([page(url, request, env), people(url, ctx)])
+      return response.status === 200 ? withPeople(response, current) : response
+    }
     return page(url, request, env)
   },
 }

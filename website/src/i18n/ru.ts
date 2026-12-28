@@ -28,6 +28,7 @@ export const ru: Messages = {
     description: 'Кто пользуется Atoll.',
     heading: 'Кто пользуется Atoll',
     lead: 'Общего списка пользователей Atoll не существует. Здесь только те, кто сам попросил об этом, а сведения о них загружаются с их собственных инстансов.',
+    kinds: { people: 'Люди', products: 'Продукты', bots: 'Боты' },
     join: 'Пользуетесь Atoll? [Предложите свой домен на GitHub]({repo}/edit/main/website/src/people.json).',
   },
   home: {

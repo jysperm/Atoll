@@ -28,6 +28,7 @@ export const ko: Messages = {
     description: 'Atoll을 사용하는 사람들.',
     heading: 'Atoll을 사용하는 사람들',
     lead: 'Atoll에는 전체 사용자 목록이 없습니다. 여기에는 등록을 희망한 사람만 표시되며, 정보는 각자의 인스턴스에서 가져옵니다.',
+    kinds: { people: '개인', products: '제품', bots: '봇' },
     join: 'Atoll을 사용하고 있나요? [GitHub에서 도메인 등록을 신청]({repo}/edit/main/website/src/people.json)할 수 있습니다.',
   },
   home: {

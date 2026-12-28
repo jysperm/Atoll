@@ -28,6 +28,7 @@ export const pt: Messages = {
     description: 'Pessoas que usam o Atoll.',
     heading: 'Quem usa o Atoll',
     lead: 'O Atoll não tem uma lista de todos os usuários. Aqui aparecem só as pessoas que pediram para ser incluídas, com informações vindas das próprias instâncias.',
+    kinds: { people: 'Pessoas', products: 'Produtos', bots: 'Bots' },
     join: 'Usa o Atoll? [Sugira seu domínio no GitHub]({repo}/edit/main/website/src/people.json).',
   },
   home: {

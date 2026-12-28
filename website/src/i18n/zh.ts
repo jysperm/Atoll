@@ -29,6 +29,7 @@ export const zh: Messages = {
     description: '正在使用 Atoll 的人。',
     heading: '谁在使用 Atoll',
     lead: 'Atoll 没有全局用户目录，这里的人都是自愿被列出的，展示的信息来自他们各自的实例。',
+    kinds: { people: '个人', products: '产品', bots: '机器人' },
     join: '你也在使用 Atoll？[在 GitHub 上提交你的域名]({repo}/edit/main/website/src/people.json)。',
   },
   home: {
