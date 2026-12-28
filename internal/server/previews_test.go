@@ -342,6 +342,40 @@ func TestCrawlerUserAgent(t *testing.T) {
 	}
 }
 
+func TestGoogleMapsCards(t *testing.T) {
+	w := newWorld(t, "alice")
+	alice := w.get("alice")
+	page := http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		title := "Google Maps"
+		if strings.Contains(r.Header.Get("User-Agent"), "Discordbot/2.0") {
+			title = "A café in " + r.Header.Get("Accept-Language")
+		}
+		rw.Header().Set("Content-Type", "text/html; charset=utf-8")
+		io.WriteString(rw, `<html><head><meta property="og:title" content="`+title+`"></head></html>`)
+	})
+	for _, host := range []string{"www.google.com", "www.google.co.jp", "maps.google.com"} {
+		w.hosts[host] = page
+	}
+	w.hosts["maps.app.goo.gl"] = http.RedirectHandler("https://www.google.com/maps/place/redirected", http.StatusFound)
+
+	check := func(link, want string) {
+		t.Helper()
+		q := must[*app.Quote](t)(alice.app.PreviewQuote(ctx, link))
+		if q.Preview == nil || q.Preview.Title != want {
+			t.Errorf("%s preview = %+v, want the title %q", link, q.Preview, want)
+		}
+	}
+	check("https://www.google.com/maps/place/1", "A café in en-GB")
+	if err := alice.app.SetLanguage(ctx, "zh-CN"); err != nil {
+		t.Fatal(err)
+	}
+	for _, link := range []string{"https://www.google.com/maps?cid=1", "https://www.google.co.jp/maps/place/1",
+		"https://maps.google.com/?cid=1", "https://maps.app.goo.gl/1"} {
+		check(link, "A café in zh-CN")
+	}
+	check("https://www.google.com/mapsearch", "Google Maps")
+}
+
 // A card stays as it was when its page can no longer be read, however it fails.
 func TestCardOutlivesItsPage(t *testing.T) {
 	good := func(rw http.ResponseWriter) {

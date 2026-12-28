@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -40,7 +41,8 @@ const (
 	// X only serves Open Graph metadata to a fixed list of preview crawlers and
 	// returns a bare app shell to other User-Agents. YouTube asks servers with
 	// other User-Agents to prove that they are no bot, though not every time.
-	// Both match Discordbot/2.0 as a substring, allowing Atoll to keep
+	// Google Maps names the place only to such crawlers.
+	// All match Discordbot/2.0 as a substring, allowing Atoll to keep
 	// identifying itself first.
 	crawlerUserAgent = "Atoll (jysperm/Atoll; like Discordbot/2.0)"
 )
@@ -418,17 +420,39 @@ func (a *App) savePreview(ctx context.Context, link string, p *LinkPreview) {
 		link, found, p.Title, p.Description, p.Image, p.Site, a.nowMs())
 }
 
-func previewUserAgent(rawURL string) string {
-	u, err := url.Parse(rawURL)
+var googleHost = regexp.MustCompile(`^(www\.|maps\.)?google\.[a-z]{2,3}(\.[a-z]{2})?$`)
+
+func isGoogleMaps(u *url.URL) bool {
+	host := strings.ToLower(u.Hostname())
+	if host == "maps.app.goo.gl" {
+		return true
+	}
+	return googleHost.MatchString(host) &&
+		(strings.HasPrefix(host, "maps.") || u.Path == "/maps" || strings.HasPrefix(u.Path, "/maps/"))
+}
+
+func (a *App) previewRequest(ctx context.Context, link string) request {
+	r := request{url: link, accept: "text/html"}
+	u, err := url.Parse(link)
 	if err != nil {
-		return ""
+		return r
 	}
 	switch strings.ToLower(u.Hostname()) {
 	case "x.com", "www.x.com", "mobile.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com",
 		"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be":
-		return crawlerUserAgent
+		r.userAgent = crawlerUserAgent
 	}
-	return ""
+	if isGoogleMaps(u) {
+		r.userAgent = crawlerUserAgent
+		// Without a language, Google uses that of the country the server is in.
+		// It does the same for "en" and "en-US", but not for "en-GB".
+		language := a.Language(ctx)
+		if language == "en" {
+			language = "en-GB"
+		}
+		r.header = http.Header{"Accept-Language": {language}}
+	}
+	return r
 }
 
 // fetchPreviewInfo reads what a page says of itself along with its HTTP status.
@@ -437,7 +461,7 @@ func previewUserAgent(rawURL string) string {
 func (a *App) fetchPreviewInfo(ctx context.Context, link string) (*LinkPreview, int, error) {
 	ctx, cancel := context.WithTimeout(ctx, previewTimeout)
 	defer cancel()
-	res, err := a.do(withRedirects(ctx), request{url: link, accept: "text/html", userAgent: previewUserAgent(link)})
+	res, err := a.do(withRedirects(ctx), a.previewRequest(ctx, link))
 	if err != nil {
 		return nil, 0, err
 	}
