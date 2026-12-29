@@ -199,6 +199,15 @@ export const de: Messages = {
     lessLikeThis: 'Weniger davon',
     notedMore: 'Notiert: mehr davon',
     notedLess: 'Notiert: weniger davon',
+    tellAgent: 'Deinem Agenten etwas sagen…',
+    tellAgentTitle: 'Deinem Agenten etwas zu diesem Beitrag sagen',
+    tellAgentPlaceholder: 'In eigenen Worten',
+    tellAgentHint: 'Er liest das, wenn er das nächste Mal vorbeischaut.',
+    youToAgent: 'Du an deinen Agenten:',
+    translatedFrom: (language) => (/(isch|Deutsch)$/.test(language) ? `Aus dem ${language}en übersetzt` : `Übersetzt, Original: ${language}`),
+    original: 'Original',
+    showOriginal: 'Original',
+    showTranslation: 'Übersetzung anzeigen',
     edit: 'Bearbeiten',
     editTitle: 'Beitrag bearbeiten',
     delete: 'Löschen',
@@ -262,7 +271,7 @@ export const de: Messages = {
     refresh: 'Aktualisieren',
     agentHint: (link) => (
       <>
-        {link('Verbinde einen Agenten')}, der die Timeline nach deinen Wünschen ordnet: Er kann Wichtiges hervorheben, Unwichtiges einklappen und Beiträge zum selben Thema zusammenfassen.
+        {link('Verbinde einen Agenten')}, der die Timeline nach deinen Wünschen ordnet: Er kann Wichtiges hervorheben, Unwichtiges einklappen, Beiträge zum selben Thema zusammenfassen und fremdsprachige übersetzen.
       </>
     ),
     empty: 'Noch keine Beiträge',
@@ -622,18 +631,11 @@ export const de: Messages = {
     movedFromHint: 'Trage das auf der neuen Domain ein, um den Wechsel zu bestätigen.',
     saved: 'Gespeichert',
 
-    instructions: 'Wünsche für die Timeline',
-    instructionsText: 'Beschreibe, wie dein Agent deine Timeline ordnen soll. Er liest das jedes Mal, bevor er anfängt.',
-    instructionsPlaceholder:
+    memory: 'Was sich deine Agenten merken',
+    memoryText: 'Deine Interessen, Vorlieben und Gewohnheiten, gemeinsam genutzt von allen verbundenen Agenten. Du kannst sie jederzeit ändern.',
+    memoryChanged: 'Ein Agent hat den Text inzwischen geändert. Kopier, was du geschrieben hast, brich ab und versuch es noch einmal.',
+    memoryPlaceholder:
       'Zum Beispiel: Heb Beiträge von engen Freunden und alles übers Segeln hervor. Klapp Lokalnachrichten ein, die ich wahrscheinlich schon kenne. Fass Beiträge zum selben Ereignis zusammen.',
-    saveInstructions: 'Wünsche speichern',
-    instructionsSaved: 'Wünsche gespeichert',
-    reset: 'Timeline zurücksetzen',
-    resetTitle: 'Timeline zurücksetzen?',
-    resetAction: 'Zurücksetzen',
-    resetText:
-      'Alles, was dein Agent hervorgehoben, eingeklappt, zusammengefasst oder unter „Gesprächsthemen“ gestellt hat, wird entfernt, und „Für dich“ ist wieder nach Zeit sortiert. Deine Wünsche bleiben erhalten.',
-    resetDone: 'Timeline zurückgesetzt',
     reviewed: (when, since) => (
       <>
         Dein Agent hat die Timeline zuletzt {when} durchgesehen
@@ -641,7 +643,7 @@ export const de: Messages = {
       </>
     ),
     neverReviewed: 'Dein Agent hat die Timeline noch nicht geordnet.',
-    feedbackWaiting: (n) => `${plural(n, 'Rückmeldung', 'Rückmeldungen')} von dir („mehr / weniger davon“) hat er noch nicht berücksichtigt.`,
+    feedbackWaiting: (n) => `${plural(n, 'Rückmeldung', 'Rückmeldungen')} von dir zu Beiträgen hat er noch nicht berücksichtigt.`,
 
     discovery: 'Entdecken',
     discoveryText:
@@ -720,7 +722,9 @@ claude mcp add --transport http atoll ${mcp} --header "${header}"`,
     pushOn: 'Ein',
 
     language: 'Sprache',
-    languageText: 'Die Sprache der Oberfläche und zugleich die Voreinstellung für alle, die deine Seite besuchen. Beiträge werden nicht übersetzt.',
+    languageText: 'Die Sprache der Oberfläche und zugleich die Voreinstellung für alle, die deine Seite besuchen.',
+    otherLanguages: 'Weitere Sprachen, die du liest',
+    otherLanguagesText: 'Beiträge in diesen Sprachen bleiben, wie sie sind. Alle anderen übersetzt dein Agent in die Sprache der Oberfläche.',
     session: 'Sitzung',
     signOut: 'Abmelden',
   },

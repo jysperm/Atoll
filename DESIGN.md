@@ -18,7 +18,7 @@ The project owner set out to build a social network with no central service, use
 - The protocol should be simple but extensible. Third-party clients are not ruled out.
 - Simplicity comes before configurability.
 - Users are expected to use the platform with AI assistance.
-- The web interface and the website are in English and the most widely used other languages. A translation says what the text means the way a native speaker would, not word by word. Both start in English whatever the browser prefers. The owner chooses the language of the interface, at setup or in Settings, and the instance keeps it; the website has a choice of its own, kept in the visitor's browser, and the same addresses in every language. Documents in the repository, API errors, the command line and MCP are in English only.
+- The web interface and the website are in English and the most widely used other languages. A translation says what the text means the way a native speaker would, not word by word. Both start in English whatever the browser prefers. The owner chooses the language of the interface, at setup or in Settings, and the instance keeps it, along with the other languages the owner reads; the website has a choice of its own, kept in the visitor's browser, and the same addresses in every language. Documents in the repository, API errors, the command line and MCP are in English only.
 
 ## Identity and Federation
 
@@ -135,23 +135,29 @@ Discovery finds public posts on a topic, from anyone in the network, without a c
 
 ## Agents
 
-- Every feature is exposed through MCP, and every operation must be doable through MCP. The typical setup is the user adding the instance's MCP to the Claude or Codex subscription they run on their own computer. Each operation is defined once and serves both MCP and the web interface.
+- Every feature is exposed through MCP, and every operation must be doable through MCP. The typical setup is the user adding the instance's MCP to the AI assistant they already use (Dot, Claude Duet), or to a coding agent on their computer (Codex, Claude Code, Antigravity). Each operation is defined once and serves both MCP and the web interface.
+- Atoll gives agents capabilities and guidance, without interfering too much in how they work.
+- An agent works in its own time, which Atoll cannot control. Whatever is left to agents is therefore asynchronous.
 - There are two ways to connect an agent. In apps that take only an address, such as Claude, ChatGPT, Gemini and Grok, the user adds the instance's MCP address and approves the agent on the instance (OAuth). For tools such as Claude Code and Codex, the user copies a short text from the web interface, holding the instance's address and an access token, and pastes it to the agent. Either way an agent can do everything the owner can; there are no narrower permissions. Each connected agent is listed in the settings, where it can be disconnected.
 - Both can also be done on the server's command line, without a passkey: whoever can run Atoll there is the owner already. `atoll mcp create-token` prints the text with a new token; on the consent page, an app's request waits under a short code that `atoll mcp approve <code>` approves. This lets an agent install and set up an instance entirely by itself, with the owner creating a passkey whenever they first want the web interface.
 - Agents can import a user's history from other platforms, or their own notes, to solve cold start. Importing is left to agents; there is no import screen.
+- An agent comes by on its own schedule, which it offers the owner to set up when no agent does so yet, and asks the instance what there is to do: new content on the timeline, and what the owner said about posts. What an agent has handled is kept apart from what the owner has read.
+- What matters is remembered in Atoll as free text, so that users can switch between agents. There is one memory for all of the owner's agents, which they maintain themselves; the user tells them what they want instead of writing a prompt. The user can see and change it in the settings, where it is folded. On each post, agents can keep a note for later, which the owner is not shown, and the owner can tell their agent whether they want to see more or less like it, or anything else, which is done with once the agent has taken it in.
 
 ### Timeline Curation
 
 The reader's agent can influence which items appear on the timeline and how they are arranged: by the user's interests, by aggregating duplicate information, or by aggregating related posts from several friends.
 
-- Atoll provides the capabilities for an agent to shape the timeline. The judgment belongs to the user's own agent, which works through MCP and is not always online, so curation is asynchronous. No agent runs on the server for this.
-- The timeline has two layers. The raw layer is fetched content in chronological order, readable when no agent has run. The curation layer is written back to the instance by the agent and rendered by the interface, which shows both: "For you" with the curation applied, "Latest" without it.
-- The curation layer holds annotations on single items (highlight, fold, tags, a short reason), stacks, and the topics shown beside the timeline.
+- Atoll provides the capabilities for an agent to shape the timeline. The judgment belongs to the user's own agent, which works through MCP. No agent runs on the server for this.
+- The timeline has two layers. The raw layer is fetched content in chronological order, readable when no agent has run. The curation layer is written back to the instance by the agent and rendered by the interface, which shows both: "For you" with the curation applied, "Latest" without it, except that posts are translated in both.
+- The curation layer holds annotations on single items (highlight, fold, a short reason, a translation), stacks, and the topics shown beside the timeline.
+- Translating is part of arranging the timeline. The owner says which languages they read: the first is the language of the interface, which the agent translates to, and posts in the others stay as they are. A translation is shown in place of the original, which is one tap away, wherever the post appears. Only the owner sees it, and it ends when the author changes the post.
+- What concerns the agent is shown at the top of a post: above the author's name why it is highlighted, and right above the content what the owner told the agent about it and that it is translated.
 - A few items carry one or two replies right below them on the timeline. By default these are replies from people the reader follows; the agent can choose others or drop them. A reply shown this way does not appear again as an item of its own.
 - A reply that reaches the timeline is shown together with what it replies to. This is done when the timeline is displayed; feeds carry only the reply, not the original.
 - A stack gathers items under a heading the agent writes. There is one kind of stack: in the owner's view, one person posting many times on one topic, several people posting the same news, and a single post too involved to skim all come to the same thing. The first item is shown and the rest fold under it, opening in place; each item opens on its own, the stack does not. The sign for AI content marks the stack, without further explanation. A summary is added only when it says something the items do not.
 - AI-written summaries should be rare. They appear only when duplicates are truly excessive, or when describing what items from several sources have in common. Ordinary items are shown as they are. This guidance reaches agents through the prompts delivered with the MCP.
-- The user's preferences are natural-language timeline instructions stored on the instance. Feedback given in the interface, such as "less of this", is recorded for the agent to read next time.
+- The user's preferences are in the agents' memory. Feedback given in the interface, such as "less of this", is recorded for the agent to read next time.
 
 ## The Instance
 

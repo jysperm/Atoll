@@ -1,5 +1,7 @@
 // The shapes the instance's API returns. They mirror the Go types in internal/app.
 
+import type { Language } from './languages'
+
 export interface Person {
   domain: string
   name?: string
@@ -73,6 +75,7 @@ export interface QuotedPost {
   group?: GroupRef
   published_at: string
   deleted?: boolean
+  translation?: Translation
 }
 
 export interface Quote {
@@ -87,12 +90,20 @@ export interface Ref {
   url: string
 }
 
+// By the owner's agent, into their first language.
+export interface Translation {
+  from: string
+  title?: string
+  content?: string
+  html?: string
+}
+
 export interface Annotation {
   emphasis?: 'highlight' | 'fold' | ''
-  tags?: string[]
   reason?: string
   // The replies an agent chose to show under the post.
   replies?: string[]
+  translation?: Translation
 }
 
 export interface Reaction {
@@ -189,6 +200,8 @@ export interface Post {
   counts?: Counts
   my_reaction?: Reaction
   annotation?: Annotation
+  // What the owner told their agent about the post, until it takes that in.
+  feedback?: string
   // What lists show around the post.
   reply_to?: Post
   top_replies?: Post[]
@@ -328,17 +341,28 @@ export interface NotificationList {
 
 export interface Feedback {
   id: number
-  kind: 'more' | 'less'
-  note?: string
+  note: string
   post?: Post
   created_at: string
 }
 
-export interface CurationState {
-  instructions: string
+// The parts of it used here; the rest is for agents.
+export interface CheckIn {
+  languages: ReadLanguages
+  memory: Memory
   feedback: Feedback[]
-  reviewed_until?: string
-  unreviewed: number
+  timeline: { new: number; reviewed_until?: string }
+}
+
+export interface ReadLanguages {
+  languages: Language[]
+  // The owner has said so, rather than only chosen the language of the interface.
+  confirmed: boolean
+}
+
+export interface Memory {
+  text: string
+  version: number
 }
 
 export interface Session {

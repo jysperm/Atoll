@@ -1,8 +1,11 @@
 import { useState } from 'react'
-import { ChevronDown } from 'lucide-react'
-import { errorMessage, request } from '../lib/api'
+import { useQueryClient } from '@tanstack/react-query'
+import { Check, ChevronDown } from 'lucide-react'
+import { call, errorMessage } from '../lib/api'
+import { cx } from '../lib/format'
 import { chooseAsVisitor, language, languages, t, type Language } from '../lib/i18n'
-import { ErrorNote, Select } from './ui'
+import type { ReadLanguages } from '../lib/types'
+import { Button, ErrorNote, Select, useToast } from './ui'
 
 const options = () =>
   Object.entries(languages).map(([tag, name]) => (
@@ -19,25 +22,63 @@ export function LanguageSelect({ value, disabled, onChange, className }: { value
   )
 }
 
-// The owner's choice, for the whole instance.
-export function InstanceLanguage() {
-  const [chosen, setChosen] = useState(language)
+// What the owner reads: the first is the language of the whole instance and
+// what their agent translates to, the others it leaves as they are.
+export function ReadingLanguages({ saved }: { saved: ReadLanguages }) {
+  const client = useQueryClient()
+  const toast = useToast()
+  const [first, setFirst] = useState(saved.languages[0])
+  const [others, setOthers] = useState(saved.languages.slice(1))
+  const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const choose = async (next: Language) => {
-    setChosen(next)
+  const chosen = [first, ...others.filter((tag) => tag !== first)]
+  const changed = !saved.confirmed || chosen.length !== saved.languages.length || chosen[0] !== saved.languages[0] || chosen.some((tag) => !saved.languages.includes(tag))
+  const save = async () => {
+    setBusy(true)
     setError('')
     try {
-      await request('PUT', '/api/language', { language: next })
-      location.reload()
+      const now = await call<ReadLanguages>('languages_set', { languages: chosen })
+      if (now.languages[0] !== language) return location.reload()
+      setOthers(now.languages.slice(1))
+      await Promise.all(['check-in', 'timeline', 'thread', 'person', 'group', 'topics'].map((key) => client.invalidateQueries({ queryKey: [key] })))
+      toast(t.settings.saved)
     } catch (err) {
-      setChosen(language)
       setError(errorMessage(err))
     }
+    setBusy(false)
   }
   return (
     <>
-      <LanguageSelect value={chosen} disabled={chosen !== language} onChange={choose} className="w-60" />
+      <LanguageSelect value={first} onChange={setFirst} className="w-60" />
+      <h3 className="mt-6 text-sm font-semibold">{t.settings.otherLanguages}</h3>
+      <p className="mt-1 text-sm text-muted">{t.settings.otherLanguagesText}</p>
+      <div className="mt-3 flex flex-wrap gap-1.5">
+        {(Object.keys(languages) as Language[])
+          .filter((tag) => tag !== first)
+          .map((tag) => {
+            const on = others.includes(tag)
+            return (
+              <button
+                key={tag}
+                type="button"
+                lang={tag}
+                aria-pressed={on}
+                onClick={() => setOthers(on ? others.filter((other) => other !== tag) : [...others, tag])}
+                className={cx(
+                  'inline-flex h-8 items-center gap-1 rounded-full border px-3 text-[13px] transition-colors',
+                  on ? 'border-accent bg-accent-soft font-medium text-accent' : 'border-line text-soft hover:bg-sunken hover:text-ink',
+                )}
+              >
+                {on && <Check className="size-3.5" aria-hidden />}
+                {languages[tag]}
+              </button>
+            )
+          })}
+      </div>
       <ErrorNote className="mt-3">{error}</ErrorNote>
+      <Button variant="primary" className="mt-4" busy={busy} disabled={!changed} onClick={save}>
+        {t.common.save}
+      </Button>
     </>
   )
 }

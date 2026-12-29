@@ -15,6 +15,7 @@ type TimelineQuery struct {
 	Scope  string `json:"scope,omitempty" jsonschema:"all (default), following (only content outside groups) or groups (only group content)"`
 	Group  string `json:"group,omitempty" jsonschema:"only content posted in this group"`
 	Since  string `json:"since,omitempty" jsonschema:"only content published after this RFC 3339 time"`
+	New    bool   `json:"new,omitempty" jsonschema:"only what came in or changed since an agent last went through the timeline, however long ago it was published"`
 	Before string `json:"before,omitempty" jsonschema:"the 'next' value of the previous page"`
 	Limit  int    `json:"limit,omitempty" jsonschema:"page size, 30 by default, at most 100"`
 }
@@ -47,13 +48,14 @@ const (
 // owner's timeline: their own, those pulled from people they follow and
 // groups they are in, and those that a public reaction of someone they follow
 // brought there. The last kind takes the time of the first such reaction, so
-// further ones do not bring it back up.
+// further ones do not bring it back up. arrived_at is when each came to this
+// instance, 0 for the owner's own.
 func (a *App) onTimeline(scope, group string) (string, []any, error) {
 	own := `i.deleted_at IS NULL AND i.listed = 1`
 	remote := `r.in_timeline = 1 AND r.deleted = 0 AND r.listed = 1`
 	reacted := `
 		UNION ALL
-		SELECT t.url, MIN(r.published_at) FROM remote_items r
+		SELECT t.url, MIN(r.published_at), MIN(r.arrived_at) FROM remote_items r
 		JOIN remote_refs rr ON rr.item_url = r.url AND rr.rel = 'reaction'
 		JOIN remote_items t ON t.url = rr.url
 		WHERE r.disclosed = 1 AND r.in_timeline = 1 AND r.deleted = 0
@@ -76,9 +78,9 @@ func (a *App) onTimeline(scope, group string) (string, []any, error) {
 	case scope != "" && scope != "all":
 		return "", nil, invalid("scope must be all, following or groups")
 	}
-	return `(SELECT ? || i.id AS id, i.published_at AS published_at FROM items i WHERE ` + own + `
+	return `(SELECT ? || i.id AS id, i.published_at AS published_at, 0 AS arrived_at FROM items i WHERE ` + own + `
 		UNION ALL
-		SELECT r.url, r.published_at FROM remote_items r WHERE ` + remote + reacted + `)`, args, nil
+		SELECT r.url, r.published_at, r.arrived_at FROM remote_items r WHERE ` + remote + reacted + `)`, args, nil
 }
 
 // Timeline is what the owner reads.
@@ -111,6 +113,10 @@ func (a *App) timeline(ctx context.Context, q TimelineQuery) (*Timeline, error) 
 		}
 		where += ` AND published_at > ?`
 		args = append(args, t.UnixMilli())
+	}
+	if q.New {
+		where += ` AND arrived_at > ?`
+		args = append(args, a.reviewedUntil(ctx))
 	}
 	if q.Before != "" {
 		t, id, err := parsePageCursor(q.Before)
@@ -516,9 +522,12 @@ func (a *App) publicView(ctx context.Context, posts ...*Post) error {
 	var own []string
 	for _, p := range posts {
 		p.Audience, p.Annotation, p.MyReaction = nil, nil, nil
+		p.AgentNote, p.Feedback = "", ""
 		for i := range p.Quotes {
 			if qp := p.Quotes[i].Post; qp != nil && !a.isPublicQuote(ctx, qp) {
 				p.Quotes[i].Post = nil
+			} else if qp != nil {
+				qp.Translation = nil
 			}
 		}
 		if p.Mine {

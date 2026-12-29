@@ -5,20 +5,20 @@ import { restrictToParentElement, restrictToVerticalAxis } from '@dnd-kit/modifi
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { AtSign, Bot, Camera, Check, ChevronDown, Copy, GripVertical, KeyRound, Plus, Trash2, Users, X } from 'lucide-react'
-import { call, errorMessage, request, upload } from '../lib/api'
+import { ApiError, call, errorMessage, request, upload } from '../lib/api'
 import { commonLanguages, definedFields, fieldName, languageName, timeZones } from '../lib/details'
 import { clearDrafts } from '../lib/draft'
 import { cx, dateTag, fullTime, monthNames, timeSince } from '../lib/format'
 import { t } from '../lib/i18n'
 import { useDiscovery } from '../lib/discovery'
 import { forgetPush, pushSupport, turnOffPush, turnOnPush, usePushHere, type PushChoice, type PushSettings } from '../lib/push'
-import type { Agent, AudienceKind, Credential, Credentials, CurationState, Detail, DiscoveryState, Group, Profile } from '../lib/types'
+import type { Agent, AudienceKind, CheckIn, Credential, Credentials, Detail, DiscoveryState, Group, Memory, Profile } from '../lib/types'
 import { releasesURL, useViewer } from '../lib/viewer'
 import { passkeysSupported, registerPasskey } from '../lib/webauthn'
 import { DomainInput, parseDomains } from '../components/DomainInput'
 import { DownloadProgress } from '../components/DownloadProgress'
 import { AudienceIcon } from '../components/Composer'
-import { InstanceLanguage } from '../components/Language'
+import { ReadingLanguages } from '../components/Language'
 import { UpdateDialog } from '../components/Update'
 import { Avatar, Button, Confirm, Dialog, ErrorNote, ExpBadge, Field, IconButton, Input, Loading, Menu, PageHeader, Section, Select, Switch, Textarea, Tile, useToast } from '../components/ui'
 
@@ -541,80 +541,88 @@ function MoveSection() {
   )
 }
 
-function TimelineInstructions() {
+const useCheckIn = () => useQuery({ queryKey: ['check-in'], queryFn: () => call<CheckIn>('check_in') })
+
+// How far agents have got with the timeline, and what they know about the owner.
+function AgentWork() {
+  const checkIn = useCheckIn()
+  if (!checkIn.data) return checkIn.isError ? <ErrorNote className="mt-6">{errorMessage(checkIn.error)}</ErrorNote> : null
+  const { timeline, feedback, memory } = checkIn.data
+  return (
+    <>
+      <div className="mt-6 border-t border-line pt-5">
+        <h3 className="text-sm font-semibold">{t.nav.timeline}</h3>
+        <p className="mt-1 text-sm text-muted">
+          {timeline.reviewed_until
+            ? t.settings.reviewed(<span title={fullTime(timeline.reviewed_until)}>{timeSince(timeline.reviewed_until)}</span>, timeline.new)
+            : t.settings.neverReviewed}
+          {feedback.length > 0 && t.common.sentenceGap + t.settings.feedbackWaiting(feedback.length)}
+        </p>
+      </div>
+      <AgentMemory saved={memory} />
+    </>
+  )
+}
+
+function AgentMemory({ saved }: { saved: Memory }) {
   const client = useQueryClient()
   const toast = useToast()
-  const curation = useQuery({ queryKey: ['curation'], queryFn: () => call<CurationState>('curation_get') })
-  const [instructions, setInstructions] = useState<string | null>(null)
+  const [open, setOpen] = useState(false)
+  // What is being changed, and the version it is based on: an agent may write meanwhile.
+  const [edit, setEdit] = useState<Memory | null>(null)
   const [busy, setBusy] = useState(false)
-  const [clearing, setClearing] = useState(false)
   const [error, setError] = useState('')
-
-  const state = curation.data
-  const value = instructions ?? state?.instructions ?? ''
-
   const save = async () => {
     setBusy(true)
     setError('')
     try {
-      await call('curation_instructions_set', { instructions: value })
-      await client.invalidateQueries({ queryKey: ['curation'] })
-      setInstructions(null)
-      toast(t.settings.instructionsSaved)
+      await call('memory_set', edit!)
+      await client.invalidateQueries({ queryKey: ['check-in'] })
+      setEdit(null)
+      toast(t.settings.saved)
     } catch (err) {
-      setError(errorMessage(err))
+      setError(err instanceof ApiError && err.status === 409 ? t.settings.memoryChanged : errorMessage(err))
     } finally {
       setBusy(false)
     }
   }
-
   return (
-    <div className="mt-6 border-t border-line pt-5">
-      <h3 className="text-sm font-semibold">{t.settings.instructions}</h3>
-      <p className="mt-1 text-sm text-muted">{t.settings.instructionsText}</p>
-      <div className="mt-4">
-        {!state ? (
-          curation.isError ? <ErrorNote>{errorMessage(curation.error)}</ErrorNote> : <Loading />
-        ) : (
-          <>
-            <Textarea
-              value={value}
-              onChange={(event) => setInstructions(event.target.value)}
-              rows={5}
-              maxLength={8000}
-              placeholder={t.settings.instructionsPlaceholder}
-            />
-            <ErrorNote className="mt-3">{error}</ErrorNote>
-            <div className="mt-3 flex flex-wrap items-center gap-3">
-              <Button variant="primary" busy={busy} disabled={value === state.instructions} onClick={save}>
-                {t.settings.saveInstructions}
+    <div className="mt-5 border-t border-line pt-4">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex w-full items-center gap-1.5 text-left text-sm font-semibold">
+        <ChevronDown className={cx('size-4 text-muted transition-transform', !open && '-rotate-90')} aria-hidden />
+        {t.settings.memory}
+      </button>
+      {open && (
+        <>
+          <p className="mt-1 text-sm text-muted">{t.settings.memoryText}</p>
+          <Textarea
+            className="mt-3"
+            aria-label={t.settings.memory}
+            value={edit?.text ?? saved.text}
+            onChange={(event) => setEdit({ version: edit?.version ?? saved.version, text: event.target.value })}
+            rows={8}
+            placeholder={t.settings.memoryPlaceholder}
+          />
+          <ErrorNote className="mt-3">{error}</ErrorNote>
+          <div className="mt-3 flex gap-2">
+            <Button variant="primary" busy={busy} disabled={!edit || edit.text === saved.text} onClick={save}>
+              {t.common.save}
+            </Button>
+            {edit && (
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setEdit(null)
+                  setError('')
+                  void client.invalidateQueries({ queryKey: ['check-in'] })
+                }}
+              >
+                {t.common.cancel}
               </Button>
-              <Button variant="ghost" onClick={() => setClearing(true)}>
-                {t.settings.reset}
-              </Button>
-            </div>
-            <p className="mt-4 text-[13px] text-muted">
-              {state.reviewed_until
-                ? t.settings.reviewed(<span title={fullTime(state.reviewed_until)}>{timeSince(state.reviewed_until)}</span>, state.unreviewed)
-                : t.settings.neverReviewed}
-              {state.feedback.length > 0 && <> {t.settings.feedbackWaiting(state.feedback.length)}</>}
-            </p>
-            <Confirm
-              open={clearing}
-              onClose={() => setClearing(false)}
-              title={t.settings.resetTitle}
-              action={t.settings.resetAction}
-              onConfirm={async () => {
-                await call('curation_clear')
-                await Promise.all([client.invalidateQueries({ queryKey: ['timeline'] }), client.invalidateQueries({ queryKey: ['curation'] })])
-                toast(t.settings.resetDone)
-              }}
-            >
-              {t.settings.resetText}
-            </Confirm>
-          </>
-        )}
-      </div>
+            )}
+          </div>
+        </>
+      )}
     </div>
   )
 }
@@ -853,7 +861,7 @@ function AgentsSection() {
         </div>
       )}
 
-      <TimelineInstructions />
+      <AgentWork />
 
       <Dialog open={connecting} onClose={close} title={created ? t.settings.pasteTitle : t.settings.connect} wide={!!created}>
         {created ? (
@@ -1007,9 +1015,10 @@ function VersionNote() {
 }
 
 function LanguageSection() {
+  const checkIn = useCheckIn()
   return (
     <Section title={t.settings.language} description={t.settings.languageText}>
-      <InstanceLanguage />
+      {checkIn.data ? <ReadingLanguages saved={checkIn.data.languages} /> : checkIn.isError ? <ErrorNote>{errorMessage(checkIn.error)}</ErrorNote> : <Loading />}
     </Section>
   )
 }

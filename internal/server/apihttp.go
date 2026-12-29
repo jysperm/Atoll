@@ -26,6 +26,11 @@ func (s *Server) handleOp(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusRequestEntityTooLarge, "request too large")
 		return
 	}
+	if op.Name == "timeline_get" {
+		if who, ok := s.credential(r); ok && who.agent == "" {
+			s.app.SawTimeline(r.Context())
+		}
+	}
 	out, err := op.Call(r.Context(), body)
 	if err != nil {
 		s.fail(w, r, err)

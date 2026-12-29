@@ -205,6 +205,15 @@ export const en = {
     lessLikeThis: 'Less like this',
     notedMore: 'Noted: more like this',
     notedLess: 'Noted: less like this',
+    tellAgent: 'Tell your agent…',
+    tellAgentTitle: 'Tell your agent about this post',
+    tellAgentPlaceholder: 'In your own words',
+    tellAgentHint: 'It reads this the next time it comes by.',
+    youToAgent: 'You told your agent:',
+    translatedFrom: (language: string) => `Translated from ${language}`,
+    original: 'Original',
+    showOriginal: 'Show original',
+    showTranslation: 'Show translation',
     edit: 'Edit',
     editTitle: 'Edit post',
     delete: 'Delete',
@@ -270,8 +279,8 @@ export const en = {
     refresh: 'Check for new posts',
     agentHint: (link: Mark) => (
       <>
-        This view is yours to shape. {link('Connect an agent')} and it can highlight what matters, fold what does not, and group posts about the same
-        thing.
+        This view is yours to shape. {link('Connect an agent')} and it can highlight what matters, fold what does not, group posts about the same
+        thing, and translate what you cannot read.
       </>
     ),
     empty: 'Nothing here yet',
@@ -641,18 +650,11 @@ export const en = {
     movedFromHint: 'Set this on the new domain, to confirm the move.',
     saved: 'Saved',
 
-    instructions: 'Timeline instructions',
-    instructionsText: 'Tell your agent, in your own words, how you want your timeline arranged. It reads this every time it goes through your timeline.',
-    instructionsPlaceholder:
+    memory: 'What your agents remember',
+    memoryText: 'Your interests, preferences and habits, shared by all the agents you connect. You can change it at any time.',
+    memoryChanged: 'An agent has changed this meanwhile. Copy what you wrote, cancel, and try again.',
+    memoryPlaceholder:
       'For example: Highlight posts from close friends and anything about sailing. Fold local news I have likely seen. Gather posts about the same event.',
-    saveInstructions: 'Save instructions',
-    instructionsSaved: 'Instructions saved',
-    reset: 'Reset the timeline',
-    resetTitle: 'Reset the timeline?',
-    resetAction: 'Reset',
-    resetText:
-      'Everything your agent highlighted, folded, gathered or put in Currents is removed, and “For you” goes back to time order. Your instructions are kept.',
-    resetDone: 'Timeline reset',
     reviewed: (when: ReactNode, since: number) => (
       <>
         Your agent last went through the timeline {when}
@@ -660,7 +662,7 @@ export const en = {
       </>
     ),
     neverReviewed: 'No agent has gone through your timeline yet.',
-    feedbackWaiting: (n: number) => `You gave ${plural(n, 'piece', 'pieces')} of “more / less like this” feedback it has not taken in yet.`,
+    feedbackWaiting: (n: number) => `It has yet to take in ${plural(n, 'piece', 'pieces')} of feedback you left on posts.`,
 
     discovery: 'Discovery',
     discoveryText:
@@ -742,7 +744,9 @@ claude mcp add --transport http atoll ${connection.mcp} --header "${connection.h
     pushOn: 'On',
 
     language: 'Language',
-    languageText: 'The language of the interface, also the default for people who visit your site. Posts are not translated.',
+    languageText: 'The language of the interface, also the default for people who visit your site.',
+    otherLanguages: 'Other languages you read',
+    otherLanguagesText: 'Posts in these stay as they are. Your agent translates the rest into the language above.',
     session: 'Session',
     signOut: 'Sign out',
   },

@@ -86,7 +86,6 @@ An instance has one user, its owner. A request acts as the owner when it carries
 | `POST /api/auth/logout` | End the session |
 | `GET /api/auth/credentials` | `passkeys` and `agents`, each with `id`, `name`, `created_at` and `last_used?`; agents also with `via`, `token` or `oauth` |
 | `POST /api/auth/tokens` | Connect an agent with an access token that does not expire, given a `name?`. Returns `token`, shown only this once, `name`, `mcp_url` and `api_url` |
-| `PUT /api/language` | Set the `language` of the web interface, a tag such as `en` or `zh-CN` |
 | `DELETE /api/auth/agents/{id}`, `DELETE /api/auth/passkeys/{id}` | Remove one; a removed agent's tokens stop working |
 
 The passkey endpoints follow WebAuthn. `begin` returns `options` for the authenticator and a `ceremony` id; `finish` takes the authenticator's response as its body and the id as `?ceremony=`. Both steps of adding a passkey also take the setup link's `token` in the query, and the last one a `label` for the passkey and, during setup, the owner's `name` and the `language` of the interface. See `web/src/lib/webauthn.ts`.
@@ -148,6 +147,8 @@ interface Post {
   counts?: Counts
   my_reaction?: { emoji: string, public: boolean }
   annotation?: Annotation
+  agent_note?: string     // what the owner's agents noted for themselves; not shown to the owner
+  feedback?: string       // what the owner told their agent about it, not yet taken in
 
   // In lists, what is shown around the post:
   reply_to?: Post         // what it replies to
@@ -175,12 +176,20 @@ interface Reactor {
   unverifiable?: boolean  // their instance could not be reached
 }
 
-// What the owner's agent noted about a post.
+// What the owner's agent made of a post. Only the owner gets this.
 interface Annotation {
   emphasis?: 'highlight' | 'fold'
-  tags?: string[]
   reason?: string
   replies?: string[]      // URLs of the replies it chose to show under the post
+  translation?: Translation
+}
+
+// Into the owner's first language. The post itself has the original.
+interface Translation {
+  from: string            // language tag
+  title?: string
+  content?: string        // left out over MCP, like html
+  html?: string
 }
 
 interface Media {
@@ -481,7 +490,7 @@ In the tables, `?` marks optional input. Operations without a result answer `{ "
 
 | Operation | Input | Result |
 |---|---|---|
-| `timeline_get` | `view?`, `scope?`, `group?`, `since?`, `before?`, `limit?` | `Timeline` |
+| `timeline_get` | `view?`, `scope?`, `group?`, `since?`, `new?`, `before?`, `limit?` | `Timeline` |
 | `timeline_refresh` | | |
 | `post_get` | `url` | `Thread` |
 | `post_list` | `only?`, `before?`, `limit?` | `PostList` of the owner's own posts |
@@ -492,6 +501,7 @@ In the tables, `?` marks optional input. Operations without a result answer `{ "
 - `scope`: `all`, the default, `following` (nothing from groups) or `groups`.
 - `group`: only posts in the group with this URL.
 - `since`: only posts published after this time.
+- `new`: only posts by others that came in or changed since an agent last went through the timeline.
 - `only`: `posts` (no replies) or `replies`, both outside groups, or `groups` for everything posted in groups. All of them without it.
 - `groups`: `true` lists what the person posted in the groups the owner is in too, instead of what they posted outside groups.
 
@@ -684,37 +694,82 @@ interface PushMessage {
 }
 ```
 
+### Agents
+
+An agent comes by when its owner or its own schedule makes it. `check_in` tells it what there is to do, and `check_in_done` what it has taken care of. Clients show and change what is kept there for the agents.
+
+| Operation | Input | Result |
+|---|---|---|
+| `check_in` | | `CheckIn` |
+| `check_in_done` | `as_of?`, `timeline?`, `feedback?` | |
+| `memory_set` | `text`, `version` | `Memory` |
+| `languages_set` | `languages` | `ReadLanguages` |
+
+```ts
+interface CheckIn {
+  now: string
+  languages: ReadLanguages
+  memory: Memory
+  feedback: Feedback[]
+  timeline: {
+    new: number             // what timeline_get returns with new
+    reviewed_until?: string
+    owner_seen?: string     // when the owner last looked at the timeline
+  }
+}
+
+interface ReadLanguages {
+  languages: string[]       // the first is that of the interface and of translations
+  confirmed: boolean        // false until languages_set: only the interface's is known
+}
+
+// What the owner's agents keep about them, in Markdown.
+interface Memory {
+  text: string
+  version: number
+  updated_at?: string
+}
+
+interface Feedback {
+  id: number
+  note: string
+  post?: Post
+  created_at: string
+}
+```
+
+- `as_of`: the `now` of the `check_in`, so that what came in since is not taken for handled. `timeline` is `true` when the agent went through what was new; `feedback` are ids of feedback taken in.
+- `memory_set` replaces the whole text. With a `version` other than the current one it answers `409`.
+- `languages_set` takes the languages of the interface: `en`, `zh-CN`, `zh-TW`, `ja`, `ko`, `th`, `es`, `pt-BR`, `fr`, `de`, `it` and `ru`.
+
 ### Curation
 
 How the timeline is arranged is normally decided by the owner's agent over MCP. Clients mostly show the result and pass on what the owner thinks of it:
 
 | Operation | Input | Result |
 |---|---|---|
-| `curation_get` | | `instructions`, `feedback`: `Feedback[]`, `reviewed_until?`, `unreviewed` |
-| `curation_instructions_set` | `instructions` | |
-| `curation_feedback_add` | `url`, `kind`, `note?` | |
+| `curation_feedback_set` | `url`, `note` | |
 | `curation_topics_get` | | `topics`: `{ summary, posts: Post[] }[]`, `updated_at?` |
 | `curation_stack_delete` | `id` | |
 | `curation_clear` | | |
 
-- `instructions`: what the owner told their agent about the timeline, as text.
-- `Feedback`: `id`, `kind` (`more` or `less` posts like this one), `note?`, `post?`, `created_at`. `curation_feedback_add` takes the post's `url`.
-- `reviewed_until` and `unreviewed`: how far the agent has looked at the timeline, and how many posts came after that.
+- `curation_feedback_set` records what the owner says about a post, in place of what they said before. It shows on the post as `feedback` until an agent has taken it in. An empty `note` takes it back. It is `more-like-this` or `less-like-this`, which clients offer ready-made and show in the reader's language, or the owner's own words, or one of the two followed by their words.
 - `topics`: what people are talking about, shown in Currents beside the timeline.
-- `curation_stack_delete` lets the posts of a stack appear on their own again, `curation_clear` removes everything the agent arranged.
+- `curation_stack_delete` lets the posts of a stack appear on their own again, `curation_clear` removes everything the agent arranged, translations included. Its notes stay.
 
 The agent arranges the timeline with these:
 
 | Operation | Input | Result |
 |---|---|---|
-| `curation_annotate` | `items`: `{ url, emphasis?, tags?, reason?, replies? }[]` | |
+| `curation_annotate` | `items`: `{ url, emphasis?, reason?, replies?, translation?, note? }[]` | |
 | `curation_stack_save` | `id?`, `title`, `summary?`, `items` | `Stack` |
 | `curation_stack_list` | | `stacks`: `Stack[]` |
 | `curation_topics_set` | `topics`: `{ summary, items }[]` | Same as `curation_topics_get` |
-| `curation_feedback_resolve` | `ids` | |
-| `curation_mark_reviewed` | `until?` | |
 
-In stacks and topics, `items` are post URLs. `curation_stack_save` with an `id` replaces that stack.
+- What `curation_annotate` leaves out stays as it is.
+- `translation`: `{ from, title?, content? }`, in Markdown. It is refused for the owner's own posts, for languages the owner reads, and until those are confirmed. It ends when the author changes the post.
+- `note` becomes the post's `agent_note`, and `""` removes it.
+- In stacks and topics, `items` are post URLs. `curation_stack_save` with an `id` replaces that stack.
 
 ### Insights
 

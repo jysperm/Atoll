@@ -212,27 +212,6 @@ func (a *App) SetSetting(ctx context.Context, key, value string) error {
 	return a.setSetting(ctx, key, value)
 }
 
-// languageTag is the form of the tags that web/src/lib/i18n.ts has. Which
-// languages there are is known only there.
-var languageTag = regexp.MustCompile(`^[a-z]{2,3}(-[A-Za-z]{2,4})?$`)
-
-const languageKey = "language"
-
-// Language is the language of the interface.
-func (a *App) Language(ctx context.Context) string {
-	if tag := a.setting(ctx, languageKey); languageTag.MatchString(tag) {
-		return tag
-	}
-	return "en"
-}
-
-func (a *App) SetLanguage(ctx context.Context, tag string) error {
-	if !languageTag.MatchString(tag) {
-		return invalid("language must be a tag such as en or zh-CN")
-	}
-	return a.setSetting(ctx, languageKey, tag)
-}
-
 const idAlphabet = "0123456789abcdefghjkmnpqrstvwxyz"
 
 // NewID returns a random identifier of n characters, safe in URLs.

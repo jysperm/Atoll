@@ -48,7 +48,7 @@ func TestMigrateFromBefore01(t *testing.T) {
 	}
 	exec(t, db, `INSERT INTO remote_items (id, domain, refs, fetched_at) VALUES ('https://bob.test/posts/1', 'bob.test', '[{}]', 1)`)
 	exec(t, db, `INSERT INTO remote_refs (item_id, rel, url) VALUES ('https://bob.test/posts/1', 'reply', 'https://alice.test/posts/1')`)
-	exec(t, db, `INSERT INTO annotations (item_id, updated_at) VALUES ('https://bob.test/posts/1', 1)`)
+	exec(t, db, `INSERT INTO annotations (item_id, emphasis, updated_at) VALUES ('https://bob.test/posts/1', 'fold', 1)`)
 	exec(t, db, `INSERT INTO sessions (hash, label, created_at, expires_at) VALUES ('h', 'browser', 1, 2)`)
 	exec(t, db, `INSERT INTO groups (url, owner, slug, created_at) VALUES ('https://alice.test/groups/reef', 'alice.test', 'reef', 1)`)
 

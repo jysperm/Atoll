@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { Link } from 'react-router-dom'
-import { Bot, ChevronRight, CornerDownRight, Ellipsis, ExternalLink, GalleryHorizontalEnd, Link2, Lock, MapPin, MessageCircle, Pencil, Sparkle, ThumbsDown, ThumbsUp, Trash2, Users } from 'lucide-react'
+import { Bot, ChevronRight, CornerDownRight, Ellipsis, ExternalLink, GalleryHorizontalEnd, Languages, Link2, Lock, MapPin, MessageCircle, MessageSquareText, Pencil, Sparkle, ThumbsDown, ThumbsUp, Trash2, Users } from 'lucide-react'
 import { call, errorMessage, useRefresh } from '../lib/api'
-import { cx, displayName, fullTime, groupName, groupPath, hostOf, names, plainText, previewText, timeAgo } from '../lib/format'
+import { cx, displayName, fullTime, groupName, groupPath, hostOf, names, plainText, previewText, timeAgo, translated } from '../lib/format'
+import { languageName } from '../lib/details'
+import { feedbackText, presetOf, withPreset, type Preset } from '../lib/feedback'
 import { t } from '../lib/i18n'
 import { PostLink, useContentLinks, useOpenPost, useSidePost } from '../lib/side'
 import type { Post, PostLocation } from '../lib/types'
@@ -11,11 +13,11 @@ import { useViewer } from '../lib/viewer'
 import { AddToCollection } from './Collections'
 import { Composer } from './Composer'
 import { MediaGrid } from './Media'
-import { PersonAnchor } from './PersonAnchor'
+import { DomainBesideName, PersonAnchor } from './PersonAnchor'
 import { QuoteList } from './QuoteCard'
 import { Reactions } from './Reactions'
 import { UpdateLink } from './Update'
-import { Avatar, Confirm, Dialog, Menu, Popover, useToast } from './ui'
+import { Avatar, Button, Confirm, Dialog, ErrorNote, Menu, Popover, Textarea, useToast } from './ui'
 import { Veil } from './Veil'
 
 type MenuEntry = { label: string; icon?: ReactNode; onSelect: () => void; danger?: boolean } | false | null | undefined
@@ -111,15 +113,6 @@ export function PostCard({ post, curated = false, boxed = false, note }: { post:
           badge={chosen.has(reply.url) && <Sparkle className="size-3.5 shrink-0 text-accent" aria-label={t.post.chosenByAgent} />}
         />
       ))}
-      {annotation?.tags && annotation.tags.length > 0 && (
-        <div className="mt-2 flex flex-wrap gap-1.5 pl-13">
-          {annotation.tags.map((tag) => (
-            <span key={tag} className="rounded-full bg-sunken px-2 py-0.5 text-xs text-soft">
-              {tag}
-            </span>
-          ))}
-        </div>
-      )}
     </article>
   )
 }
@@ -147,6 +140,7 @@ export function PostRow({ post, size = 'list', connected, underParent, omitQuote
   const open = useOpenPost()
   const toast = useToast()
   const [replying, setReplying] = useState(false)
+  const [shown, agentLines] = useAgentWork(post)
   // Visitors read other people's posts on the author's own site.
   const here = viewer.owner || post.mine
 
@@ -169,65 +163,69 @@ export function PostRow({ post, size = 'list', connected, underParent, omitQuote
   )
 
   return (
-    <div onClick={onClick} className={cx('flex gap-3', here && 'cursor-pointer', className)}>
-      <div className={cx('flex shrink-0 flex-col items-center', size === 'small' && 'w-10')}>
-        <PersonAnchor person={post.author} label={displayName(post.author)} className="flex">
-          <Avatar person={post.author} size={avatarSize[size]} />
-        </PersonAnchor>
-        {connected && <span className={cx('mt-1.5 w-0.5 flex-1 bg-line', size !== 'reply' && 'mb-1.5 rounded-full')} aria-hidden />}
-      </div>
-
-      <div className={cx('min-w-0 flex-1', connected && 'pb-3')}>
-        {above && <div className="space-y-0.5 text-[13px] leading-[19px] text-muted empty:hidden">{above}</div>}
-        <div className="flex items-start gap-2">
-          <div className="flex min-w-0 flex-1 items-center gap-x-1.5 leading-[22px]">
-            <PersonAnchor person={post.author} className="truncate font-semibold hover:underline">
-              {displayName(post.author)}
-            </PersonAnchor>
-            {size === 'list' && <span className="min-w-0 shrink-[4] truncate text-[14px] text-muted">@{post.author.domain}</span>}
-            <span className="shrink-0 text-[14px] text-muted">
-              {size === 'list' && '· '}
-              {here ? (
-                <PostLink url={post.url} className="hover:underline">
-                  {time}
-                </PostLink>
-              ) : (
-                <a href={post.url} className="hover:underline">
-                  {time}
-                </a>
-              )}
-            </span>
-            {post.visibility === 'restricted' && !post.group && <Lock className="size-3.5 shrink-0 text-muted" aria-label={t.common.notPublic} />}
-            <AssistedMark post={post} />
-            {badge}
-          </div>
-          {size !== 'small' && (
-            <div className="-my-1.5 -mr-2" data-stop>
-              <PostMenu post={post} extra={menuItems} />
-            </div>
-          )}
+    <div onClick={onClick} className={cx(here && 'cursor-pointer', className)}>
+      {/* On its own, so that the avatar stays level with the name. */}
+      {above && <div className="mb-1.5 space-y-0.5 text-[13px] leading-[19px] text-muted empty:hidden">{above}</div>}
+      <div className="flex gap-3">
+        <div className={cx('flex shrink-0 flex-col items-center', size === 'small' && 'w-10')}>
+          <PersonAnchor person={post.author} label={displayName(post.author)} className="flex">
+            <Avatar person={post.author} size={avatarSize[size]} />
+          </PersonAnchor>
+          {connected && <span className={cx('mt-1.5 w-0.5 flex-1 bg-line', size !== 'reply' && 'mb-1.5 rounded-full')} aria-hidden />}
         </div>
-        <Body post={post} underParent={underParent} omitQuoteURL={omitQuoteURL} />
-        {size !== 'small' && (
-          <div data-stop>
-            <PostActions post={post} onReply={() => setReplying((v) => !v)} className="mt-1" />
-            {replying && (
-              <div className="mt-2 border-t border-line">
-                <Composer
-                  replyTo={post}
-                  compact
-                  autoFocus
-                  onCancel={() => setReplying(false)}
-                  onDone={(created) => {
-                    setReplying(false)
-                    const isReply = created.refs?.some((r) => r.rel === 'reply')
-                    toast(isReply ? t.post.replyPosted : t.post.quotePosted)
-                  }}
-                />
+
+        <div className={cx('min-w-0 flex-1', connected && 'pb-3')}>
+          <div className="flex items-start gap-2">
+            <div className="flex min-w-0 flex-1 items-center gap-x-1.5 leading-[22px]">
+              <PersonAnchor person={post.author} className="truncate font-semibold hover:underline">
+                {displayName(post.author)}
+              </PersonAnchor>
+              {size === 'list' && <DomainBesideName domain={post.author.domain} />}
+              <span className="shrink-0 text-[14px] text-muted">
+                {size === 'list' && '· '}
+                {here ? (
+                  <PostLink url={post.url} className="hover:underline">
+                    {time}
+                  </PostLink>
+                ) : (
+                  <a href={post.url} className="hover:underline">
+                    {time}
+                  </a>
+                )}
+              </span>
+              {post.visibility === 'restricted' && !post.group && <Lock className="size-3.5 shrink-0 text-muted" aria-label={t.common.notPublic} />}
+              <AssistedMark post={post} />
+              {badge}
+            </div>
+            {size !== 'small' && (
+              <div className="-my-1.5 -mr-2" data-stop>
+                <PostMenu post={post} extra={menuItems} />
               </div>
             )}
           </div>
-        )}
+          <div className="mt-0.5 mb-1 space-y-0.5 text-[13px] leading-[19px] text-muted empty:hidden">{agentLines}</div>
+          <Body post={shown} underParent={underParent} omitQuoteURL={omitQuoteURL} />
+          {size !== 'small' && (
+            <div data-stop>
+              <PostActions post={post} onReply={() => setReplying((v) => !v)} className="mt-1" />
+              {replying && (
+                <div className="mt-2 border-t border-line">
+                  <Composer
+                    replyTo={post}
+                    compact
+                    autoFocus
+                    onCancel={() => setReplying(false)}
+                    onDone={(created) => {
+                      setReplying(false)
+                      const isReply = created.refs?.some((r) => r.rel === 'reply')
+                      toast(isReply ? t.post.replyPosted : t.post.quotePosted)
+                    }}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   )
@@ -235,6 +233,7 @@ export function PostRow({ post, size = 'list', connected, underParent, omitQuote
 
 // FocusPost is the post a page is about, in full.
 export function FocusPost({ post, onReply, menuItems, onDeleted }: { post: Post; onReply: () => void; menuItems?: MenuEntry[]; onDeleted: () => void }) {
+  const [shown, agentLines] = useAgentWork(post, true)
   if (post.deleted) {
     return <div className="border-b border-line px-4 py-6 text-sm text-muted">{t.post.deleted}</div>
   }
@@ -266,7 +265,8 @@ export function FocusPost({ post, onReply, menuItems, onDeleted }: { post: Post;
         </div>
       </div>
       <div className="mt-3">
-        <Body post={post} underParent focus />
+        <div className="mb-2 space-y-1 text-[13px] leading-[19px] text-muted empty:hidden">{agentLines}</div>
+        <Body post={shown} underParent focus />
       </div>
       <PostActions post={post} onReply={onReply} focus className="mt-2.5" />
     </article>
@@ -325,11 +325,14 @@ function PostMenu({ post, extra, onDeleted }: { post: Post; extra?: MenuEntry[];
   const [editing, setEditing] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [collecting, setCollecting] = useState(false)
+  const [telling, setTelling] = useState(false)
 
-  const feedback = async (kind: 'more' | 'less') => {
+  const said = presetOf(post.feedback)
+  const tell = async (preset: Preset) => {
     try {
-      await call('curation_feedback_add', { url: post.url, kind })
-      toast(kind === 'more' ? t.post.notedMore : t.post.notedLess)
+      await call('curation_feedback_set', { url: post.url, note: withPreset(preset, post.feedback) })
+      await refresh(...withFeedback)
+      toast(preset === 'more-like-this' ? t.post.notedMore : t.post.notedLess)
     } catch (err) {
       toast(errorMessage(err))
     }
@@ -349,8 +352,9 @@ function PostMenu({ post, extra, onDeleted }: { post: Post; extra?: MenuEntry[];
             },
           },
           !post.mine && { label: t.post.openOn(hostOf(post.url)), icon: <ExternalLink />, onSelect: () => window.open(post.url, '_blank', 'noopener') },
-          viewer.owner && !post.mine && { label: t.post.moreLikeThis, icon: <ThumbsUp />, onSelect: () => feedback('more') },
-          viewer.owner && !post.mine && { label: t.post.lessLikeThis, icon: <ThumbsDown />, onSelect: () => feedback('less') },
+          viewer.owner && !post.mine && said !== 'more-like-this' && { label: t.post.moreLikeThis, icon: <ThumbsUp />, onSelect: () => tell('more-like-this') },
+          viewer.owner && !post.mine && said !== 'less-like-this' && { label: t.post.lessLikeThis, icon: <ThumbsDown />, onSelect: () => tell('less-like-this') },
+          viewer.owner && !post.mine && { label: t.post.tellAgent, icon: <MessageSquareText />, onSelect: () => setTelling(true) },
           ...(extra ?? []),
           viewer.owner && post.mine && { label: t.collections.addTo, icon: <GalleryHorizontalEnd />, onSelect: () => setCollecting(true) },
           viewer.owner && post.mine && { label: t.post.edit, icon: <Pencil />, onSelect: () => setEditing(true) },
@@ -359,6 +363,7 @@ function PostMenu({ post, extra, onDeleted }: { post: Post; extra?: MenuEntry[];
       >
         <Ellipsis className="size-4.5" />
       </Menu>
+      {telling && <FeedbackDialog post={post} onClose={() => setTelling(false)} />}
       {collecting && <AddToCollection post={post.url} onClose={() => setCollecting(false)} />}
       <Dialog open={editing} onClose={() => setEditing(false)} title={t.post.editTitle} wide>
         <Composer edit={post} compact autoFocus onCancel={() => setEditing(false)} onDone={() => setEditing(false)} />
@@ -379,6 +384,93 @@ function PostMenu({ post, extra, onDeleted }: { post: Post; extra?: MenuEntry[];
       </Confirm>
     </>
   )
+}
+
+// What is loaded again when the owner has told their agent something.
+const withFeedback = ['timeline', 'thread', 'person', 'group']
+
+function FeedbackDialog({ post, onClose }: { post: Post; onClose: () => void }) {
+  const refresh = useRefresh()
+  const [note, setNote] = useState(post.feedback ?? '')
+  const [busy, setBusy] = useState<'save' | 'remove'>()
+  const [error, setError] = useState('')
+  const run = async (what: 'save' | 'remove') => {
+    setBusy(what)
+    setError('')
+    try {
+      await call('curation_feedback_set', { url: post.url, note: what === 'save' ? note : '' })
+      await refresh(...withFeedback)
+      onClose()
+    } catch (err) {
+      setError(errorMessage(err))
+      setBusy(undefined)
+    }
+  }
+  return (
+    <Dialog open onClose={onClose} title={t.post.tellAgentTitle}>
+      <Textarea value={note} onChange={(event) => setNote(event.target.value)} rows={3} maxLength={2000} autoFocus placeholder={t.post.tellAgentPlaceholder} aria-label={t.post.tellAgentTitle} />
+      <p className="mt-1.5 text-[13px] text-muted">{t.post.tellAgentHint}</p>
+      <ErrorNote className="mt-3">{error}</ErrorNote>
+      <div className="mt-5 flex justify-end gap-2">
+        {post.feedback && (
+          <Button variant="danger" className="mr-auto" busy={busy === 'remove'} onClick={() => run('remove')}>
+            {t.common.remove}
+          </Button>
+        )}
+        <Button onClick={onClose}>{t.common.cancel}</Button>
+        <Button variant="primary" busy={busy === 'save'} disabled={!note.trim()} onClick={() => run('save')}>
+          {t.common.save}
+        </Button>
+      </div>
+    </Dialog>
+  )
+}
+
+// These lines are lower than a finger needs: they take taps a little beyond themselves.
+const easyToTap = "relative before:absolute before:-inset-x-1 before:-inset-y-1 before:content-['']"
+
+// useAgentWork gives the post as the owner reads it at the moment, translated
+// or not, and the lines above its text on that and on what they told their agent.
+function useAgentWork(original: Post, whole?: boolean): [Post, ReactNode] {
+  const [translate, setTranslate] = useState(() => !untranslated.has(original.url))
+  const [editing, setEditing] = useState(false)
+  const translation = original.annotation?.translation
+  const lines = (
+    <>
+      {original.feedback && (
+        <button type="button" title={t.post.edit} onClick={() => setEditing(true)} className={cx('flex max-w-full items-start gap-1.5 text-left hover:text-ink', easyToTap)}>
+          <Bot className="mt-[3px] size-3.5 shrink-0" aria-hidden />
+          <span className={cx('min-w-0 [overflow-wrap:anywhere]', !whole && 'line-clamp-2')}>
+            {t.post.youToAgent + t.common.sentenceGap + feedbackText(original.feedback)}
+          </span>
+        </button>
+      )}
+      {translation && (
+        <span className="flex items-start gap-1.5">
+          <Languages className="mt-[3px] size-3.5 shrink-0" aria-hidden />
+          <span className="flex min-w-0 flex-wrap gap-x-3 overflow-x-clip">
+            <span>{translate ? t.post.translatedFrom(languageName(translation.from)) : t.post.original}</span>
+            {/* The dot is cut off at the start of a line. */}
+            <span className="relative before:absolute before:-left-2 before:content-['·']">
+              <button
+                type="button"
+                className={cx('font-medium text-soft hover:text-ink hover:underline', easyToTap)}
+                onClick={() => {
+                  if (translate) untranslated.add(original.url)
+                  else untranslated.delete(original.url)
+                  setTranslate(!translate)
+                }}
+              >
+                {translate ? t.post.showOriginal : t.post.showTranslation}
+              </button>
+            </span>
+          </span>
+        </span>
+      )}
+      {editing && <FeedbackDialog post={original} onClose={() => setEditing(false)} />}
+    </>
+  )
+  return [translate ? translated(original) : original, lines]
 }
 
 const assistedLabel = (post: Post) => (post.assisted_by ? t.assisted.by(post.assisted_by) : t.assisted.label)
@@ -453,6 +545,8 @@ function AudienceNote({ post }: { post: Post }) {
 // Posts with a warning that were opened, which stay open from the timeline to
 // the page of the post.
 const opened = new Set<string>()
+// The same for posts shown in the original instead of the translation.
+const untranslated = new Set<string>()
 
 function LocationNote({ location: { label, latitude, longitude } }: { location: PostLocation }) {
   const inner = (

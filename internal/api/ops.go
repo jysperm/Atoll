@@ -135,7 +135,7 @@ To import history from elsewhere, set published_at to when it was originally wri
 
 	add(r, "timeline_get", `Read the owner's timeline: their own posts and everything from the people they follow and the groups they are in, newest first.
 
-Each entry is either a single post, or a stack in which an agent gathered posts under a heading. Posts may carry an annotation an agent left (highlight, fold, tags, a reason).`,
+Each entry is either a single post, or a stack in which an agent gathered posts under a heading. Posts may carry what an agent added before (highlight, fold, a reason, a translation, a note).`,
 		func(ctx context.Context, in app.TimelineQuery) (*app.Timeline, error) {
 			return a.Timeline(ctx, in)
 		}, readOnly())
@@ -425,15 +425,37 @@ To follow a topic, ask again from time to time with since. To look around withou
 
 	// --- Curation ---
 
-	add(r, "curation_get", "Get what an agent needs before curating the owner's timeline: the owner's standing instructions, the feedback they gave on individual posts, and how much of the timeline has not been looked at yet.",
-		func(ctx context.Context, _ none) (*app.CurationState, error) {
-			return a.CurationState(ctx)
+	add(r, "check_in", "Call this first when you look after the owner's timeline: what their agents know about them, which languages they read, what they said about posts, and how much is new since an agent last went through it. Languages that are not confirmed are only a default: before translating, ask the owner which ones they understand. This is best done on a schedule, every few hours: offer the owner to set one up if you can and no agent does it yet, unless the memory says they do not want it.",
+		func(ctx context.Context, _ none) (*app.CheckIn, error) {
+			return a.CheckIn(ctx)
 		}, readOnly())
+
+	add(r, "check_in_done", "Say what you have taken care of, so that it does not come up again. This does not mark anything as read by the owner.",
+		func(ctx context.Context, in app.CheckInDone) (OK, error) {
+			return ok, a.CheckInDone(ctx, in)
+		})
+
+	type memoryInput struct {
+		Text    string `json:"text" jsonschema:"the full new text, in Markdown"`
+		Version int    `json:"version" jsonschema:"the version it is based on, from check_in; refused if another agent was faster"`
+	}
+	add(r, "memory_set", "Replace what the owner's agents remember about them. Keep what will matter later: preferences, interests, how they want things done. Whichever agent they use next reads it.",
+		func(ctx context.Context, in memoryInput) (*app.Memory, error) {
+			return a.SetMemory(ctx, in.Text, in.Version)
+		})
+
+	type languagesInput struct {
+		Languages []string `json:"languages" jsonschema:"the one to translate into first, which is also the language of the interface. Out of: en, zh-CN, zh-TW, ja, ko, th, es, pt-BR, fr, de, it, ru"`
+	}
+	add(r, "languages_set", "Save which languages the owner can read, as they told you.",
+		func(ctx context.Context, in languagesInput) (app.ReadLanguages, error) {
+			return a.SetLanguages(ctx, in.Languages)
+		})
 
 	type annotateInput struct {
 		Items []app.AnnotationInput `json:"items"`
 	}
-	add(r, "curation_annotate", `Mark individual timeline posts for the owner: highlight what matters to them, fold what does not, add topic tags, say why in a few words, or choose which replies appear under a post.
+	add(r, "curation_annotate", `Work on individual posts for the owner: translate those in languages they do not read, highlight what matters to them, fold what does not, say why in a few words, choose which replies appear under a post, or leave a note for later. Only the owner sees any of it, and nobody but agents the notes.
 
 Fold instead of hiding: the owner can always expand a folded post. Leave ordinary posts alone; most of a timeline needs no annotation.`,
 		func(ctx context.Context, in annotateInput) (OK, error) {
@@ -479,43 +501,18 @@ Choose what several people are discussing with each other, or what one discussio
 			return a.Topics(ctx)
 		}, readOnly())
 
-	add(r, "curation_clear", "Remove every stack, annotation and topic, returning the timeline to plain chronological order.",
+	add(r, "curation_clear", "Remove every stack, highlight, fold, translation, choice of replies and topic, returning the timeline to plain chronological order. Notes stay.",
 		func(ctx context.Context, _ none) (OK, error) {
 			return ok, a.ClearCuration(ctx)
 		}, destructive())
 
-	type instructionsInput struct {
-		Instructions string `json:"instructions" jsonschema:"the full new text, replacing the old"`
-	}
-	add(r, "curation_instructions_set", "Replace the owner's standing instructions for their timeline. Do this when the owner states a lasting preference, or to fold their accumulated feedback into the instructions; keep what they wrote and say it in their words.",
-		func(ctx context.Context, in instructionsInput) (OK, error) {
-			return ok, a.SetInstructions(ctx, in.Instructions)
-		})
-
 	type feedbackInput struct {
-		URL  string `json:"url" jsonschema:"URL of the post the owner reacted to"`
-		Kind string `json:"kind" jsonschema:"more or less"`
-		Note string `json:"note,omitempty"`
+		URL  string `json:"url" jsonschema:"URL of the post"`
+		Note string `json:"note" jsonschema:"more-like-this or less-like-this, the owner's own words, or one of these followed by their words; empty takes back what they said"`
 	}
-	add(r, "curation_feedback_add", "Record that the owner wants to see more or less of posts like a given one.",
+	add(r, "curation_feedback_set", "Record what the owner says about a post, such as that they want to see less like it, for the agent that arranges their timeline. It replaces what they said about it before.",
 		func(ctx context.Context, in feedbackInput) (OK, error) {
-			return ok, a.AddFeedback(ctx, in.URL, in.Kind, in.Note)
-		})
-
-	type feedbackIDs struct {
-		IDs []int64 `json:"ids"`
-	}
-	add(r, "curation_feedback_resolve", "Remove feedback entries once they have been taken into account, usually after folding them into the instructions.",
-		func(ctx context.Context, in feedbackIDs) (OK, error) {
-			return ok, a.ResolveFeedback(ctx, in.IDs)
-		})
-
-	type reviewedInput struct {
-		Until string `json:"until,omitempty" jsonschema:"RFC 3339 time up to which the timeline has been looked at; now when left out"`
-	}
-	add(r, "curation_mark_reviewed", "Record how far the timeline has been curated, so the next run can start from there.",
-		func(ctx context.Context, in reviewedInput) (OK, error) {
-			return ok, a.MarkReviewed(ctx, in.Until)
+			return ok, a.SetFeedback(ctx, in.URL, in.Note)
 		})
 
 	// --- Insights ---

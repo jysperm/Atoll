@@ -198,8 +198,17 @@ export const ko: Messages = {
     openOn: (host) => `${host}에서 열기`,
     moreLikeThis: '이런 게시물 더 보기',
     lessLikeThis: '이런 게시물 덜 보기',
-    notedMore: '이런 게시물을 더 보여 달라고 기록했습니다',
-    notedLess: '이런 게시물을 덜 보여 달라고 기록했습니다',
+    notedMore: '기록했습니다: 이런 게시물 더 보기',
+    notedLess: '기록했습니다: 이런 게시물 덜 보기',
+    tellAgent: '에이전트에게 말 남기기…',
+    tellAgentTitle: '이 게시물에 대해 에이전트에게 말 남기기',
+    tellAgentPlaceholder: '의견이나 요청을 자유롭게 입력',
+    tellAgentHint: '에이전트가 다음에 확인할 때 읽습니다.',
+    youToAgent: '에이전트에게 남긴 말:',
+    translatedFrom: (language) => `${language}에서 번역됨`,
+    original: '원문',
+    showOriginal: '원문 보기',
+    showTranslation: '번역 보기',
     edit: '수정',
     editTitle: '게시물 수정',
     delete: '삭제',
@@ -263,7 +272,7 @@ export const ko: Messages = {
     refresh: '새로고침',
     agentHint: (link) => (
       <>
-        {link('에이전트를 연결')}하면 취향에 맞게 타임라인을 정리해 줍니다. 중요한 글은 강조하고, 관심 없는 글은 접고, 같은 주제의 글은 모아 줍니다.
+        {link('에이전트를 연결')}하면 취향에 맞게 타임라인을 정리해 줍니다. 중요한 글은 강조하고, 관심 없는 글은 접고, 같은 주제의 글은 모으고, 외국어 글은 번역해 줍니다.
       </>
     ),
     empty: '아직 게시물이 없습니다',
@@ -622,23 +631,17 @@ export const ko: Messages = {
     movedFromHint: '변경을 확인하기 위해 새 도메인의 인스턴스에서 입력하세요.',
     saved: '저장했습니다',
 
-    instructions: '타임라인 요청 사항',
-    instructionsText: '타임라인을 어떻게 정리하면 좋을지 적어 주세요. 에이전트가 정리하기 전에 매번 읽습니다.',
-    instructionsPlaceholder: '예: 친한 친구들의 글과 요트에 관한 글은 강조해 줘. 이미 봤을 법한 지역 뉴스는 접어 줘. 같은 일에 관한 글은 한데 모아 줘.',
-    saveInstructions: '요청 사항 저장',
-    instructionsSaved: '요청 사항을 저장했습니다',
-    reset: '타임라인 초기화',
-    resetTitle: '타임라인을 초기화할까요?',
-    resetAction: '초기화',
-    resetText: '에이전트가 강조하거나 접거나 모아 둔 내용과 ‘요즘 이야기’의 주제가 모두 지워지고, ‘맞춤’은 다시 시간순으로 표시됩니다. 요청 사항은 그대로 남습니다.',
-    resetDone: '타임라인을 초기화했습니다',
+    memory: '에이전트가 기억하는 내용',
+    memoryText: '관심사, 취향, 습관 등을 담아 두며, 연결된 모든 에이전트가 공유합니다. 언제든지 수정할 수 있습니다.',
+    memoryChanged: '그사이 에이전트가 내용을 바꿨습니다. 작성한 내용을 복사하고 취소한 뒤 다시 시도하세요.',
+    memoryPlaceholder: '예: 친한 친구들의 글과 요트에 관한 글은 강조해 줘. 이미 봤을 법한 지역 뉴스는 접어 줘. 같은 일에 관한 글은 한데 모아 줘.',
     reviewed: (when, since) => (
       <>
         마지막 타임라인 정리: {when}. {since > 0 ? `그 뒤로 새 게시물이 ${num(since)}개 올라왔습니다.` : '그 뒤로 새 게시물이 없습니다.'}
       </>
     ),
     neverReviewed: '아직 에이전트가 타임라인을 정리하지 않았습니다.',
-    feedbackWaiting: (n) => `‘이런 게시물 더 보기/덜 보기’ 의견 중 ${num(n)}개가 아직 반영되지 않았습니다.`,
+    feedbackWaiting: (n) => `게시물에 남긴 의견 ${num(n)}개가 아직 반영되지 않았습니다.`,
 
     discovery: '탐색',
     discoveryText:
@@ -716,7 +719,9 @@ claude mcp add --transport http atoll ${mcp} --header "${header}"`,
     pushOn: '켬',
 
     language: '언어',
-    languageText: '화면에 표시되는 언어입니다. 내 사이트를 방문한 사람에게도 기본으로 이 언어가 표시됩니다. 게시물은 번역되지 않습니다.',
+    languageText: '화면에 표시되는 언어입니다. 내 사이트를 방문한 사람에게도 기본으로 이 언어가 표시됩니다.',
+    otherLanguages: '읽을 수 있는 다른 언어',
+    otherLanguagesText: '이 언어로 쓴 게시물은 원문 그대로 표시되고, 나머지는 에이전트가 화면 언어로 번역합니다.',
     session: '로그인 상태',
     signOut: '로그아웃',
   },

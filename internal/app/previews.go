@@ -62,7 +62,7 @@ type LinkPreview struct {
 
 // QuotedPost is the part of a quoted Atoll post shown in its card.
 // Kept separate from Post so the schema stays acyclic and leaves out
-// owner-only fields such as audience, annotations and reactions.
+// owner-only fields such as audience and reactions.
 type QuotedPost struct {
 	URL         string    `json:"url"`
 	Author      Person    `json:"author"`
@@ -77,11 +77,17 @@ type QuotedPost struct {
 	Group       *GroupRef `json:"group,omitempty"`
 	PublishedAt string    `json:"published_at"`
 	Deleted     bool      `json:"deleted,omitempty"`
+	// For the owner alone, unlike the rest.
+	Translation *Translation `json:"translation,omitempty"`
 }
 
 func quotedPost(p *Post) *QuotedPost {
 	if !isQuotablePost(p) {
 		return nil
+	}
+	var translation *Translation
+	if p.Annotation != nil {
+		translation = p.Annotation.Translation
 	}
 	return &QuotedPost{
 		URL:         p.URL,
@@ -97,6 +103,7 @@ func quotedPost(p *Post) *QuotedPost {
 		Group:       p.Group,
 		PublishedAt: p.PublishedAt,
 		Deleted:     p.Deleted,
+		Translation: translation,
 	}
 }
 

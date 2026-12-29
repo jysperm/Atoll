@@ -22,3 +22,13 @@ export function PersonAnchor({ person, children, className, label }: { person: P
     </Link>
   )
 }
+
+// DomainBesideName gives way before the name in the same row does, and wraps
+// out of sight when only a few letters of it would be left.
+export function DomainBesideName({ domain }: { domain: string }) {
+  return (
+    <span className="flex h-[22px] min-w-0 shrink-[9999] flex-wrap overflow-hidden text-[14px] leading-[22px] text-muted before:h-full before:content-['']">
+      <span className="max-w-max grow basis-14 truncate">@{domain}</span>
+    </span>
+  )
+}

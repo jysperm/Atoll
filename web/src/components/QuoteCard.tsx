@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react'
 import { ExternalLink, Quote as QuoteIcon } from 'lucide-react'
-import { cx, displayName, plainText, previewText, shortURL, timeAgo } from '../lib/format'
+import { cx, displayName, plainText, previewText, shortURL, timeAgo, translated } from '../lib/format'
 import { t } from '../lib/i18n'
 import { PostLink } from '../lib/side'
 import type { Quote } from '../lib/types'
 import { useViewer } from '../lib/viewer'
 import { LinkCard } from './LinkCard'
+import { DomainBesideName } from './PersonAnchor'
 import { Avatar } from './ui'
 import { Veil } from './Veil'
 
@@ -44,7 +45,7 @@ export function QuoteCard({
   warning?: boolean
 }) {
   const viewer = useViewer()
-  const post = quote.post
+  const post = quote.post && translated(quote.post)
   const preview = quote.preview
 
   if (compact) {
@@ -62,7 +63,7 @@ export function QuoteCard({
           <div className={cx('flex items-center gap-2 text-[14px]', paddedRight && 'pr-7')}>
             <Avatar person={post.author} size={20} />
             <span className="truncate font-semibold">{displayName(post.author)}</span>
-            <span className="min-w-0 shrink-[4] truncate text-muted">@{post.author.domain}</span>
+            <DomainBesideName domain={post.author.domain} />
             <span className="shrink-0 text-muted">· {timeAgo(post.published_at)}</span>
           </div>
           {post.title && <div className="mt-1 font-semibold">{post.title}</div>}

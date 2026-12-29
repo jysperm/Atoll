@@ -199,6 +199,15 @@ export const pt: Messages = {
     lessLikeThis: 'Menos posts assim',
     notedMore: 'Anotado: mais posts assim',
     notedLess: 'Anotado: menos posts assim',
+    tellAgent: 'Dizer algo ao seu agente…',
+    tellAgentTitle: 'Diga algo ao seu agente sobre este post',
+    tellAgentPlaceholder: 'Com suas palavras',
+    tellAgentHint: 'Ele vai ler na próxima vez que passar por aqui.',
+    youToAgent: 'Você disse ao seu agente:',
+    translatedFrom: (language) => `Traduzido do ${language}`,
+    original: 'Original',
+    showOriginal: 'Ver original',
+    showTranslation: 'Ver tradução',
     edit: 'Editar',
     editTitle: 'Editar post',
     delete: 'Excluir',
@@ -262,7 +271,7 @@ export const pt: Messages = {
     refresh: 'Atualizar',
     agentHint: (link) => (
       <>
-        {link('Conecte um agente')} para organizar a timeline do seu jeito: ele pode destacar o que importa, recolher o que não interessa e agrupar posts sobre o mesmo assunto.
+        {link('Conecte um agente')} para organizar a timeline do seu jeito: ele pode destacar o que importa, recolher o que não interessa, agrupar posts sobre o mesmo assunto e traduzir os que você não entende.
       </>
     ),
     empty: 'Ainda não há posts',
@@ -627,17 +636,11 @@ export const pt: Messages = {
     movedFromHint: 'Defina no domínio novo, para confirmar a mudança.',
     saved: 'Salvo',
 
-    instructions: 'Instruções para a timeline',
-    instructionsText: 'Explique como você quer que seu agente organize a timeline. Ele lê isto sempre antes de começar.',
-    instructionsPlaceholder:
+    memory: 'O que seus agentes lembram',
+    memoryText: 'Seus interesses, preferências e hábitos, compartilhados por todos os agentes que você conectar. Você pode editar quando quiser.',
+    memoryChanged: 'Um agente mudou este texto nesse meio-tempo. Copie o que você escreveu, cancele e tente de novo.',
+    memoryPlaceholder:
       'Por exemplo: destaque posts de amigos próximos e tudo sobre vela. Recolha notícias locais que eu provavelmente já vi. Agrupe posts sobre o mesmo acontecimento.',
-    saveInstructions: 'Salvar instruções',
-    instructionsSaved: 'Instruções salvas',
-    reset: 'Redefinir a timeline',
-    resetTitle: 'Redefinir a timeline?',
-    resetAction: 'Redefinir',
-    resetText: 'Tudo o que seu agente destacou, recolheu, agrupou ou colocou em “Em pauta” é removido, e “Para você” volta à ordem cronológica. Suas instruções são mantidas.',
-    resetDone: 'Timeline redefinida',
     reviewed: (when, since) => (
       <>
         Seu agente revisou a timeline pela última vez {when}
@@ -645,7 +648,7 @@ export const pt: Messages = {
       </>
     ),
     neverReviewed: 'Seu agente ainda não organizou a timeline.',
-    feedbackWaiting: (n) => `Ele ainda não levou em conta ${plural(n, 'opinião sua', 'opiniões suas')} de “mais / menos posts assim”.`,
+    feedbackWaiting: (n) => `Ele ainda não levou em conta ${plural(n, 'opinião sua', 'opiniões suas')} sobre posts.`,
 
     discovery: 'Descobrir',
     discoveryText:
@@ -724,7 +727,9 @@ claude mcp add --transport http atoll ${mcp} --header "${header}"`,
     pushOn: 'Ativado',
 
     language: 'Idioma',
-    languageText: 'O idioma da interface, que também é o padrão para quem visita sua página. Os posts não são traduzidos.',
+    languageText: 'O idioma da interface, que também é o padrão para quem visita sua página.',
+    otherLanguages: 'Outros idiomas que você lê',
+    otherLanguagesText: 'Posts nesses idiomas aparecem como foram escritos. Seu agente traduz os demais para o idioma da interface.',
     session: 'Sessão',
     signOut: 'Sair',
   },

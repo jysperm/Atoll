@@ -1,5 +1,5 @@
 import { language, t } from './i18n'
-import type { Person, Post, Quote } from './types'
+import type { Annotation, Person, Post, Quote, Translation } from './types'
 import { warningText } from './warnings'
 
 const day = 86_400_000
@@ -152,6 +152,14 @@ export function profileURL(person: Pick<Person, 'domain' | 'profile'>): string {
   return person.profile || `${location.protocol}//${person.domain}/`
 }
 
+// What the owner is shown of a post: the translation by their agent, if there is one.
+export function translated<T extends { title?: string; content: string; html?: string; annotation?: Annotation; translation?: Translation }>(post: T): T {
+  const text = post.translation ?? post.annotation?.translation
+  if (!text) return post
+  // An agent can translate the title only, such as when the rest is a link.
+  return { ...post, title: text.title || post.title, ...(text.content && { content: text.content, html: text.html }) }
+}
+
 // A post's text without markup, for previews and one-line summaries.
 export function plainText(post: Pick<Post, 'content' | 'html'>): string {
   if (!post.html) return post.content
@@ -167,7 +175,8 @@ export const warningNote = (warning: string) => `[${warningLabel(warning)}]`
 // What stands for a post in a line or two: its title, its text or, without
 // either, what it carries, such as "[Image]". A warning takes the place of all
 // but the title.
-export function previewText(post: Pick<Post, 'title' | 'content' | 'html' | 'media' | 'warning'>): string {
+export function previewText(original: Pick<Post, 'title' | 'content' | 'html' | 'media' | 'warning' | 'annotation'> & { translation?: Translation }): string {
+  const post = translated(original)
   const text = post.title || (post.warning ? warningNote(post.warning) : plainText(post))
   const mime = post.media?.[0]?.mime
   if (text || !mime) return text

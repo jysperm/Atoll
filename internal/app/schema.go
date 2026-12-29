@@ -510,6 +510,46 @@ ALTER TABLE items ADD COLUMN location TEXT;
 ALTER TABLE items ADD COLUMN warning TEXT NOT NULL DEFAULT '';
 ALTER TABLE remote_items ADD COLUMN location TEXT;
 ALTER TABLE remote_items ADD COLUMN warning TEXT NOT NULL DEFAULT '';
+`, `
+-- Agents have notes of their own instead, below.
+ALTER TABLE annotations DROP COLUMN tags;
+-- JSON, null without one. See translation in curation.go.
+ALTER TABLE annotations ADD COLUMN translation TEXT;
+DELETE FROM annotations WHERE emphasis = '' AND reason = '' AND replies = 'null';
+
+-- What an agent wrote down about a post, for itself.
+CREATE TABLE post_notes (
+  item_url   TEXT PRIMARY KEY,
+  note       TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+-- When the item came to this instance or last changed, which is what an agent
+-- goes by: a post can arrive long after it was published.
+ALTER TABLE remote_items ADD COLUMN arrived_at INTEGER NOT NULL DEFAULT 0;
+UPDATE remote_items SET arrived_at = published_at;
+
+INSERT INTO settings (key, value)
+  SELECT 'agent_memory', json_object('text', value, 'version', 1, 'updated_at', 0)
+  FROM settings WHERE key = 'timeline_instructions' AND value <> '';
+DELETE FROM settings WHERE key = 'timeline_instructions';
+
+-- What the owner tells their agent about an item is one text. An id is never
+-- used again: an agent names what it has taken in by it.
+CREATE TABLE feedback_new (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  item_url   TEXT NOT NULL UNIQUE,
+  note       TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+INSERT INTO feedback_new (item_url, note, created_at)
+  SELECT item_url, group_concat(text, char(10)), MAX(created_at) FROM (
+    SELECT item_url, created_at, trim(CASE kind WHEN 'more' THEN 'more-like-this' WHEN 'less' THEN 'less-like-this' ELSE '' END
+      || char(10) || note, char(10)) AS text
+    FROM feedback f WHERE note <> '' OR id = (SELECT MAX(id) FROM feedback WHERE item_url = f.item_url) ORDER BY id)
+  GROUP BY item_url;
+DROP TABLE feedback;
+ALTER TABLE feedback_new RENAME TO feedback;
 `}
 
 // migrate brings the database at path up to date, after copying it: an older

@@ -201,6 +201,15 @@ export const es: Messages = {
     lessLikeThis: 'Menos publicaciones así',
     notedMore: 'Anotado: más publicaciones así',
     notedLess: 'Anotado: menos publicaciones así',
+    tellAgent: 'Decirle algo a tu agente…',
+    tellAgentTitle: 'Dile algo a tu agente sobre esta publicación',
+    tellAgentPlaceholder: 'Con tus palabras',
+    tellAgentHint: 'Lo leerá la próxima vez que pase por aquí.',
+    youToAgent: 'Le dijiste a tu agente:',
+    translatedFrom: (language) => `Traducido del ${language}`,
+    original: 'Original',
+    showOriginal: 'Ver original',
+    showTranslation: 'Ver traducción',
     edit: 'Editar',
     editTitle: 'Editar publicación',
     delete: 'Eliminar',
@@ -264,7 +273,7 @@ export const es: Messages = {
     refresh: 'Actualizar',
     agentHint: (link) => (
       <>
-        {link('Conecta un agente')} para que organice la cronología a tu gusto: puede destacar lo importante, plegar lo que no te interesa y agrupar las publicaciones sobre un mismo tema.
+        {link('Conecta un agente')} para que organice la cronología a tu gusto: puede destacar lo importante, plegar lo que no te interesa, agrupar las publicaciones sobre un mismo tema y traducir las que no entiendes.
       </>
     ),
     empty: 'Todavía no hay publicaciones',
@@ -629,17 +638,11 @@ export const es: Messages = {
     movedFromHint: 'Indícalo en el dominio nuevo, para confirmar el cambio.',
     saved: 'Guardado',
 
-    instructions: 'Indicaciones para la cronología',
-    instructionsText: 'Explica cómo quieres que tu agente organice la cronología. Lo lee cada vez antes de empezar.',
-    instructionsPlaceholder:
+    memory: 'Lo que recuerdan tus agentes',
+    memoryText: 'Tus intereses, preferencias y costumbres, compartidos por todos los agentes que conectes. Puedes modificarlos cuando quieras.',
+    memoryChanged: 'Un agente ha cambiado este texto mientras tanto. Copia lo que has escrito, cancela y vuelve a intentarlo.',
+    memoryPlaceholder:
       'Por ejemplo: destaca lo que publiquen mis amigos cercanos y todo lo que tenga que ver con la vela. Pliega las noticias locales que seguramente ya he visto. Agrupa las publicaciones sobre un mismo acontecimiento.',
-    saveInstructions: 'Guardar indicaciones',
-    instructionsSaved: 'Indicaciones guardadas',
-    reset: 'Restablecer la cronología',
-    resetTitle: '¿Restablecer la cronología?',
-    resetAction: 'Restablecer',
-    resetText: 'Se quita todo lo que tu agente destacó, plegó, agrupó o puso en “De qué se habla”, y “Para ti” vuelve al orden cronológico. Tus indicaciones se conservan.',
-    resetDone: 'Cronología restablecida',
     reviewed: (when, since) => (
       <>
         Tu agente revisó la cronología por última vez {when}
@@ -647,7 +650,7 @@ export const es: Messages = {
       </>
     ),
     neverReviewed: 'Tu agente todavía no ha organizado la cronología.',
-    feedbackWaiting: (n) => `Todavía no ha tenido en cuenta ${plural(n, 'comentario tuyo', 'comentarios tuyos')} de “más / menos publicaciones así”.`,
+    feedbackWaiting: (n) => `Todavía no ha tenido en cuenta ${plural(n, 'comentario tuyo', 'comentarios tuyos')} sobre publicaciones.`,
 
     discovery: 'Descubrir',
     discoveryText:
@@ -726,7 +729,9 @@ claude mcp add --transport http atoll ${mcp} --header "${header}"`,
     pushOn: 'Activado',
 
     language: 'Idioma',
-    languageText: 'El idioma de la interfaz, y también el predeterminado para quienes visitan tu página. Las publicaciones no se traducen.',
+    languageText: 'El idioma de la interfaz, y también el predeterminado para quienes visitan tu página.',
+    otherLanguages: 'Otros idiomas que lees',
+    otherLanguagesText: 'Las publicaciones en estos idiomas se muestran tal cual. Tu agente traduce las demás al idioma de la interfaz.',
     session: 'Sesión',
     signOut: 'Cerrar sesión',
   },

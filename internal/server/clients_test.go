@@ -12,6 +12,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -528,19 +531,37 @@ func TestLanguage(t *testing.T) {
 	}
 	shows("en")
 
-	res, _ := alice.call(t, "PUT", "/api/language", http.Header{"Content-Type": {"application/json"}}, `{"language":"fr"}`)
-	if res.StatusCode != http.StatusUnauthorized {
-		t.Errorf("a visitor who sets the language is answered %d, want 401", res.StatusCode)
+	set := func(header http.Header, body string, want int) {
+		t.Helper()
+		if res, answer := alice.call(t, "POST", "/api/languages_set", header, body); res.StatusCode != want {
+			t.Errorf("setting the languages answered %d, want %d: %s", res.StatusCode, want, answer)
+		}
 	}
-	res, body := alice.call(t, "PUT", "/api/language", bearer(token), `{"language":"zh-TW"}`)
-	if res.StatusCode != http.StatusOK {
-		t.Fatalf("setting the language answered %d: %s", res.StatusCode, body)
+	set(http.Header{"Content-Type": {"application/json"}}, `{"languages":["fr"]}`, http.StatusUnauthorized)
+	check(t, alice.app.SetLanguage(ctx, "ja"))
+	shows("ja")
+	if got := alice.app.ReadLanguages(ctx); got.Confirmed {
+		t.Error("choosing a language during setup says which languages the owner reads")
 	}
+	set(bearer(token), `{"languages":["zh-TW","en","zh-TW"]}`, http.StatusOK)
 	shows("zh-TW")
+	if got := alice.app.ReadLanguages(ctx); !got.Confirmed || !slices.Equal(got.Languages, []string{"zh-TW", "en"}) {
+		t.Errorf("the languages are %+v", got)
+	}
+	set(bearer(token), `{"languages":["\"><script>"]}`, http.StatusBadRequest)
+	set(bearer(token), `{"languages":[]}`, http.StatusBadRequest)
+	shows("zh-TW")
+}
 
-	res, _ = alice.call(t, "PUT", "/api/language", bearer(token), `{"language":"\"><script>"}`)
-	if res.StatusCode != http.StatusBadRequest {
-		t.Errorf("a malformed language answered %d, want 400", res.StatusCode)
+// The interface and the server know the same languages.
+func TestLanguagesOfTheInterface(t *testing.T) {
+	source, err := os.ReadFile("../../web/src/lib/languages.ts")
+	check(t, err)
+	var tags []string
+	for _, m := range regexp.MustCompile(`(?m)^  '?([a-zA-Z-]+)'?: '`).FindAllStringSubmatch(string(source), -1) {
+		tags = append(tags, m[1])
 	}
-	shows("zh-TW")
+	if !slices.Equal(tags, app.Languages) {
+		t.Errorf("the interface has %v, the server %v", tags, app.Languages)
+	}
 }

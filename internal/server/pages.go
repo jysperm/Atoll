@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"encoding/json"
 	"html"
 	"io/fs"
 	"net/http"
@@ -104,18 +103,6 @@ func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
 	}
 	w.Write([]byte(page))
-}
-
-func (s *Server) handleLanguageSet(w http.ResponseWriter, r *http.Request) {
-	var in struct {
-		Language string `json:"language"`
-	}
-	json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in)
-	if err := s.app.SetLanguage(r.Context(), in.Language); err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]string{"language": in.Language})
 }
 
 // appPages are the first parts of the paths that the interface in web/ shows

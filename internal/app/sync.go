@@ -24,6 +24,8 @@ const (
 	// Each pull asks again for the last hour before the previous one, since
 	// the two instances' clocks can differ. Storing an item twice is harmless.
 	syncOverlap = time.Hour
+	// How old something can be when it first comes in and still be news.
+	maxNews = 3 * 24 * time.Hour
 )
 
 type source struct {
@@ -86,6 +88,8 @@ func (a *App) housekeeping(ctx context.Context) {
 	a.db.ExecContext(ctx, `
 		DELETE FROM remote_items WHERE in_timeline = 0 AND fetched_at < ?
 			AND url NOT IN (SELECT source FROM mentions)
+			AND url NOT IN (SELECT item_url FROM post_notes)
+			AND url NOT IN (SELECT item_url FROM feedback)
 			AND url NOT IN (SELECT rr.url FROM remote_refs rr JOIN remote_items r ON r.url = rr.item_url WHERE r.in_timeline = 1)`, a.now().Add(-30*24*time.Hour).UnixMilli())
 	// Visitors come to a collection long after its posts were written, and
 	// nothing is fetched for them.
@@ -337,11 +341,12 @@ func (a *App) storeRemoteItem(ctx context.Context, domain string, item *wire.Ite
 			if _, err := tx.ExecContext(ctx, `DELETE FROM remote_refs WHERE item_url = ?`, id); err != nil {
 				return err
 			}
-			if _, err := tx.ExecContext(ctx, `DELETE FROM annotations WHERE item_url = ?`, id); err != nil {
-				return err
+			for _, table := range []string{"annotations", "stack_items", "post_notes", "feedback"} {
+				if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE item_url = ?`, id); err != nil {
+					return err
+				}
 			}
-			_, err := tx.ExecContext(ctx, `DELETE FROM stack_items WHERE item_url = ?`, id)
-			return err
+			return nil
 		})
 	}
 
@@ -423,11 +428,16 @@ func (a *App) storeRemoteItem(ctx context.Context, domain string, item *wire.Ite
 		}
 	}
 
+	title := clip(item.Title, 300)
 	return a.tx(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `
+		arrived, err := a.arrival(ctx, tx, id, title, content, published, inTimeline)
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `
 			INSERT INTO remote_items (url, domain, type, title, content, attachments,
-				visibility, group_url, listed, disclosed, assisted, location, warning, in_timeline, deleted, published_at, modified_at, fetched_at, replies)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
+				visibility, group_url, listed, disclosed, assisted, location, warning, in_timeline, deleted, published_at, modified_at, fetched_at, arrived_at, replies)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)
 			ON CONFLICT (url) DO UPDATE SET type = excluded.type, title = excluded.title,
 				content = excluded.content,
 				attachments = excluded.attachments, visibility = excluded.visibility,
@@ -435,10 +445,10 @@ func (a *App) storeRemoteItem(ctx context.Context, domain string, item *wire.Ite
 				location = excluded.location, warning = excluded.warning,
 				in_timeline = MAX(remote_items.in_timeline, excluded.in_timeline), deleted = 0,
 				published_at = excluded.published_at, modified_at = excluded.modified_at, fetched_at = excluded.fetched_at,
-				replies = excluded.replies
+				arrived_at = excluded.arrived_at, replies = excluded.replies
 			WHERE remote_items.domain = excluded.domain`,
-			id, domain, typ, clip(item.Title, 300), content, string(attachmentsJSON),
-			visibility, meta.Group, listed, disclosed, assisted, encodeLocation(location), warning, inTimeline, published, modified, now, string(repliesJSON))
+			id, domain, typ, title, content, string(attachmentsJSON),
+			visibility, meta.Group, listed, disclosed, assisted, encodeLocation(location), warning, inTimeline, published, modified, now, arrived, string(repliesJSON))
 		if err != nil {
 			return err
 		}
@@ -462,6 +472,30 @@ func (a *App) storeRemoteItem(ctx context.Context, domain string, item *wire.Ite
 		}
 		return nil
 	})
+}
+
+// arrival is when an item counts as having come in, for agents: now if it is
+// new to the timeline or its text changed, which also puts an end to its
+// translation, and otherwise what it was. The past of someone followed just now
+// is not news, though.
+func (a *App) arrival(ctx context.Context, tx *sql.Tx, id, title, content string, published int64, inTimeline bool) (int64, error) {
+	var oldTitle, oldContent string
+	var wasInTimeline bool
+	var arrived int64
+	now := a.nowMs()
+	err := tx.QueryRowContext(ctx, `SELECT title, content, in_timeline, arrived_at FROM remote_items WHERE url = ?`, id).
+		Scan(&oldTitle, &oldContent, &wasInTimeline, &arrived)
+	switch {
+	case err != nil && !errors.Is(err, sql.ErrNoRows):
+		return 0, err
+	case err == nil && (title != oldTitle || content != oldContent):
+		return now, dropTranslation(ctx, tx, id)
+	case err == nil && (wasInTimeline || !inTimeline):
+		return arrived, nil
+	case published < now-maxNews.Milliseconds():
+		return published, nil
+	}
+	return now, nil
 }
 
 func ensureSource(ctx context.Context, tx *sql.Tx, domain, group string) error {

@@ -5,8 +5,10 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"net/http"
 	"strings"
-	"time"
+	"unicode/utf8"
 
 	"github.com/jysperm/Atoll/internal/wire"
 )
@@ -20,19 +22,50 @@ const (
 )
 
 type Annotation struct {
-	Emphasis string    `json:"emphasis,omitempty" jsonschema:"highlight, fold, or empty"`
-	Tags     []string  `json:"tags,omitempty"`
-	Reason   string    `json:"reason,omitempty"`
-	Replies  *[]string `json:"replies,omitempty" jsonschema:"the replies chosen to appear under the post, when an agent chose them"`
+	Emphasis    string       `json:"emphasis,omitempty" jsonschema:"highlight, fold, or empty"`
+	Reason      string       `json:"reason,omitempty"`
+	Replies     *[]string    `json:"replies,omitempty" jsonschema:"the replies chosen to appear under the post, when an agent chose them"`
+	Translation *Translation `json:"translation,omitempty" jsonschema:"the post has been translated for the owner; agents are not given the text"`
+}
+
+func (an *Annotation) empty() bool {
+	return an.Emphasis == "" && an.Reason == "" && an.Replies == nil && an.Translation == nil
+}
+
+// Translation is a post in the owner's first language, shown in its place to
+// them alone.
+type Translation struct {
+	From    string `json:"from"`
+	Title   string `json:"title,omitempty"`
+	Content string `json:"content,omitempty"`
+	HTML    string `json:"html,omitempty"`
+}
+
+// storedTranslation remembers what it was translated to: it is of no use once
+// the owner has chosen another first language.
+type storedTranslation struct {
+	To      string `json:"to"`
+	From    string `json:"from"`
+	Title   string `json:"title,omitempty"`
+	Content string `json:"content,omitempty"`
+}
+
+type TranslationInput struct {
+	From    string `json:"from" jsonschema:"the language of the post, such as ja or pt-BR"`
+	Title   string `json:"title,omitempty" jsonschema:"when the post has one"`
+	Content string `json:"content,omitempty" jsonschema:"the whole body in the owner's first language, keeping the Markdown, links, @mentions and the author's tone"`
 }
 
 type AnnotationInput struct {
-	URL      string    `json:"url" jsonschema:"URL of the post"`
-	Emphasis *string   `json:"emphasis,omitempty" jsonschema:"highlight to make the post stand out, fold to collapse it to one line, or an empty string for neither"`
-	Tags     *[]string `json:"tags,omitempty" jsonschema:"a few short topic labels shown on the post"`
-	Reason   *string   `json:"reason,omitempty" jsonschema:"one short sentence, shown to the owner, saying why the post is highlighted or folded"`
-	Replies  *[]string `json:"replies,omitempty" jsonschema:"URLs of at most 2 replies to show under the post, when others than the default (the latest from people the owner follows) are more worth reading. An empty list shows none."`
+	URL         string            `json:"url" jsonschema:"URL of the post"`
+	Emphasis    *string           `json:"emphasis,omitempty" jsonschema:"highlight to make the post stand out, fold to collapse it to one line, or an empty string for neither"`
+	Reason      *string           `json:"reason,omitempty" jsonschema:"one short sentence, shown to the owner, saying why the post is highlighted or folded"`
+	Replies     *[]string         `json:"replies,omitempty" jsonschema:"URLs of at most 2 replies to show under the post, when others than the default (the latest from people the owner follows) are more worth reading. An empty list shows none."`
+	Translation *TranslationInput `json:"translation,omitempty" jsonschema:"shown to the owner instead of the original, which stays one tap away. Without title and content it removes the translation."`
+	Note        *string           `json:"note,omitempty" jsonschema:"a note to yourself or the owner's other agents, which comes back as agent_note and is not shown to the owner; empty removes it"`
 }
+
+const maxNote = 2000
 
 // Annotate sets what the agent says about individual timeline items. Fields
 // left out keep their value; an item left with nothing set loses its annotation.
@@ -40,72 +73,127 @@ func (a *App) Annotate(ctx context.Context, items []AnnotationInput) error {
 	if len(items) > 500 {
 		return invalid("at most 500 posts per call")
 	}
+	languages := a.ReadLanguages(ctx)
 	return a.tx(ctx, func(tx *sql.Tx) error {
 		for _, in := range items {
-			var an Annotation
-			var tags, replies string
-			err := tx.QueryRowContext(ctx, `SELECT emphasis, tags, reason, replies FROM annotations WHERE item_url = ?`, in.URL).
-				Scan(&an.Emphasis, &tags, &an.Reason, &replies)
-			if err != nil && !errors.Is(err, sql.ErrNoRows) {
-				return err
-			}
-			json.Unmarshal([]byte(tags), &an.Tags)
-			json.Unmarshal([]byte(replies), &an.Replies)
-			if in.Emphasis != nil {
-				switch *in.Emphasis {
-				case "", emphasisHighlight, emphasisFold:
-					an.Emphasis = *in.Emphasis
-				default:
-					return invalid("emphasis must be highlight, fold or empty")
-				}
-			}
-			if in.Tags != nil {
-				an.Tags = nil
-				for _, t := range *in.Tags {
-					if t = strings.TrimSpace(t); t != "" && len(an.Tags) < 5 {
-						an.Tags = append(an.Tags, clip(t, 40))
-					}
-				}
-			}
-			if in.Reason != nil {
-				an.Reason = clip(strings.TrimSpace(*in.Reason), 300)
-			}
-			if in.Replies != nil {
-				if len(*in.Replies) > maxTopReplies {
-					return invalid("at most %d replies can be shown under an item", maxTopReplies)
-				}
-				for _, id := range *in.Replies {
-					if !a.itemExists(ctx, tx, id) {
-						return invalid("no post %q; load it with post_get first", id)
-					}
-				}
-				an.Replies = in.Replies
-			}
-			if an.Emphasis == "" && len(an.Tags) == 0 && an.Reason == "" && an.Replies == nil {
-				if _, err := tx.ExecContext(ctx, `DELETE FROM annotations WHERE item_url = ?`, in.URL); err != nil {
-					return err
-				}
-				continue
-			}
-			if !a.itemExists(ctx, tx, in.URL) {
-				return invalid("no item %q on the timeline", in.URL)
-			}
-			encoded, _ := json.Marshal(an.Tags)
-			if an.Tags == nil {
-				encoded = []byte("[]")
-			}
-			chosen, _ := json.Marshal(an.Replies)
-			_, err = tx.ExecContext(ctx, `
-				INSERT INTO annotations (item_url, emphasis, tags, reason, replies, updated_at) VALUES (?, ?, ?, ?, ?, ?)
-				ON CONFLICT (item_url) DO UPDATE SET emphasis = excluded.emphasis, tags = excluded.tags,
-					reason = excluded.reason, replies = excluded.replies, updated_at = excluded.updated_at`,
-				in.URL, an.Emphasis, string(encoded), an.Reason, string(chosen), a.nowMs())
-			if err != nil {
+			if err := a.annotate(ctx, tx, in, languages); err != nil {
 				return err
 			}
 		}
 		return nil
 	})
+}
+
+func (a *App) annotate(ctx context.Context, tx *sql.Tx, in AnnotationInput, languages ReadLanguages) error {
+	if in.Note != nil {
+		if err := a.setNote(ctx, tx, in.URL, strings.TrimSpace(*in.Note)); err != nil {
+			return err
+		}
+	}
+	if in.Emphasis == nil && in.Reason == nil && in.Replies == nil && in.Translation == nil {
+		return nil
+	}
+	var an Annotation
+	var replies string
+	var translation sql.NullString
+	err := tx.QueryRowContext(ctx, `SELECT emphasis, reason, replies, translation FROM annotations WHERE item_url = ?`, in.URL).
+		Scan(&an.Emphasis, &an.Reason, &replies, &translation)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	json.Unmarshal([]byte(replies), &an.Replies)
+	if in.Emphasis != nil {
+		switch *in.Emphasis {
+		case "", emphasisHighlight, emphasisFold:
+			an.Emphasis = *in.Emphasis
+		default:
+			return invalid("emphasis must be highlight, fold or empty")
+		}
+	}
+	if in.Reason != nil {
+		an.Reason = clip(strings.TrimSpace(*in.Reason), 300)
+	}
+	if in.Replies != nil {
+		if len(*in.Replies) > maxTopReplies {
+			return invalid("at most %d replies can be shown under an item", maxTopReplies)
+		}
+		for _, id := range *in.Replies {
+			if !a.itemExists(ctx, tx, id) {
+				return invalid("no post %q; load it with post_get first", id)
+			}
+		}
+		an.Replies = in.Replies
+	}
+	if in.Translation != nil {
+		if translation, err = a.cleanTranslation(in.URL, *in.Translation, languages); err != nil {
+			return err
+		}
+	}
+	if an.empty() && !translation.Valid {
+		_, err := tx.ExecContext(ctx, `DELETE FROM annotations WHERE item_url = ?`, in.URL)
+		return err
+	}
+	if !a.itemExists(ctx, tx, in.URL) {
+		return invalid("no item %q on the timeline", in.URL)
+	}
+	chosen, _ := json.Marshal(an.Replies)
+	_, err = tx.ExecContext(ctx, `
+		INSERT INTO annotations (item_url, emphasis, reason, replies, translation, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+		ON CONFLICT (item_url) DO UPDATE SET emphasis = excluded.emphasis, reason = excluded.reason,
+			replies = excluded.replies, translation = excluded.translation, updated_at = excluded.updated_at`,
+		in.URL, an.Emphasis, an.Reason, string(chosen), translation, a.nowMs())
+	return err
+}
+
+func (a *App) cleanTranslation(itemURL string, in TranslationInput, languages ReadLanguages) (sql.NullString, error) {
+	none := sql.NullString{}
+	t := storedTranslation{To: languages.Languages[0], From: strings.TrimSpace(in.From), Title: oneLine(in.Title), Content: strings.TrimSpace(in.Content)}
+	if t.Title == "" && t.Content == "" {
+		return none, nil
+	}
+	if !languages.Confirmed {
+		return none, invalid("the owner has not said which languages they read: ask them, then save the answer with languages_set")
+	}
+	if _, own := a.localItemID(itemURL); own {
+		return none, invalid("%s is the owner's own post", itemURL)
+	}
+	if !languageTag.MatchString(t.From) {
+		return none, invalid("a translation needs the language of the post in 'from', as a tag such as ja or pt-BR")
+	}
+	if reads(languages.Languages, t.From) {
+		return none, invalid("the owner reads %s, so %s needs no translation", t.From, itemURL)
+	}
+	if len(t.Title) > 1000 || len(t.Content) > 200_000 {
+		return none, invalid("the translation is too long")
+	}
+	encoded, err := json.Marshal(t)
+	return sql.NullString{String: string(encoded), Valid: true}, err
+}
+
+func (a *App) setNote(ctx context.Context, tx *sql.Tx, itemURL, note string) error {
+	if note == "" {
+		_, err := tx.ExecContext(ctx, `DELETE FROM post_notes WHERE item_url = ?`, itemURL)
+		return err
+	}
+	if utf8.RuneCountInString(note) > maxNote {
+		return invalid("a note must be at most %d characters", maxNote)
+	}
+	if !a.itemExists(ctx, tx, itemURL) {
+		return invalid("no post %q; load it with post_get first", itemURL)
+	}
+	_, err := tx.ExecContext(ctx, `
+		INSERT INTO post_notes (item_url, note, updated_at) VALUES (?, ?, ?)
+		ON CONFLICT (item_url) DO UPDATE SET note = excluded.note, updated_at = excluded.updated_at`, itemURL, note, a.nowMs())
+	return err
+}
+
+// dropTranslation is for when the text of an item is not what was translated any more.
+func dropTranslation(ctx context.Context, tx *sql.Tx, itemURL string) error {
+	if _, err := tx.ExecContext(ctx, `UPDATE annotations SET translation = NULL WHERE item_url = ?`, itemURL); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `DELETE FROM annotations WHERE item_url = ? AND emphasis = '' AND reason = '' AND replies = 'null'`, itemURL)
+	return err
 }
 
 func (a *App) itemExists(ctx context.Context, tx *sql.Tx, id string) bool {
@@ -378,31 +466,50 @@ func (a *App) Topics(ctx context.Context) (*Topics, error) {
 	return out, nil
 }
 
+// Feedback is what the owner tells their agent about a post. It is kept until
+// an agent has taken it in.
 type Feedback struct {
 	ID        int64  `json:"id"`
-	Kind      string `json:"kind" jsonschema:"more or less"`
-	Note      string `json:"note,omitempty"`
-	Post      *Post  `json:"post,omitempty" jsonschema:"the post the owner reacted to"`
+	Note      string `json:"note" jsonschema:"more-like-this or less-like-this, and whatever else the owner says in their own words"`
+	Post      *Post  `json:"post,omitempty" jsonschema:"the post it is about"`
 	CreatedAt string `json:"created_at"`
 }
 
-func (a *App) AddFeedback(ctx context.Context, itemURL, kind, note string) error {
-	if kind != "more" && kind != "less" {
-		return invalid("kind must be more or less")
+// SetFeedback records what the owner says about an item, in place of what they
+// said before; empty takes that back. A change gets a new id, so that an agent
+// that is done with what it had read does not take the new one for handled.
+func (a *App) SetFeedback(ctx context.Context, itemURL, note string) error {
+	note = strings.TrimSpace(note)
+	if note == "" {
+		_, err := a.db.ExecContext(ctx, `DELETE FROM feedback WHERE item_url = ?`, itemURL)
+		return err
 	}
-	_, err := a.db.ExecContext(ctx, `INSERT INTO feedback (item_url, kind, note, created_at) VALUES (?, ?, ?, ?)`,
-		itemURL, kind, clip(strings.TrimSpace(note), 500), a.nowMs())
-	return err
+	if utf8.RuneCountInString(note) > maxNote {
+		return invalid("a note must be at most %d characters", maxNote)
+	}
+	if posts, err := a.postsByID(ctx, []string{itemURL}); err != nil {
+		return err
+	} else if posts[itemURL] == nil {
+		// Shown without a copy being kept, such as in Discover.
+		a.fetchItems(ctx, []string{itemURL}, true)
+	}
+	return a.tx(ctx, func(tx *sql.Tx) error {
+		if !a.itemExists(ctx, tx, itemURL) {
+			return ErrNotFound
+		}
+		_, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO feedback (item_url, note, created_at) VALUES (?, ?, ?)`, itemURL, note, a.nowMs())
+		return err
+	})
 }
 
 func (a *App) feedback(ctx context.Context) ([]Feedback, error) {
-	var list []Feedback
+	list := []Feedback{}
 	var ids []string
-	err := a.each(ctx, `SELECT id, item_url, kind, note, created_at FROM feedback ORDER BY id DESC LIMIT 200`, nil, func(s scanner) error {
+	err := a.each(ctx, `SELECT id, item_url, note, created_at FROM feedback ORDER BY id DESC LIMIT 200`, nil, func(s scanner) error {
 		var f Feedback
 		var item string
 		var created int64
-		if err := s.Scan(&f.ID, &item, &f.Kind, &f.Note, &created); err != nil {
+		if err := s.Scan(&f.ID, &item, &f.Note, &created); err != nil {
 			return err
 		}
 		f.CreatedAt = wire.FormatTime(created)
@@ -420,59 +527,67 @@ func (a *App) feedback(ctx context.Context) ([]Feedback, error) {
 	for i := range list {
 		list[i].Post = posts[ids[i]]
 	}
-	if list == nil {
-		list = []Feedback{}
-	}
 	return list, nil
 }
 
-func (a *App) ResolveFeedback(ctx context.Context, ids []int64) error {
-	if len(ids) == 0 {
-		return nil
+const memoryKey = "agent_memory"
+
+// Memory is what agents keep about the owner. It is here, and not with one of
+// them, so that the owner can change agents.
+type Memory struct {
+	Text      string `json:"text"`
+	Version   int    `json:"version" jsonschema:"goes up with every change"`
+	UpdatedAt string `json:"updated_at,omitempty"`
+}
+
+type storedMemory struct {
+	Text      string `json:"text"`
+	Version   int    `json:"version"`
+	UpdatedAt int64  `json:"updated_at"`
+}
+
+func (a *App) Memory(ctx context.Context) Memory {
+	var stored storedMemory
+	json.Unmarshal([]byte(a.setting(ctx, memoryKey)), &stored)
+	return stored.view()
+}
+
+func (m storedMemory) view() Memory {
+	return Memory{Text: m.Text, Version: m.Version, UpdatedAt: wire.FormatTime(m.UpdatedAt)}
+}
+
+// SetMemory replaces the memory, unless it has changed since the version the
+// new text was written from: two agents must not undo each other's work.
+func (a *App) SetMemory(ctx context.Context, text string, version int) (*Memory, error) {
+	text = strings.TrimSpace(text)
+	if utf8.RuneCountInString(text) > 20_000 {
+		return nil, invalid("the memory must be at most 20000 characters")
 	}
-	_, err := a.db.ExecContext(ctx, `DELETE FROM feedback WHERE id IN (`+placeholders(len(ids))+`)`, anys(ids)...)
-	return err
-}
-
-type CurationState struct {
-	Instructions  string     `json:"instructions" jsonschema:"the owner's standing instructions for their timeline, in their own words"`
-	Feedback      []Feedback `json:"feedback" jsonschema:"what the owner has asked for more or less of since feedback was last resolved"`
-	ReviewedUntil string     `json:"reviewed_until,omitempty" jsonschema:"content published up to this time has been looked at by an agent"`
-	Unreviewed    int        `json:"unreviewed" jsonschema:"how many timeline posts were published after reviewed_until"`
-}
-
-func (a *App) CurationState(ctx context.Context) (*CurationState, error) {
-	fb, err := a.feedback(ctx)
+	var out Memory
+	err := a.tx(ctx, func(tx *sql.Tx) error {
+		var stored storedMemory
+		var raw string
+		if err := tx.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = ?`, memoryKey).Scan(&raw); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		json.Unmarshal([]byte(raw), &stored)
+		if stored.Version != version {
+			return &Error{Status: http.StatusConflict, Message: fmt.Sprintf(
+				"the memory is at version %d by now: read it again with check_in and work your change into that", stored.Version)}
+		}
+		stored = storedMemory{Text: text, Version: version + 1, UpdatedAt: a.nowMs()}
+		encoded, err := json.Marshal(stored)
+		if err != nil {
+			return err
+		}
+		out = stored.view()
+		_, err = tx.ExecContext(ctx, `
+			INSERT INTO settings (key, value) VALUES (?, ?)
+			ON CONFLICT (key) DO UPDATE SET value = excluded.value`, memoryKey, string(encoded))
+		return err
+	})
 	if err != nil {
 		return nil, err
 	}
-	st := &CurationState{Instructions: a.setting(ctx, "timeline_instructions"), Feedback: fb,
-		ReviewedUntil: a.setting(ctx, "reviewed_until")}
-	var since int64
-	if t, err := time.Parse(time.RFC3339, st.ReviewedUntil); err == nil {
-		since = t.UnixMilli()
-	}
-	a.db.QueryRowContext(ctx, `
-		SELECT (SELECT COUNT(*) FROM remote_items WHERE in_timeline = 1 AND deleted = 0 AND listed = 1 AND published_at > ?)`,
-		since).Scan(&st.Unreviewed)
-	return st, nil
-}
-
-func (a *App) SetInstructions(ctx context.Context, text string) error {
-	if len(text) > 20_000 {
-		return invalid("the instructions are too long")
-	}
-	return a.setSetting(ctx, "timeline_instructions", strings.TrimSpace(text))
-}
-
-func (a *App) MarkReviewed(ctx context.Context, until string) error {
-	t := a.now()
-	if until != "" {
-		parsed, err := time.Parse(time.RFC3339, until)
-		if err != nil {
-			return invalid("until must be an RFC 3339 time")
-		}
-		t = parsed
-	}
-	return a.setSetting(ctx, "reviewed_until", t.UTC().Format(time.RFC3339))
+	return &out, nil
 }

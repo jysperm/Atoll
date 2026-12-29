@@ -200,6 +200,15 @@ export const it: Messages = {
     lessLikeThis: 'Meno post come questo',
     notedMore: 'Preso nota: più post come questo',
     notedLess: 'Preso nota: meno post come questo',
+    tellAgent: 'Scrivi al tuo agente…',
+    tellAgentTitle: 'Scrivi al tuo agente a proposito di questo post',
+    tellAgentPlaceholder: 'Con parole tue',
+    tellAgentHint: 'Lo leggerà la prossima volta che passa.',
+    youToAgent: 'Hai detto al tuo agente:',
+    translatedFrom: (language) => `Tradotto ${/^[aeiouh]/.test(language) ? 'dall’' : /^(s[^aeiou]|z|y)/.test(language) ? 'dallo ' : 'dal '}${language}`,
+    original: 'Originale',
+    showOriginal: 'Mostra originale',
+    showTranslation: 'Mostra traduzione',
     edit: 'Modifica',
     editTitle: 'Modifica post',
     delete: 'Elimina',
@@ -263,8 +272,8 @@ export const it: Messages = {
     refresh: 'Aggiorna',
     agentHint: (link) => (
       <>
-        {link('Collega un agente')} per organizzare la timeline come preferisci: può mettere in evidenza ciò che conta, comprimere ciò che non ti interessa e
-        raggruppare i post sullo stesso argomento.
+        {link('Collega un agente')} per organizzare la timeline come preferisci: può mettere in evidenza ciò che conta, comprimere ciò che non ti interessa,
+        raggruppare i post sullo stesso argomento e tradurre quelli che non capisci.
       </>
     ),
     empty: 'Ancora nessun post',
@@ -625,18 +634,11 @@ export const it: Messages = {
     movedFromHint: 'Da impostare sul nuovo dominio, per confermare il cambio.',
     saved: 'Salvato',
 
-    instructions: 'Istruzioni per la timeline',
-    instructionsText: 'Spiega al tuo agente come vuoi organizzare la timeline. Le legge ogni volta prima di iniziare.',
-    instructionsPlaceholder:
+    memory: 'Cosa ricordano i tuoi agenti',
+    memoryText: 'I tuoi interessi, le tue preferenze e le tue abitudini, condivisi da tutti gli agenti che colleghi. Puoi modificarli quando vuoi.',
+    memoryChanged: 'Nel frattempo un agente ha modificato il testo. Copia quello che hai scritto, annulla e riprova.',
+    memoryPlaceholder:
       'Ad esempio: metti in evidenza i post degli amici più stretti e tutto ciò che riguarda la vela. Comprimi le notizie locali che probabilmente ho già visto. Raggruppa i post sullo stesso evento.',
-    saveInstructions: 'Salva istruzioni',
-    instructionsSaved: 'Istruzioni salvate',
-    reset: 'Ripristina la timeline',
-    resetTitle: 'Ripristinare la timeline?',
-    resetAction: 'Ripristina',
-    resetText:
-      'Viene rimosso tutto ciò che il tuo agente ha messo in evidenza, compresso, raggruppato o inserito in «Se ne parla», e «Per te» torna in ordine cronologico. Le tue istruzioni restano.',
-    resetDone: 'Timeline ripristinata',
     reviewed: (when, since) => (
       <>
         Ultima revisione della timeline da parte del tuo agente: {when}
@@ -644,7 +646,7 @@ export const it: Messages = {
       </>
     ),
     neverReviewed: 'Nessun agente ha ancora organizzato la tua timeline.',
-    feedbackWaiting: (n) => `Indicazioni «più / meno post come questo» ancora da elaborare: ${num(n)}.`,
+    feedbackWaiting: (n) => `Tue indicazioni sui post ancora da elaborare: ${num(n)}.`,
 
     discovery: 'Scopri',
     discoveryText:
@@ -722,7 +724,9 @@ claude mcp add --transport http atoll ${mcp} --header "${header}"`,
     pushOn: 'Attivate',
 
     language: 'Lingua',
-    languageText: 'La lingua dell’interfaccia, e anche quella predefinita per chi visita la tua pagina. I post non vengono tradotti.',
+    languageText: 'La lingua dell’interfaccia, e anche quella predefinita per chi visita la tua pagina.',
+    otherLanguages: 'Altre lingue che leggi',
+    otherLanguagesText: 'I post in queste lingue restano come sono. Il tuo agente traduce gli altri nella lingua dell’interfaccia.',
     session: 'Sessione',
     signOut: 'Esci',
   },

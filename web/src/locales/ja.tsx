@@ -199,6 +199,15 @@ export const ja: Messages = {
     lessLikeThis: 'こういう投稿を減らす',
     notedMore: 'このような投稿を増やすよう記録しました',
     notedLess: 'このような投稿を減らすよう記録しました',
+    tellAgent: 'エージェントに伝える…',
+    tellAgentTitle: 'この投稿についてエージェントに伝える',
+    tellAgentPlaceholder: '感想や要望を自由に入力',
+    tellAgentHint: '次回の実行時にエージェントが読みます。',
+    youToAgent: 'エージェントへの伝言：',
+    translatedFrom: (language) => `${language}から翻訳`,
+    original: '原文',
+    showOriginal: '原文を表示',
+    showTranslation: '翻訳を表示',
     edit: '編集',
     editTitle: '投稿を編集',
     delete: '削除',
@@ -262,7 +271,7 @@ export const ja: Messages = {
     refresh: '更新',
     agentHint: (link) => (
       <>
-        {link('エージェントを接続')}すると、好みに合わせてタイムラインを整理してくれます。大事な投稿を目立たせ、関心のない投稿を折りたたみ、同じ話題をまとめます。
+        {link('エージェントを接続')}すると、好みに合わせてタイムラインを整理してくれます。大事な投稿を目立たせ、関心のない投稿を折りたたみ、同じ話題をまとめ、読めない言語の投稿を翻訳します。
       </>
     ),
     empty: 'まだ投稿がありません',
@@ -621,23 +630,17 @@ export const ja: Messages = {
     movedFromHint: '変更の確認のため、新しいドメインのインスタンスで入力してください。',
     saved: '保存しました',
 
-    instructions: 'タイムライン整理の指示',
-    instructionsText: 'タイムラインをどう整理してほしいかを書いてください。エージェントは整理する前に毎回これを読みます。',
-    instructionsPlaceholder: '例：親しい友人の投稿とヨットに関する投稿は目立たせて。すでに見ていそうな地元のニュースは折りたたんで。同じ出来事についての投稿はまとめて。',
-    saveInstructions: '指示を保存',
-    instructionsSaved: '指示を保存しました',
-    reset: 'タイムラインをリセット',
-    resetTitle: 'タイムラインをリセットしますか？',
-    resetAction: 'リセット',
-    resetText: 'エージェントが注目に選んだ投稿、折りたたみ、まとめ、「最近の話題」がすべて取り消され、「あなた向け」は新しい順に戻ります。指示は残ります。',
-    resetDone: 'タイムラインをリセットしました',
+    memory: 'エージェントの記憶',
+    memoryText: '興味や好み、習慣などの記録です。接続しているすべてのエージェントで共有されます。内容はいつでも編集できます。',
+    memoryChanged: '編集中にエージェントが内容を更新しました。書いた内容をコピーし、キャンセルしてからやり直してください。',
+    memoryPlaceholder: '例：親しい友人の投稿とヨットに関する投稿は目立たせて。すでに見ていそうな地元のニュースは折りたたんで。同じ出来事についての投稿はまとめて。',
     reviewed: (when, since) => (
       <>
         エージェントが最後にタイムラインを整理したのは{when}です。{since > 0 ? `その後、${num(since)}件の投稿がありました。` : 'その後の新しい投稿はありません。'}
       </>
     ),
     neverReviewed: 'エージェントはまだタイムラインを整理していません。',
-    feedbackWaiting: (n) => `「こういう投稿を増やす／減らす」のフィードバックのうち、${num(n)}件がまだ反映されていません。`,
+    feedbackWaiting: (n) => `投稿へのフィードバックのうち、${num(n)}件がまだ反映されていません。`,
 
     discovery: '発見',
     discoveryText:
@@ -716,7 +719,9 @@ claude mcp add --transport http atoll ${mcp} --header "${header}"`,
     pushOn: 'オン',
 
     language: '言語',
-    languageText: '画面の表示言語です。サイトを訪れた人にも、最初はこの言語で表示されます。投稿は翻訳されません。',
+    languageText: '画面の表示言語です。サイトを訪れた人にも、最初はこの言語で表示されます。',
+    otherLanguages: 'ほかに読める言語',
+    otherLanguagesText: 'これらの言語の投稿は原文のまま表示されます。それ以外は、エージェントが表示言語に翻訳します。',
     session: 'ログイン状態',
     signOut: 'ログアウト',
   },

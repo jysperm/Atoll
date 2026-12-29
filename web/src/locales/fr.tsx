@@ -202,6 +202,15 @@ export const fr: Messages = {
     lessLikeThis: 'Moins de contenu de ce genre',
     notedMore: 'C’est noté : plus de contenu de ce genre',
     notedLess: 'C’est noté : moins de contenu de ce genre',
+    tellAgent: 'Écrire à votre agent…',
+    tellAgentTitle: 'Écrire à votre agent à propos de cette publication',
+    tellAgentPlaceholder: 'Avec vos propres mots',
+    tellAgentHint: 'Il le lira à son prochain passage.',
+    youToAgent: 'Vous avez dit à votre agent :',
+    translatedFrom: (language) => `Traduit ${/^([aeiouéê]|hindi|hébreu)/.test(language) ? 'de l’' : 'du '}${language}`,
+    original: 'Version originale',
+    showOriginal: 'Voir l’original',
+    showTranslation: 'Voir la traduction',
     edit: 'Modifier',
     editTitle: 'Modifier la publication',
     delete: 'Supprimer',
@@ -265,7 +274,7 @@ export const fr: Messages = {
     refresh: 'Actualiser',
     agentHint: (link) => (
       <>
-        {link('Connectez un agent')} pour organiser le fil à votre goût : il peut mettre en avant ce qui compte, replier ce qui vous intéresse moins et regrouper les publications sur un même sujet.
+        {link('Connectez un agent')} pour organiser le fil à votre goût : il peut mettre en avant ce qui compte, replier ce qui vous intéresse moins, regrouper les publications sur un même sujet et traduire celles que vous ne comprenez pas.
       </>
     ),
     empty: 'Aucune publication pour l’instant',
@@ -634,18 +643,11 @@ export const fr: Messages = {
     movedFromHint: 'À renseigner sur le nouveau domaine, pour confirmer le changement.',
     saved: 'Enregistré',
 
-    instructions: 'Consignes pour le fil',
-    instructionsText: 'Expliquez à votre agent comment organiser votre fil. Il lit ces consignes à chaque fois avant de commencer.',
-    instructionsPlaceholder:
+    memory: 'Ce que vos agents retiennent',
+    memoryText: 'Vos centres d’intérêt, vos préférences et vos habitudes, partagés par tous les agents que vous connectez. Vous pouvez les modifier à tout moment.',
+    memoryChanged: 'Un agent a modifié ce texte entre-temps. Copiez ce que vous avez écrit, annulez, puis réessayez.',
+    memoryPlaceholder:
       'Par exemple : mets en avant les publications de mes proches et tout ce qui touche à la voile. Replie les infos locales que j’ai sans doute déjà vues. Regroupe les publications sur un même événement.',
-    saveInstructions: 'Enregistrer les consignes',
-    instructionsSaved: 'Consignes enregistrées',
-    reset: 'Réinitialiser le fil',
-    resetTitle: 'Réinitialiser le fil ?',
-    resetAction: 'Réinitialiser',
-    resetText:
-      'Tout ce que votre agent a mis en avant, replié, regroupé ou placé dans « On en parle » est retiré, et « Pour vous » revient à l’ordre chronologique. Vos consignes sont conservées.',
-    resetDone: 'Fil réinitialisé',
     reviewed: (when, since) => (
       <>
         Votre agent a parcouru le fil pour la dernière fois {when}
@@ -653,7 +655,7 @@ export const fr: Messages = {
       </>
     ),
     neverReviewed: 'Votre agent n’a pas encore organisé votre fil.',
-    feedbackWaiting: (n) => `Il n’a pas encore pris en compte ${plural(n, 'de vos avis', 'de vos avis')} « plus / moins de contenu de ce genre ».`,
+    feedbackWaiting: (n) => `Il n’a pas encore pris en compte ${plural(n, 'de vos avis', 'de vos avis')} sur des publications.`,
 
     discovery: 'Découvrir',
     discoveryText:
@@ -732,7 +734,9 @@ claude mcp add --transport http atoll ${mcp} --header "${header}"`,
     pushOn: 'Activé',
 
     language: 'Langue',
-    languageText: 'La langue de l’interface, et celle proposée par défaut aux visiteurs de votre page. Les publications ne sont pas traduites.',
+    languageText: 'La langue de l’interface, et celle proposée par défaut aux visiteurs de votre page.',
+    otherLanguages: 'Autres langues que vous lisez',
+    otherLanguagesText: 'Les publications dans ces langues restent telles quelles. Votre agent traduit les autres dans la langue de l’interface.',
     session: 'Session',
     signOut: 'Se déconnecter',
   },

@@ -58,7 +58,9 @@ type Post struct {
 	Deleted     bool           `json:"deleted,omitempty"`
 	Counts      *Counts        `json:"counts,omitempty" jsonschema:"replies and public reactions"`
 	MyReaction  *OwnReaction   `json:"my_reaction,omitempty"`
-	Annotation  *Annotation    `json:"annotation,omitempty" jsonschema:"what the owner's agent noted about this post"`
+	Annotation  *Annotation    `json:"annotation,omitempty" jsonschema:"what the owner's agent made of this post"`
+	AgentNote   string         `json:"agent_note,omitempty" jsonschema:"what an agent of the owner wrote down about this post"`
+	Feedback    string         `json:"feedback,omitempty" jsonschema:"what the owner told their agent about this post, not taken in yet"`
 
 	publishedMs int64
 	disclosed   bool
@@ -305,7 +307,8 @@ func (a *App) postsByID(ctx context.Context, ids []string) (map[string]*Post, er
 }
 
 // decorate fills in the rendered HTML and what depends on other tables:
-// link previews, group names, counts of own items, the owner's reactions, and the agent's annotations.
+// link previews, group names, counts of own items, the owner's reactions, and
+// what the owner and their agent have added.
 func (a *App) decorate(ctx context.Context, posts []*Post) error {
 	byID := map[string]*Post{}
 	ids := make([]string, 0, len(posts))
@@ -384,17 +387,58 @@ func (a *App) decorate(ctx context.Context, posts []*Post) error {
 		return err
 	}
 
-	return a.each(ctx, `SELECT item_url, emphasis, tags, reason, replies FROM annotations WHERE item_url IN (`+in+`)`, args, func(s scanner) error {
-		var id, tags, replies string
+	// None of the rest is for visitors.
+	if ctx.Value(publicOnlyKey{}) != nil {
+		return nil
+	}
+	languages := a.ReadLanguages(ctx).Languages
+	var translated []*Post
+	err = a.each(ctx, `SELECT item_url, emphasis, reason, replies, translation FROM annotations WHERE item_url IN (`+in+`)`, args, func(s scanner) error {
+		var id, replies string
+		var translation sql.NullString
 		an := &Annotation{}
-		if err := s.Scan(&id, &an.Emphasis, &tags, &an.Reason, &replies); err != nil {
+		if err := s.Scan(&id, &an.Emphasis, &an.Reason, &replies, &translation); err != nil {
 			return err
 		}
-		json.Unmarshal([]byte(tags), &an.Tags)
 		json.Unmarshal([]byte(replies), &an.Replies)
-		if !byID[id].Deleted {
+		var t storedTranslation
+		if translation.Valid && json.Unmarshal([]byte(translation.String), &t) == nil && t.To == languages[0] && !reads(languages, t.From) {
+			an.Translation = &Translation{From: t.From}
+			if withHTML {
+				an.Translation.Title, an.Translation.Content = t.Title, t.Content
+				translated = append(translated, byID[id])
+			}
+		}
+		if !byID[id].Deleted && !an.empty() {
 			byID[id].Annotation = an
 		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	for _, p := range translated {
+		if p.Annotation != nil {
+			p.Annotation.Translation.HTML, _ = a.renderMarkdown(ctx, p.Annotation.Translation.Content)
+		}
+	}
+	err = a.each(ctx, `SELECT item_url, note FROM post_notes WHERE item_url IN (`+in+`)`, args, func(s scanner) error {
+		var id, note string
+		if err := s.Scan(&id, &note); err != nil {
+			return err
+		}
+		byID[id].AgentNote = note
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	return a.each(ctx, `SELECT item_url, note FROM feedback WHERE item_url IN (`+in+`)`, args, func(s scanner) error {
+		var id, note string
+		if err := s.Scan(&id, &note); err != nil {
+			return err
+		}
+		byID[id].Feedback = note
 		return nil
 	})
 }

@@ -5,7 +5,7 @@ import { Bot, RefreshCw, Sparkle, X } from 'lucide-react'
 import { call, errorMessage, useRefresh } from '../lib/api'
 import { cx } from '../lib/format'
 import { t } from '../lib/i18n'
-import type { CurationState, Timeline } from '../lib/types'
+import type { CheckIn, Timeline } from '../lib/types'
 import { Composer } from '../components/Composer'
 import { LoadMore } from '../components/Layout'
 import { PostCard } from '../components/PostCard'
@@ -44,7 +44,7 @@ export function TimelinePage() {
     initialPageParam: '',
     getNextPageParam: (last) => last.next || undefined,
   })
-  const curation = useQuery({ queryKey: ['curation'], queryFn: () => call<CurationState>('curation_get') })
+  const checkIn = useQuery({ queryKey: ['check-in'], queryFn: () => call<CheckIn>('check_in') })
 
   const pull = async () => {
     setPulling(true)
@@ -61,7 +61,7 @@ export function TimelinePage() {
   const { fetchNextPage, hasNextPage, isFetchingNextPage } = timeline
   const loadMore = useCallback(() => void fetchNextPage(), [fetchNextPage])
   const entries = timeline.data?.pages.flatMap((page) => page.entries) ?? []
-  const neverCurated = curation.data && !curation.data.reviewed_until && !curation.data.instructions
+  const neverCurated = checkIn.data && !checkIn.data.timeline.reviewed_until && !checkIn.data.memory.text
 
   return (
     <>
