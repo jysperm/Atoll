@@ -236,6 +236,7 @@ func (a *App) wireItem(ctx context.Context, p *Post) wire.Item {
 	}
 	item.Atoll.Location = p.Location
 	item.Atoll.Warning = p.Warning
+	item.Atoll.Agents = p.Agents
 	return item
 }
 

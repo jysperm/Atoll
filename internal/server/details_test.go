@@ -76,21 +76,21 @@ func TestProfileDetails(t *testing.T) {
 		t.Errorf("alice's page shows details as\n%s", page)
 	}
 
-	seen := must[[]app.PersonDetail](t)(bob.app.PersonDetails(ctx, "alice.test"))
+	seen := must[*app.PersonProfile](t)(bob.app.PersonProfile(ctx, "alice.test")).Details
 	if got := fields(seen); len(got) != 6 || got[1] != "birthday" || !seen[1].Restricted || seen[0].Restricted {
 		t.Errorf("bob sees %+v", seen)
 	}
 	if seen[3].Label != "Favourite crag" || !seen[4].Verified || seen[5].Verified {
 		t.Errorf("bob sees %+v", seen)
 	}
-	seen = must[[]app.PersonDetail](t)(carol.app.PersonDetails(ctx, "alice.test"))
+	seen = must[*app.PersonProfile](t)(carol.app.PersonProfile(ctx, "alice.test")).Details
 	if got := fields(seen); len(got) != 6 || got[1] != "language" || got[5] != "company" || !seen[5].Restricted {
 		t.Errorf("carol sees %+v", seen)
 	}
-	if own := must[[]app.PersonDetail](t)(alice.app.PersonDetails(ctx, "alice.test")); len(own) != 7 {
+	if own := must[*app.PersonProfile](t)(alice.app.PersonProfile(ctx, "alice.test")).Details; len(own) != 7 {
 		t.Errorf("alice sees %d of her own details", len(own))
 	}
-	if none := must[[]app.PersonDetail](t)(alice.app.PersonDetails(ctx, "bob.test")); len(none) != 0 {
+	if none := must[*app.PersonProfile](t)(alice.app.PersonProfile(ctx, "bob.test")).Details; len(none) != 0 {
 		t.Errorf("bob has details %+v", none)
 	}
 }

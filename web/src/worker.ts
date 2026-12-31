@@ -21,6 +21,8 @@ interface PushMessage {
   moved_to?: string
   excerpt?: string
   warning?: string
+  // What the post says about agents, as far as it concerns the owner.
+  agents?: 'ask' | 'none'
   unread: number
 }
 
@@ -35,10 +37,11 @@ function describe(m: PushMessage, words: Sentences): Shown {
   const fill = (sentence: string) => sentence.replace('{who}', () => who).replace('{group}', () => group).replace('{domain}', () => m.moved_to ?? '')
   const body = m.warning ? `[${warningText(m.warning, words.warnings)}]` : m.excerpt
   switch (m.kind) {
+    case 'agent_draft':
+      return { title: fill(words.drafted), body }
     case 'reply':
-      return { title: fill(words.replied), body }
     case 'mention':
-      return { title: fill(words.mentioned), body }
+      return { title: fill(m.agents === 'ask' ? words.askedAgent : m.agents === 'none' ? words.wantsYou : m.kind === 'reply' ? words.replied : words.mentioned), body }
     case 'quote':
       return { title: fill(words.quoted), body }
     case 'reaction':

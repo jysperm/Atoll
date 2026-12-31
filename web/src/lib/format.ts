@@ -1,5 +1,5 @@
 import { language, t } from './i18n'
-import type { Annotation, Person, Post, Quote, Translation } from './types'
+import type { Annotation, Person, Post, PostLocation, Quote, Translation } from './types'
 import { warningText } from './warnings'
 
 const day = 86_400_000
@@ -300,3 +300,5 @@ export function monthNames(): string[] {
 export function cx(...parts: (string | false | null | undefined)[]): string {
   return parts.filter(Boolean).join(' ')
 }
+
+export const placeName = ({ label, latitude, longitude }: PostLocation) => label || `${latitude}, ${longitude}`

@@ -6,13 +6,14 @@ import { call, errorMessage, useRefresh } from '../lib/api'
 import { cx } from '../lib/format'
 import { t } from '../lib/i18n'
 import type { CheckIn, Timeline } from '../lib/types'
+import { ChatList } from '../components/ChatList'
 import { Composer } from '../components/Composer'
 import { LoadMore } from '../components/Layout'
 import { PostCard } from '../components/PostCard'
 import { StackView } from '../components/StackView'
 import { Empty, ErrorNote, IconButton, Loading, PageHeader, Segmented, useToast } from '../components/ui'
 
-type View = 'curated' | 'chronological'
+type View = 'curated' | 'chronological' | 'chats'
 
 function stored<T extends string>(key: string, fallback: T): T {
   try {
@@ -43,6 +44,7 @@ export function TimelinePage() {
     queryFn: ({ pageParam }) => call<Timeline>('timeline_get', { view, before: pageParam || undefined }),
     initialPageParam: '',
     getNextPageParam: (last) => last.next || undefined,
+    enabled: view !== 'chats',
   })
   const checkIn = useQuery({ queryKey: ['check-in'], queryFn: () => call<CheckIn>('check_in') })
 
@@ -50,7 +52,7 @@ export function TimelinePage() {
     setPulling(true)
     try {
       await call('timeline_refresh')
-      await refresh('timeline', 'notifications', 'session', 'topics')
+      await refresh('timeline', 'chats', 'notifications', 'session', 'topics')
     } catch (err) {
       toast(errorMessage(err))
     } finally {
@@ -74,11 +76,12 @@ export function TimelinePage() {
               value: 'curated',
               label: (
                 <>
-                  <Sparkle className="size-3.5" /> {t.timeline.forYou}
+                  <Sparkle className="size-3.5 max-sm:hidden" /> {t.timeline.forYou}
                 </>
               ),
             },
             { value: 'chronological', label: t.timeline.latest },
+            { value: 'chats', label: t.chat.chats },
           ]}
         />
         <IconButton label={t.timeline.refresh} onClick={pull} disabled={pulling} className="-mr-2">
@@ -86,9 +89,11 @@ export function TimelinePage() {
         </IconButton>
       </PageHeader>
 
-      <div className="border-b border-line">
-        <Composer />
-      </div>
+      {view !== 'chats' && (
+        <div className="border-b border-line">
+          <Composer />
+        </div>
+      )}
 
       {view === 'curated' && neverCurated && !hintDismissed && entries.length > 0 && (
         <div className="flex items-start gap-3 border-b border-line bg-accent-soft/50 px-4 py-3 text-sm">
@@ -117,7 +122,9 @@ export function TimelinePage() {
         </div>
       )}
 
-      {timeline.isLoading ? (
+      {view === 'chats' ? (
+        <ChatList />
+      ) : timeline.isLoading ? (
         <Loading />
       ) : timeline.isError ? (
         <ErrorNote className="m-4">{errorMessage(timeline.error)}</ErrorNote>

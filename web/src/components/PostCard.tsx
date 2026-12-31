@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { Link } from 'react-router-dom'
-import { Bot, ChevronRight, CornerDownRight, Ellipsis, ExternalLink, GalleryHorizontalEnd, Languages, Link2, Lock, MapPin, MessageCircle, MessageSquareText, Pencil, Sparkle, ThumbsDown, ThumbsUp, Trash2, Users } from 'lucide-react'
+import { Bot, BotOff, ChevronRight, CornerDownRight, Ellipsis, ExternalLink, GalleryHorizontalEnd, Languages, Link2, Lock, MapPin, MessageCircle, MessageSquareText, Pencil, Sparkle, ThumbsDown, ThumbsUp, Trash2, Users } from 'lucide-react'
 import { call, errorMessage, useRefresh } from '../lib/api'
-import { cx, displayName, fullTime, groupName, groupPath, hostOf, names, plainText, previewText, timeAgo, translated } from '../lib/format'
+import { cx, displayName, fullTime, groupName, groupPath, hostOf, names, placeName, plainText, previewText, timeAgo, translated } from '../lib/format'
 import { languageName } from '../lib/details'
 import { feedbackText, presetOf, withPreset, type Preset } from '../lib/feedback'
 import { t } from '../lib/i18n'
@@ -195,6 +195,7 @@ export function PostRow({ post, size = 'list', connected, underParent, omitQuote
               </span>
               {post.visibility === 'restricted' && !post.group && <Lock className="size-3.5 shrink-0 text-muted" aria-label={t.common.notPublic} />}
               <AssistedMark post={post} />
+              <PeopleOnlyMark post={post} />
               {badge}
             </div>
             {size !== 'small' && (
@@ -258,6 +259,7 @@ export function FocusPost({ post, onReply, menuItems, onDeleted }: { post: Post;
             {post.modified_at && post.modified_at !== post.published_at && <span title={fullTime(post.modified_at)}>· {t.post.edited}</span>}
             <AudienceNote post={post} />
             <AssistedMark post={post} />
+            <PeopleOnlyMark post={post} />
           </div>
         </div>
         <div className="-mr-2 self-start">
@@ -318,7 +320,7 @@ function PostActions({ post, focus, onReply, className }: { post: Post; focus?: 
   )
 }
 
-function PostMenu({ post, extra, onDeleted }: { post: Post; extra?: MenuEntry[]; onDeleted?: () => void }) {
+export function PostMenu({ post, extra, onDeleted }: { post: Post; extra?: MenuEntry[]; onDeleted?: () => void }) {
   const viewer = useViewer()
   const refresh = useRefresh()
   const toast = useToast()
@@ -431,7 +433,7 @@ const easyToTap = "relative before:absolute before:-inset-x-1 before:-inset-y-1 
 
 // useAgentWork gives the post as the owner reads it at the moment, translated
 // or not, and the lines above its text on that and on what they told their agent.
-function useAgentWork(original: Post, whole?: boolean): [Post, ReactNode] {
+export function useAgentWork(original: Post, whole?: boolean): [Post, ReactNode] {
   const [translate, setTranslate] = useState(() => !untranslated.has(original.url))
   const [editing, setEditing] = useState(false)
   const translation = original.annotation?.translation
@@ -479,12 +481,22 @@ const assistedLabel = (post: Post) => (post.assisted_by ? t.assisted.by(post.ass
 // of AI or automation: an icon beside the lock, since the header line is full
 // enough. The name shows on hover, sooner than a title would, or on a tap,
 // where there is no hover.
-function AssistedMark({ post }: { post: Post }) {
+export function AssistedMark({ post }: { post: Post }) {
   if (!post.assisted) return null
   const label = assistedLabel(post)
   return (
     <Explained text={label} label={label} className="inline-flex shrink-0 text-muted hover:text-ink">
       <Bot className="size-3.5" />
+    </Explained>
+  )
+}
+
+// PeopleOnlyMark says that a post's author wants no answers from agents.
+function PeopleOnlyMark({ post }: { post: Post }) {
+  if (post.agents !== 'none') return null
+  return (
+    <Explained text={t.ask.none} label={t.ask.none} className="inline-flex shrink-0 text-muted hover:text-ink">
+      <BotOff className="size-3.5" />
     </Explained>
   )
 }
@@ -535,6 +547,7 @@ function AudienceNote({ post }: { post: Post }) {
   if (audience?.kind === 'following') text = t.audience.onlyFollowing
   if (audience?.kind === 'direct') text = t.audience.onlyDirect(audience.to ?? [])
   if (audience?.kind === 'group') text = t.audience.onlyGroup
+  if (audience?.kind === 'self') text = t.common.onlyYou
   return (
     <span className="inline-flex items-center gap-1">
       · <Lock className="size-3.5" /> {text}
@@ -548,11 +561,12 @@ const opened = new Set<string>()
 // The same for posts shown in the original instead of the translation.
 const untranslated = new Set<string>()
 
-function LocationNote({ location: { label, latitude, longitude } }: { location: PostLocation }) {
+function LocationNote({ location }: { location: PostLocation }) {
+  const { latitude, longitude } = location
   const inner = (
     <>
       <MapPin className="size-3.5 shrink-0" />
-      <span className="min-w-0 truncate">{label}</span>
+      <span className="min-w-0 truncate">{placeName(location)}</span>
     </>
   )
   const frame = 'inline-flex max-w-full items-center gap-1 text-[13px] text-muted'
@@ -574,7 +588,16 @@ function LocationNote({ location: { label, latitude, longitude } }: { location: 
   )
 }
 
-function Body({ post, underParent, omitQuoteURL, focus }: { post: Post; underParent?: boolean; omitQuoteURL?: string; focus?: boolean }) {
+// Whose agent a post asks that mentions nobody in its text.
+function askedPerson(post: Post): string | undefined {
+  if (post.agents !== 'ask' || post.html?.includes('data-atoll="person"')) return undefined
+  const mention = post.refs?.find((r) => r.rel === 'mention')?.url
+  const target = replyTarget(post) ?? mention
+  return target && hostOf(hostOf(target) === post.author.domain && mention ? mention : target)
+}
+
+// whole: all of it, in the size of lists.
+export function Body({ post, underParent, omitQuoteURL, focus, whole }: { post: Post; underParent?: boolean; omitQuoteURL?: string; focus?: boolean; whole?: boolean }) {
   const viewer = useViewer()
   const onContentClick = useContentLinks()
   const replyTo = underParent ? undefined : replyTarget(post)
@@ -584,8 +607,10 @@ function Body({ post, underParent, omitQuoteURL, focus }: { post: Post; underPar
   // The button that opened it is gone, and with it the place of the keyboard.
   const shown = useRef<HTMLDivElement>(null)
   const article = post.type === 'article'
-  const truncated = !focus && (post.content.length > longText || article)
+  const truncated = !focus && !whole && (post.content.length > longText || article)
   const more = 'mt-1 inline-block text-sm font-medium text-accent hover:underline'
+  const asked = askedPerson(post)
+  const html = post.agents === 'ask' ? post.html?.replace(/(<a [^>]*data-atoll="person"[^>]*>)@/g, '$1<span class="at">@</span>') : post.html
   const content = (
     <>
       {article && truncated ? (
@@ -593,12 +618,13 @@ function Body({ post, underParent, omitQuoteURL, focus }: { post: Post; underPar
         <p className="mt-0.5 line-clamp-3">{plainText(post)}</p>
       ) : (
         (post.html || post.content) && (
-          <div className={cx(truncated && 'max-h-56 overflow-hidden [mask-image:linear-gradient(to_bottom,black_65%,transparent)]')}>
-            {post.html ? (
+          <div className={cx(post.agents === 'ask' && 'asks-agent', truncated && 'max-h-56 overflow-hidden [mask-image:linear-gradient(to_bottom,black_65%,transparent)]')}>
+            {asked && <span className={cx('asked-agent', focus && !article && 'text-[17px] leading-relaxed')}><span className="at">@</span>{asked}</span>}
+            {html ? (
               <div
                 className={cx('content', focus && (article ? 'article' : 'text-[17px] leading-relaxed'))}
                 onClick={onContentClick}
-                dangerouslySetInnerHTML={{ __html: post.html }}
+                dangerouslySetInnerHTML={{ __html: html }}
               />
             ) : (
               <div className="content whitespace-pre-wrap">{post.content}</div>

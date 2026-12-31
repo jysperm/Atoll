@@ -12,9 +12,10 @@ import { DetailList } from '../components/Details'
 import { CollectionForm, CollectionShelf, useCollections } from '../components/Collections'
 import { FollowNumbers } from '../components/Follows'
 import { LoadMore } from '../components/Layout'
+import { OwnAsk } from '../components/OwnAsk'
 import { PostCard } from '../components/PostCard'
 import { Summary } from '../components/Summary'
-import { Avatar, Button, Dialog, Empty, ErrorNote, IconButton, Loading, MovedNote, Tabs, useTitle, useToast } from '../components/ui'
+import { AskButton, Avatar, Button, Dialog, Empty, ErrorNote, IconButton, Loading, MovedNote, Tabs, useTitle, useToast } from '../components/ui'
 
 const tabs = ['posts', 'groups', 'replies'] as const
 // What is posted in groups is not listed for visitors.
@@ -24,7 +25,8 @@ export function ProfilePage() {
   const viewer = useViewer()
   const toast = useToast()
   const navigate = useNavigate()
-  const [following, setFollowing] = useState(false)
+  // What a visitor wants to do, which takes an instance of their own.
+  const [wish, setWish] = useState<'follow' | 'ask'>()
   const [creating, setCreating] = useState(false)
   const collections = useCollections()
   const [tab, setTab] = useTab(viewer.owner ? tabs : visitorTabs)
@@ -77,13 +79,19 @@ export function ProfilePage() {
               </IconButton>
             )}
             {viewer.owner ? (
-              <Link to="/settings" className="inline-flex h-9.5 items-center rounded-full border border-line px-4.5 text-sm font-medium transition-colors hover:bg-sunken">
-                {t.people.editProfile}
-              </Link>
+              <>
+                <OwnAsk />
+                <Link to="/settings" className="inline-flex h-9.5 items-center rounded-full border border-line px-4.5 text-sm font-medium transition-colors hover:bg-sunken">
+                  {t.people.editProfile}
+                </Link>
+              </>
             ) : (
-              <Button variant="primary" onClick={() => setFollowing(true)}>
-                {t.people.follow}
-              </Button>
+              <>
+                {profile.data?.agent_answers && <AskButton name={displayName(person)} note={profile.data.agent_note} onClick={() => setWish('ask')} />}
+                <Button variant="primary" onClick={() => setWish('follow')}>
+                  {t.people.follow}
+                </Button>
+              </>
             )}
           </div>
         </div>
@@ -131,8 +139,9 @@ export function ProfilePage() {
         </>
       )}
 
-      <Dialog open={following} onClose={() => setFollowing(false)} title={t.people.followTitle(displayName(person))}>
-        <p className="text-sm text-soft">{t.people.followText(displayName(person))}</p>
+      <Dialog open={!!wish} onClose={() => setWish(undefined)} title={wish === 'ask' ? t.ask.person(displayName(person)) : t.people.followTitle(displayName(person))}>
+        {wish === 'ask' && profile.data?.agent_note && <p className="mb-3 text-sm text-muted [overflow-wrap:anywhere]">{profile.data.agent_note}</p>}
+        <p className="text-sm text-soft">{wish === 'ask' ? t.ask.visitorText(displayName(person)) : t.people.followText(displayName(person))}</p>
         <div className="mt-4 flex items-center gap-2 rounded-xl border border-line bg-sunken px-3.5 py-2.5">
           <code className="min-w-0 flex-1 truncate font-mono text-sm">{person.domain}</code>
           <Button
@@ -145,7 +154,7 @@ export function ProfilePage() {
             <Copy className="size-3.5" /> {t.common.copy}
           </Button>
         </div>
-        {profile.data && (
+        {wish === 'follow' && profile.data && (
           <p className="mt-4 text-sm text-muted">
             {t.people.feedReader((text) => (
               <a href={profile.data.feed_url} className="text-accent hover:underline">

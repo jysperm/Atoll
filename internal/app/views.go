@@ -26,7 +26,7 @@ type GroupRef struct {
 }
 
 type Audience struct {
-	Kind  string   `json:"kind" jsonschema:"public, following, direct or group"`
+	Kind  string   `json:"kind" jsonschema:"public, following, direct, group or self (the owner alone)"`
 	To    []string `json:"to,omitempty" jsonschema:"domains, when kind is direct"`
 	Group string   `json:"group,omitempty" jsonschema:"group URL, when kind is group"`
 }
@@ -53,6 +53,7 @@ type Post struct {
 	// The interface folds the post; agents get it whole.
 	Warning     string         `json:"warning,omitempty" jsonschema:"what its author warns of: spoiler, nudity, violence, sensitive, or their own words. Readers see the content only when they ask for it, so do not give it away in summaries, titles and reasons."`
 	Location    *wire.Location `json:"location,omitempty" jsonschema:"where the post is from or about"`
+	Agents      string         `json:"agents,omitempty" jsonschema:"ask: its author expects an answer from the agents of the people it mentions or replies to; none: its author wants answers from people only. Either holds for what follows below it."`
 	PublishedAt string         `json:"published_at"`
 	ModifiedAt  string         `json:"modified_at,omitempty"`
 	Deleted     bool           `json:"deleted,omitempty"`
@@ -60,7 +61,7 @@ type Post struct {
 	MyReaction  *OwnReaction   `json:"my_reaction,omitempty"`
 	Annotation  *Annotation    `json:"annotation,omitempty" jsonschema:"what the owner's agent made of this post"`
 	AgentNote   string         `json:"agent_note,omitempty" jsonschema:"what an agent of the owner wrote down about this post"`
-	Feedback    string         `json:"feedback,omitempty" jsonschema:"what the owner told their agent about this post, not taken in yet"`
+	Feedback    string         `json:"feedback,omitempty" jsonschema:"what the owner told their agent about this post, not handled yet"`
 
 	publishedMs int64
 	disclosed   bool
@@ -99,7 +100,7 @@ func anys[T any](in []T) []any {
 }
 
 const ownColumns = `i.id, i.type, i.title, i.content, i.audience, i.audience_group,
-	i.group_url, i.published_at, COALESCE(i.deleted_at, i.modified_at), i.deleted_at IS NOT NULL, i.disclosed, i.assisted, i.location, i.warning`
+	i.group_url, i.published_at, COALESCE(i.deleted_at, i.modified_at), i.deleted_at IS NOT NULL, i.disclosed, i.assisted, i.location, i.warning, i.agents`
 
 // loadOwn loads the owner's items matching a condition on "items i". Of a
 // deleted one it gives the marker only, without the content still stored.
@@ -125,7 +126,7 @@ func (a *App) loadOwn(ctx context.Context, tail string, args ...any) ([]*Post, e
 		var assisted, location sql.NullString
 		p := &Post{Author: author, Mine: true}
 		if err := rows.Scan(&localID, &p.Type, &p.Title, &p.Content, &audience, &audienceGroup,
-			&groupURL, &p.publishedMs, &modified, &p.Deleted, &p.disclosed, &assisted, &location, &p.Warning); err != nil {
+			&groupURL, &p.publishedMs, &modified, &p.Deleted, &p.disclosed, &assisted, &location, &p.Warning, &p.Agents); err != nil {
 			return nil, err
 		}
 		p.Assisted, p.AssistedBy = assisted.Valid, assisted.String
@@ -149,7 +150,7 @@ func (a *App) loadOwn(ctx context.Context, tail string, args ...any) ([]*Post, e
 		if p.Deleted {
 			p.Title, p.Content = "", ""
 			p.Assisted, p.AssistedBy = false, ""
-			p.Location, p.Warning = nil, ""
+			p.Location, p.Warning, p.Agents = nil, "", ""
 		}
 	}
 	if err := rows.Err(); err != nil || len(posts) == 0 {
@@ -205,7 +206,7 @@ func (a *App) loadOwn(ctx context.Context, tail string, args ...any) ([]*Post, e
 }
 
 const remoteColumns = `r.url, r.domain, r.type, r.title, r.content, r.attachments,
-	r.visibility, r.group_url, r.published_at, r.modified_at, r.deleted, r.replies, r.assisted, r.location, r.warning,
+	r.visibility, r.group_url, r.published_at, r.modified_at, r.deleted, r.replies, r.assisted, r.location, r.warning, r.agents,
 	COALESCE(p.name, ''), COALESCE(p.avatar, ''), COALESCE(p.profile, '')`
 
 // loadRemote loads cached items from other instances matching a condition on "remote_items r".
@@ -218,6 +219,7 @@ func (a *App) loadRemote(ctx context.Context, tail string, args ...any) ([]*Post
 	defer rows.Close()
 	var posts []*Post
 	byURL := map[string]*Post{}
+	lists := map[string][]wire.Reply{}
 	var urls []string
 	for rows.Next() {
 		var attachments, groupURL, repliesJSON string
@@ -225,7 +227,7 @@ func (a *App) loadRemote(ctx context.Context, tail string, args ...any) ([]*Post
 		var assisted, location sql.NullString
 		p := &Post{}
 		if err := rows.Scan(&p.URL, &p.Author.Domain, &p.Type, &p.Title, &p.Content, &attachments,
-			&p.Visibility, &groupURL, &p.publishedMs, &modified, &p.Deleted, &repliesJSON, &assisted, &location, &p.Warning,
+			&p.Visibility, &groupURL, &p.publishedMs, &modified, &p.Deleted, &repliesJSON, &assisted, &location, &p.Warning, &p.Agents,
 			&p.Author.Name, &p.Author.Avatar, &p.Author.Profile); err != nil {
 			return nil, err
 		}
@@ -238,7 +240,7 @@ func (a *App) loadRemote(ctx context.Context, tail string, args ...any) ([]*Post
 		p.Unsupported = !p.Deleted && !supportedType(p.Type)
 		var replies []wire.Reply
 		json.Unmarshal([]byte(repliesJSON), &replies)
-		p.Counts = tallyReplies(replies).view(0)
+		lists[p.URL] = replies
 		var files []wire.Attachment
 		json.Unmarshal([]byte(attachments), &files)
 		for _, f := range files {
@@ -257,6 +259,12 @@ func (a *App) loadRemote(ctx context.Context, tail string, args ...any) ([]*Post
 	}
 	if err := rows.Err(); err != nil || len(posts) == 0 {
 		return posts, err
+	}
+	if err := a.addPrivateReplies(ctx, lists, urls); err != nil {
+		return nil, err
+	}
+	for _, p := range posts {
+		p.Counts = tallyReplies(lists[p.URL]).view(0)
 	}
 	err = a.each(ctx, `SELECT item_url, rel, url FROM remote_refs WHERE item_url IN (`+placeholders(len(urls))+`) ORDER BY rowid`,
 		anys(urls), func(s scanner) error {

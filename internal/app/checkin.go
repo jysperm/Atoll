@@ -20,11 +20,12 @@ const (
 )
 
 type CheckIn struct {
-	Now       string        `json:"now" jsonschema:"pass as as_of to check_in_done"`
-	Languages ReadLanguages `json:"languages"`
-	Memory    Memory        `json:"memory" jsonschema:"what the owner's agents keep about them, such as what they care for and how they want things done"`
-	Feedback  []Feedback    `json:"feedback" jsonschema:"what the owner said about posts, for you to act on"`
-	Timeline  TimelineState `json:"timeline"`
+	Now       string         `json:"now" jsonschema:"pass as as_of to check_in_done"`
+	Languages ReadLanguages  `json:"languages"`
+	Memory    Memory         `json:"memory" jsonschema:"what the owner's agents keep about them, such as what they care for and how they want things done"`
+	Feedback  []Feedback     `json:"feedback" jsonschema:"what the owner said about posts, for you to act on"`
+	Timeline  TimelineState  `json:"timeline"`
+	ForYou    []PostForAgent `json:"for_you" jsonschema:"posts that wait for an agent of the owner; read each conversation with conversation_get before you answer"`
 }
 
 type TimelineState struct {
@@ -39,7 +40,13 @@ func (a *App) CheckIn(ctx context.Context) (*CheckIn, error) {
 	if out.Feedback, err = a.feedback(ctx); err != nil {
 		return nil, err
 	}
-	out.Timeline, err = a.timelineState(ctx)
+	if out.Timeline, err = a.timelineState(ctx); err != nil {
+		return nil, err
+	}
+	// It can take a while, for which the owner's settings do not wait.
+	if out.ForYou = []PostForAgent{}; isByAgent(ctx) {
+		out.ForYou, err = a.postsForAgent(ctx)
+	}
 	return out, err
 }
 
@@ -70,9 +77,10 @@ func (a *App) SawTimeline(ctx context.Context) {
 }
 
 type CheckInDone struct {
-	AsOf     string  `json:"as_of,omitempty" jsonschema:"the 'now' that check_in returned, so that what came in since is not taken for handled; the present when left out"`
-	Timeline bool    `json:"timeline,omitempty" jsonschema:"you went through everything new on the timeline"`
-	Feedback []int64 `json:"feedback,omitempty" jsonschema:"ids of the feedback you have taken in"`
+	AsOf     string   `json:"as_of,omitempty" jsonschema:"the 'now' that check_in returned, so that anything newer is not marked as handled; the current time when left out"`
+	Timeline bool     `json:"timeline,omitempty" jsonschema:"you went through everything new on the timeline"`
+	Feedback []int64  `json:"feedback,omitempty" jsonschema:"ids of the feedback you have handled"`
+	Left     []string `json:"left,omitempty" jsonschema:"URLs of posts in for_you that need no answer"`
 }
 
 func (a *App) CheckInDone(ctx context.Context, in CheckInDone) error {
@@ -88,6 +96,9 @@ func (a *App) CheckInDone(ctx context.Context, in CheckInDone) error {
 		if err := a.setSetting(ctx, reviewedKey, wire.FormatTime(asOf)); err != nil {
 			return err
 		}
+	}
+	if err := a.leaveUnanswered(ctx, in.Left); err != nil {
+		return err
 	}
 	if len(in.Feedback) > 0 {
 		_, err := a.db.ExecContext(ctx, `DELETE FROM feedback WHERE id IN (`+placeholders(len(in.Feedback))+`)`, anys(in.Feedback)...)

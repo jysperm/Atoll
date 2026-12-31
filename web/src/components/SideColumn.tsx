@@ -8,36 +8,40 @@ import { PostLink, useSidePost } from '../lib/side'
 import type { Group, Post, PostList, Topics } from '../lib/types'
 import { useViewer } from '../lib/viewer'
 import { GroupIcon } from './GroupIcon'
-import { ThreadView } from './ThreadView'
+import { PostView, PostViewButton, usePostView } from './PostView'
 import { Avatar, IconButton } from './ui'
 
 // SideColumn shows the open post, or else what goes with the page beside it.
 export function SideColumn() {
-  const viewer = useViewer()
   const { pathname } = useLocation()
   const { url, open } = useSidePost()
-  if (url) {
-    return (
-      <div className="min-h-full bg-surface">
-        <header className="sticky top-0 z-20 flex h-13 items-center gap-1 border-b border-line bg-surface/85 px-4 backdrop-blur-md">
-          <h2 className="min-w-0 flex-1 truncate text-[17px] font-semibold">{t.post.post}</h2>
-          <Link
-            to={itemPath(url, viewer.baseURL)}
-            aria-label={t.post.openAsPage}
-            title={t.post.openAsPage}
-            className="inline-flex size-8.5 items-center justify-center rounded-full text-muted transition-colors hover:bg-sunken hover:text-ink"
-          >
-            <Maximize2 className="size-4" />
-          </Link>
-          <IconButton label={t.common.close} onClick={() => open(null)} className="-mr-2">
-            <X className="size-4.5" />
-          </IconButton>
-        </header>
-        <ThreadView key={url} url={url} onGone={() => open(null)} />
-      </div>
-    )
-  }
+  if (url) return <SidePost key={url} url={url} onClose={() => open(null)} />
   return <div className="px-6 py-4.5">{inGroups(pathname) ? <YourGroups /> : <TopicList />}</div>
+}
+
+function SidePost({ url, onClose }: { url: string; onClose: () => void }) {
+  const viewer = useViewer()
+  const { view, choose, chosen, title, ready } = usePostView(url)
+  return (
+    <div className="flex min-h-full flex-col bg-surface">
+      <header className="sticky top-0 z-20 flex h-13 shrink-0 items-center gap-1 border-b border-line bg-surface/85 px-4 backdrop-blur-md">
+        <h2 className="min-w-0 flex-1 truncate text-[17px] font-semibold">{title}</h2>
+        {ready && <PostViewButton view={view} onChange={choose} />}
+        <Link
+          to={itemPath(url, viewer.baseURL) + (chosen ? `?view=${chosen}` : '')}
+          aria-label={t.post.openAsPage}
+          title={t.post.openAsPage}
+          className="inline-flex size-8.5 items-center justify-center rounded-full text-muted transition-colors hover:bg-sunken hover:text-ink"
+        >
+          <Maximize2 className="size-4" />
+        </Link>
+        <IconButton label={t.common.close} onClick={onClose} className="-mr-2">
+          <X className="size-4.5" />
+        </IconButton>
+      </header>
+      <PostView url={url} view={view} onGone={onClose} />
+    </div>
+  )
 }
 
 function TopicList() {

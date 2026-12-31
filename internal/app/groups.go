@@ -1006,7 +1006,7 @@ type ListedGroup struct {
 	// That someone is in a group is their own word, which the group's list of
 	// members can bear out.
 	Unconfirmed  bool `json:"unconfirmed,omitempty" jsonschema:"verification failed: the group's list of members does not have this person, so they may have left or never were in it"`
-	Unverifiable bool `json:"unverifiable,omitempty" jsonschema:"the group's list of members is not public or could not be had, so nothing but this person's word says that they are in it"`
+	Unverifiable bool `json:"unverifiable,omitempty" jsonschema:"the group's list of members is not public or could not be fetched, so their membership is only their own claim"`
 }
 
 // PersonGroups lists the groups that a person shows they are in.

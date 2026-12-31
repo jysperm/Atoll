@@ -12,7 +12,7 @@ import { cx, dateTag, fullTime, monthNames, timeSince } from '../lib/format'
 import { t } from '../lib/i18n'
 import { useDiscovery } from '../lib/discovery'
 import { forgetPush, pushSupport, turnOffPush, turnOnPush, usePushHere, type PushChoice, type PushSettings } from '../lib/push'
-import type { Agent, AudienceKind, CheckIn, Credential, Credentials, Detail, DiscoveryState, Group, Memory, Profile } from '../lib/types'
+import type { Agent, AgentAudience, AgentSettings, AudienceKind, CheckIn, Credential, Credentials, Detail, DiscoveryState, Group, Memory, Profile } from '../lib/types'
 import { releasesURL, useViewer } from '../lib/viewer'
 import { passkeysSupported, registerPasskey } from '../lib/webauthn'
 import { DomainInput, parseDomains } from '../components/DomainInput'
@@ -24,7 +24,18 @@ import { Avatar, Button, Confirm, Dialog, ErrorNote, ExpBadge, Field, IconButton
 
 export function SettingsPage() {
   useEffect(() => {
-    if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView()
+    const section = location.hash && document.getElementById(location.hash.slice(1))
+    if (!section) return
+    // The sections above it grow as they load, so it is kept in place until the owner does something.
+    const observer = new ResizeObserver(() => section.scrollIntoView())
+    observer.observe(section.parentElement!)
+    const events = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const
+    const stop = () => {
+      observer.disconnect()
+      events.forEach((name) => window.removeEventListener(name, stop))
+    }
+    events.forEach((name) => window.addEventListener(name, stop, { passive: true }))
+    return stop
   }, [])
   return (
     <>
@@ -34,6 +45,7 @@ export function SettingsPage() {
       <NotificationsSection />
       <DiscoverySection />
       <AgentsSection />
+      <AskSection />
       <PasskeysSection />
       <MoveSection />
       <LanguageSection />
@@ -135,7 +147,7 @@ function ProfileSection() {
   )
 }
 
-const audiences: AudienceKind[] = ['public', 'following', 'direct', 'group']
+const audiences: Exclude<AudienceKind, 'self'>[] = ['public', 'following', 'direct', 'group']
 
 // A field of the owner's own is named after its label where that can be
 // written in the letters a field allows, and is otherwise made up.
@@ -931,6 +943,98 @@ function AgentsSection() {
         {removing?.via === 'oauth' ? t.settings.disconnectOAuth : t.settings.disconnectKey}
       </Confirm>
     </section>
+  )
+}
+
+function AskSection() {
+  const saved = useQuery({ queryKey: ['agent-settings'], queryFn: () => call<AgentSettings>('agent_settings_get') })
+  return (
+    <Section id="ask" title={t.ask.mine} description={t.ask.settingsText}>
+      {saved.data ? <AskSettings saved={saved.data} /> : saved.isError ? <ErrorNote>{errorMessage(saved.error)}</ErrorNote> : <Loading />}
+    </Section>
+  )
+}
+
+function AskSettings({ saved }: { saved: AgentSettings }) {
+  const client = useQueryClient()
+  const toast = useToast()
+  const [settings, setSettings] = useState(saved)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const save = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      const next = await call<AgentSettings>('agent_settings_set', { note: '', ...settings })
+      client.setQueryData(['agent-settings'], next)
+      setSettings(next)
+      toast(t.settings.saved)
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const change = (patch: Partial<AgentSettings>) => setSettings((s) => ({ ...s, ...patch }))
+  return (
+    <div className="space-y-4">
+      <AudienceField label={t.ask.answers} value={settings.answers} onChange={(answers) => change({ answers })} />
+      {settings.answers.kind !== 'nobody' && (
+        <>
+          <AudienceField label={t.ask.unreviewed} value={settings.unreviewed} onChange={(unreviewed) => change({ unreviewed })} />
+          <Field label={t.ask.note} hint={t.ask.noteHint}>
+            <Input value={settings.note ?? ''} onChange={(event) => change({ note: event.target.value })} placeholder={t.ask.notePlaceholder} maxLength={200} />
+          </Field>
+        </>
+      )}
+      <ErrorNote>{error}</ErrorNote>
+      <Button variant="primary" busy={busy} disabled={JSON.stringify(settings) === JSON.stringify(saved)} onClick={save}>
+        {t.common.save}
+      </Button>
+    </div>
+  )
+}
+
+function AudienceField({ label, value, onChange }: { label: string; value: AgentAudience; onChange: (value: AgentAudience) => void }) {
+  const [to, setTo] = useState((value.to ?? []).join(', '))
+  const groups = useQuery({ queryKey: ['group', 'list'], queryFn: () => call<{ groups: Group[] }>('group_list'), enabled: value.kind === 'group' })
+  const joined = (groups.data?.groups ?? []).filter((g) => g.mine || g.status === 'active')
+  return (
+    <div className="space-y-2">
+      <Field label={label}>
+        <Select className="w-full" value={value.kind} onChange={(event) => onChange({ kind: event.target.value as AgentAudience['kind'] })}>
+          <option value="nobody">{t.ask.nobody}</option>
+          {audiences.map((kind) => (
+            <option key={kind} value={kind}>
+              {t.audience[kind]}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      {value.kind === 'direct' && (
+        <DomainInput
+          label={t.audience.domains}
+          hideLabel
+          placeholder="alice.example, bob.example"
+          several
+          value={to}
+          onChange={(text) => {
+            setTo(text)
+            onChange({ kind: 'direct', to: parseDomains(text) })
+          }}
+        />
+      )}
+      {value.kind === 'group' && (
+        <Select aria-label={t.audience.groupField} className="w-full" value={value.group ?? ''} onChange={(event) => onChange({ kind: 'group', group: event.target.value })}>
+          <option value="">{t.audience.chooseGroup}</option>
+          {joined.map((g) => (
+            <option key={g.url} value={g.url}>
+              {g.name}
+            </option>
+          ))}
+        </Select>
+      )}
+    </div>
   )
 }
 

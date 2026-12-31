@@ -550,6 +550,20 @@ INSERT INTO feedback_new (item_url, note, created_at)
   GROUP BY item_url;
 DROP TABLE feedback;
 ALTER TABLE feedback_new RENAME TO feedback;
+`, `
+ALTER TABLE items ADD COLUMN agents TEXT NOT NULL DEFAULT '';
+ALTER TABLE remote_items ADD COLUMN agents TEXT NOT NULL DEFAULT '';
+
+-- What agents made of posts by others that wanted an answer: a draft for the
+-- owner to review, or none, which leaves the post unanswered. outcome is what
+-- the owner did with a draft they did not send as it was: changed or discarded.
+CREATE TABLE agent_answers (
+  item_url    TEXT PRIMARY KEY,
+  draft       TEXT NOT NULL DEFAULT '',
+  assisted_by TEXT NOT NULL DEFAULT '',
+  outcome     TEXT NOT NULL DEFAULT '',
+  created_at  INTEGER NOT NULL
+);
 `}
 
 // migrate brings the database at path up to date, after copying it: an older

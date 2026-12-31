@@ -126,7 +126,7 @@ export interface Reactor {
   unverifiable?: boolean
 }
 
-export type AudienceKind = 'public' | 'following' | 'direct' | 'group'
+export type AudienceKind = 'public' | 'following' | 'direct' | 'group' | 'self'
 
 export interface Audience {
   kind: AudienceKind
@@ -166,7 +166,7 @@ export interface DiscoveryState {
 }
 
 export interface PostLocation {
-  label: string
+  label?: string
   latitude?: number
   longitude?: number
 }
@@ -194,6 +194,8 @@ export interface Post {
   // One of those the protocol defines, or the author's own words.
   warning?: string
   location?: PostLocation
+  // Whether its author wants answers from agents. It holds for what follows below it.
+  agents?: 'ask' | 'none'
   published_at: string
   modified_at?: string
   deleted?: boolean
@@ -245,6 +247,56 @@ export interface ThreadReply {
   more?: number
 }
 
+export interface Chat {
+  url: string
+  with: Person[]
+  posts: Post[]
+  earlier?: boolean
+  drafts?: AgentDraft[]
+}
+
+export interface ChatSummary {
+  url: string
+  with: Person[]
+  last: Post
+  posts: number
+  unread?: boolean
+  draft?: boolean
+}
+
+export interface ChatList {
+  conversations: ChatSummary[]
+  next?: string
+}
+
+// An answer by the owner's agent that waits for them.
+export interface AgentDraft {
+  post: Post
+  content: string
+  html?: string
+  assisted_by?: string
+  created_at: string
+}
+
+export interface AgentAudience {
+  kind: 'nobody' | Exclude<AudienceKind, 'self'>
+  to?: string[]
+  group?: string
+}
+
+export interface AgentSettings {
+  answers: AgentAudience
+  unreviewed: AgentAudience
+  note?: string
+}
+
+export interface PersonProfile {
+  details: PersonDetail[]
+  // Their agent answers the owner.
+  agent_answers: boolean
+  agent_note?: string
+}
+
 export interface Topics {
   topics: { summary: string; posts: Post[] }[]
   updated_at?: string
@@ -252,6 +304,7 @@ export interface Topics {
 
 export interface Thread {
   post: Post
+  private_conversation?: boolean
   ancestors?: Post[]
   replies: ThreadReply[]
 }
@@ -326,6 +379,8 @@ export interface Notification {
   moved_to?: string
   reactors?: Reactor[]
   post?: Post
+  // What a reply or mention says about agents, as far as it concerns the owner.
+  agents?: 'ask' | 'none'
   target?: Post
   url?: string
   group?: GroupRef
@@ -414,6 +469,8 @@ export interface PublicProfile extends FollowCounts {
   profile: Profile
   details?: PersonDetail[]
   feed_url: string
+  agent_answers: boolean
+  agent_note?: string
 }
 
 // Visitors are counted only where each person can be counted once.

@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQueries, useQuery } from '@tanstack/react-query'
-import { AtSign, Bot, ChevronDown, Ellipsis, GalleryHorizontalEnd, Globe, Heading, ImagePlus, LocateFixed, Lock, MapPin, Quote as QuoteIcon, Trash2, TriangleAlert, UserCheck, Users, X } from 'lucide-react'
+import { AtSign, Bot, BotOff, Check, ChevronDown, Ellipsis, GalleryHorizontalEnd, Globe, Heading, ImagePlus, LocateFixed, Lock, MapPin, Quote as QuoteIcon, Trash2, TriangleAlert, UserCheck, Users, X } from 'lucide-react'
 import { call, errorMessage, upload, useRefresh } from '../lib/api'
 import { clearDraft, loadDraft, useSavedDraft, type Draft } from '../lib/draft'
-import { cx, displayName, warningLabel } from '../lib/format'
+import { cx, displayName, hostOf, placeName, warningLabel } from '../lib/format'
 import { t } from '../lib/i18n'
-import type { AudienceKind, Group, GroupRef, Post, PostLocation, Quote } from '../lib/types'
+import type { AudienceKind, Group, GroupRef, PersonProfile, Post, PostLocation, Quote } from '../lib/types'
 import { useViewer } from '../lib/viewer'
 import { warnings, type Warning } from '../lib/warnings'
 import { Attachments, type Attached } from './Attachments'
@@ -27,14 +27,24 @@ interface Props {
   edit?: Post
   placeholder?: string
   autoFocus?: boolean
+  // What a new post starts with, kept as a draft under a name of its own.
+  start?: Partial<Draft> & { key: string }
+  // At the bottom of a chat, where what replyTo is changes as messages come in.
+  chat?: ChatPlace
   // Without the avatar and with a tighter layout, for use under a post.
   compact?: boolean
   onDone?: (post: Post) => void
   onCancel?: () => void
 }
 
+interface ChatPlace {
+  key: string
+  // What the owner last said about agents above the post being answered.
+  standing: Post['agents']
+}
+
 export function AudienceIcon({ kind, className }: { kind: AudienceKind; className?: string }) {
-  const Icon = kind === 'public' ? Globe : kind === 'following' ? UserCheck : kind === 'direct' ? AtSign : Users
+  const Icon = kind === 'public' ? Globe : kind === 'following' ? UserCheck : kind === 'direct' ? AtSign : kind === 'self' ? Lock : Users
   return <Icon className={className ?? 'size-3.5'} aria-hidden />
 }
 
@@ -91,6 +101,12 @@ function extractLinks(content: string): string[] {
   return out
 }
 
+// The domains that a text mentions, as the instance finds them.
+function mentionsIn(content: string): string[] {
+  const found = content.toLowerCase().matchAll(/(?:^|[\s([{>])@([a-z0-9][a-z0-9.-]*[a-z0-9](?::\d{1,5})?)/g)
+  return [...new Set([...found].map((match) => match[1]).filter((domain) => /[.:]/.test(domain)))]
+}
+
 // The mention the caret is at the end of, while it is being written. What may
 // come before one is as the instance has it when it links mentions.
 function mentionAt(content: string, caret: number): { start: number; typed: string } | null {
@@ -128,12 +144,12 @@ function defaultQuoteAudience(post: Post): { kind: AudienceKind; to: string; gro
 }
 
 export function Composer(props: Props) {
-  const { replyTo, group, groups, edit } = props
-  const draftKey = edit ? `edit:${edit.url}` : replyTo ? `reply:${replyTo.url}` : group ? `group:${group.url}` : groups ? 'groups' : 'post'
+  const { replyTo, group, groups, edit, start, chat } = props
+  const draftKey = chat ? `chat:${chat.key}` : start ? start.key : edit ? `edit:${edit.url}` : replyTo ? `reply:${replyTo.url}` : group ? `group:${group.url}` : groups ? 'groups' : 'post'
   return <ComposerForm key={draftKey} draftKey={draftKey} {...props} />
 }
 
-function ComposerForm({ draftKey, replyTo, group: fixedGroup, groups: choices, edit, placeholder, autoFocus, compact, onDone, onCancel }: Props & { draftKey: string }) {
+function ComposerForm({ draftKey, replyTo, group: fixedGroup, groups: choices, edit, start, chat, placeholder, autoFocus, compact, onDone, onCancel }: Props & { draftKey: string }) {
   const viewer = useViewer()
   const refresh = useRefresh()
   const textarea = useRef<HTMLTextAreaElement>(null)
@@ -143,19 +159,20 @@ function ComposerForm({ draftKey, replyTo, group: fixedGroup, groups: choices, e
   // As it was when editing started, even if the post is reloaded meanwhile.
   const [editBase] = useState(edit && (edit.modified_at ?? edit.published_at))
   const [original] = useState<Draft>(() => ({
-    content: edit?.content ?? '',
+    content: edit?.content ?? start?.content ?? '',
     title: edit?.title ?? '',
     withTitle: !!edit?.title,
     media: edit?.media ?? [],
     quotes: edit ? (edit.quotes?.map((q) => q.url) ?? edit.refs?.filter((r) => r.rel === 'quote').map((r) => r.url) ?? []) : [],
     asQuote: false,
-    audience: edit?.audience?.kind ?? 'public',
-    to: (edit?.audience?.to ?? []).join(', '),
+    audience: edit?.audience?.kind ?? start?.audience ?? 'public',
+    to: edit ? (edit.audience?.to ?? []).join(', ') : (start?.to ?? ''),
     audienceGroup: edit?.audience?.group ?? '',
     chosenGroup: '',
     assisted: edit?.assisted ? (edit.assisted_by ?? '') : null,
     location: edit?.location ?? null,
     warning: edit?.warning ?? '',
+    agents: edit?.agents ?? start?.agents ?? '',
     collections: [],
   }))
   const [initial] = useState(() => loadDraft(draftKey, editBase) ?? original)
@@ -189,6 +206,7 @@ function ComposerForm({ draftKey, replyTo, group: fixedGroup, groups: choices, e
   const [locating, setLocating] = useState(false)
   const [warning, setWarning] = useState(initial.warning ?? '')
   const [addingWarning, setAddingWarning] = useState(false)
+  const [agents, setAgents] = useState(initial.agents ?? '')
   const [collections, setCollections] = useState(initial.collections)
   const [collecting, setCollecting] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -250,6 +268,33 @@ function ComposerForm({ draftKey, replyTo, group: fixedGroup, groups: choices, e
     textarea.current?.setSelectionRange(pickedCaret.current, pickedCaret.current)
     pickedCaret.current = null
   }, [content])
+
+  // Whose agent the post can ask: those it mentions, or whom it answers.
+  const mentioned = useMemo(() => mentionsIn(content).filter((domain) => domain !== viewer.domain), [content, viewer.domain])
+  const target = replyTo && !asQuote ? replyTo.url : edit?.refs?.find((r) => r.rel === 'reply')?.url
+  const spokenTo = target ? [hostOf(target), ...((replyTo ?? edit)?.audience?.to ?? [])] : []
+  const addressed = [...new Set([...mentioned, ...spokenTo])].filter((domain) => domain !== viewer.domain)
+  const alone = !fixedAudience && audience === 'self'
+  const asks = agents === 'ask' && (alone || addressed.length === 0) ? '' : agents
+  const typing = mention && mention.typed.toLowerCase()
+  const askable = addressed.filter((domain) => domain !== typing)
+  const answers = useQueries({
+    queries: askable.map((domain) => ({
+      queryKey: ['person', 'details', domain],
+      queryFn: () => call<PersonProfile>('person_details', { domain }),
+      enabled: !alone && (asks === 'ask' || !!chat || focused || mentioned.length > 0),
+      staleTime: 60_000,
+      retry: false,
+      select: (profile: PersonProfile) => profile.agent_answers,
+    })),
+  })
+  const silent = asks === 'ask' ? askable.filter((_, i) => answers[i].data === false) : []
+  const canAsk = !alone && (asks === 'ask' || answers.some((q) => q.data))
+  const toggleAgents = (value: 'ask' | 'none') => {
+    // What holds already need not be said again.
+    setAgents(asks === value || chat?.standing === value ? '' : value)
+    focusInput()
+  }
 
   const addFiles = async (files: FileList | File[]) => {
     setError('')
@@ -335,7 +380,7 @@ function ComposerForm({ draftKey, replyTo, group: fixedGroup, groups: choices, e
   const suggestedLinks = useMemo(() => extractLinks(content).filter((u) => !shownQuotes.includes(u)), [content, shownQuotes])
 
   const uploading = attached.some((a) => a.uploading)
-  const empty = !content.trim() && attached.length === 0 && !(withTitle && title.trim())
+  const empty = (!content.trim() || (!edit && content.trim() === original.content.trim())) && attached.length === 0 && !(withTitle && title.trim())
   const audienceIncomplete =
     !fixedAudience && ((audience === 'direct' && parseDomains(to).length === 0) || (audience === 'group' && !audienceGroup))
 
@@ -354,6 +399,7 @@ function ComposerForm({ draftKey, replyTo, group: fixedGroup, groups: choices, e
     assisted,
     location,
     warning,
+    agents,
     collections,
   }
   const unchanged = edit ? JSON.stringify(draft) === JSON.stringify(original) : empty && quotes.length === 0
@@ -374,8 +420,10 @@ function ComposerForm({ draftKey, replyTo, group: fixedGroup, groups: choices, e
     setAssisted(null)
     setLocation(null)
     setWarning('')
+    setAgents('')
     setCollections([])
-    setFocused(false)
+    if (chat) focusInput()
+    else setFocused(false)
   }
 
   const discard = () => {
@@ -384,6 +432,8 @@ function ComposerForm({ draftKey, replyTo, group: fixedGroup, groups: choices, e
     setTo(original.to)
     setAudienceGroup(original.audienceGroup)
     setChosenGroup(original.chosenGroup)
+    setContent(original.content)
+    setAgents(original.agents ?? '')
     setError('')
   }
 
@@ -407,8 +457,9 @@ function ComposerForm({ draftKey, replyTo, group: fixedGroup, groups: choices, e
           quotes: shownQuotes,
           assisted: assisted !== null,
           assisted_by: assisted ?? '',
-          location: location ?? { label: '' },
+          location: location ?? {},
           warning,
+          agents: asks,
           ...(fixedAudience ? {} : { audience, to: parseDomains(to), audience_group: audienceGroup }),
         })
       } else {
@@ -425,6 +476,7 @@ function ComposerForm({ draftKey, replyTo, group: fixedGroup, groups: choices, e
           assisted_by: assisted || undefined,
           location: location ?? undefined,
           warning: warning || undefined,
+          agents: asks || undefined,
           collections: collections.length > 0 ? collections.map((c) => c.url) : undefined,
           ...(fixedAudience ? {} : { audience, to: parseDomains(to), audience_group: audienceGroup || undefined }),
         })
@@ -441,13 +493,13 @@ function ComposerForm({ draftKey, replyTo, group: fixedGroup, groups: choices, e
   }
 
   const expanded = focused || !empty || !!edit
-  const rows = expanded && !compact ? 2 : 1
+  const rows = expanded && !compact && !chat ? 2 : 1
   useEffect(() => {
     const el = textarea.current
     if (!el) return
     el.style.height = 'auto'
-    el.style.height = Math.min(el.scrollHeight, 480) + 'px'
-  }, [content, rows])
+    el.style.height = Math.min(el.scrollHeight, chat ? 240 : 480) + 'px'
+  }, [content, rows, chat])
 
   const groupPicker = choices && choices.length > 1 && (
     <span className="relative inline-flex">
@@ -466,6 +518,12 @@ function ComposerForm({ draftKey, replyTo, group: fixedGroup, groups: choices, e
       <ChevronDown className="pointer-events-none absolute top-2.5 right-3 size-3.5 text-accent" />
     </span>
   )
+  const standing = asks || chat?.standing
+  const offersAsking = !chat && !target && canAsk && mentioned.length > 0
+  const agentItems = [
+    canAsk && { label: t.ask.theirs, icon: <Bot />, checked: standing === 'ask', onSelect: () => toggleAgents('ask') },
+    { label: t.ask.none, icon: <BotOff />, checked: standing === 'none', onSelect: () => toggleAgents('none') },
+  ]
   const audienceGroupName = joined.find((g) => g.url === audienceGroup)?.name
 
   return (
@@ -477,7 +535,7 @@ function ComposerForm({ draftKey, replyTo, group: fixedGroup, groups: choices, e
         if (event.dataTransfer.files.length) addFiles(event.dataTransfer.files)
       }}
     >
-      {!compact && !edit && <Avatar person={viewer.profile} size={replyTo ? 32 : 40} />}
+      {!compact && !edit && !chat && <Avatar person={viewer.profile} size={replyTo ? 32 : 40} />}
       <div className="min-w-0 flex-1">
         {replyTo && asQuote && (
           <div className="mb-1 flex items-start gap-1.5 text-[13px] text-muted">
@@ -624,6 +682,30 @@ function ComposerForm({ draftKey, replyTo, group: fixedGroup, groups: choices, e
           </div>
         )}
 
+        {/* Someone who replies wants to talk to the person: there it is among the further options. */}
+        {offersAsking && (
+          <div className="mt-2 flex">
+            <button
+              type="button"
+              aria-pressed={asks === 'ask'}
+              onClick={() => toggleAgents('ask')}
+              className={cx(
+                'inline-flex h-7 max-w-full items-center gap-1.5 rounded-full border px-2.5 text-[13px] transition-colors',
+                asks === 'ask' ? 'border-accent/40 bg-accent-soft text-accent' : 'border-line text-muted hover:bg-sunken hover:text-ink',
+              )}
+            >
+              <Bot className="size-3.5 shrink-0" />
+              <span className="truncate">{t.ask.theirs}</span>
+              {asks === 'ask' && <Check className="size-3.5 shrink-0" />}
+            </button>
+          </div>
+        )}
+        {(asks === 'none' || (asks === 'ask' && !offersAsking)) && (
+          <Mark icon={asks === 'none' ? <BotOff /> : <Bot />} onRemove={() => setAgents('')}>
+            {asks === 'none' ? t.ask.none : t.ask.theirs}
+          </Mark>
+        )}
+        {silent.length > 0 && <p className="mt-1.5 text-[13px] text-muted">{t.ask.silent(t.common.list(silent))}</p>}
         {warning && (
           <Mark icon={<TriangleAlert />} onEdit={() => setAddingWarning(true)} onRemove={() => setWarning('')}>
             {warningLabel(warning)}
@@ -631,7 +713,7 @@ function ComposerForm({ draftKey, replyTo, group: fixedGroup, groups: choices, e
         )}
         {location && (
           <Mark icon={<MapPin />} onEdit={() => setLocating(true)} onRemove={() => setLocation(null)}>
-            {location.label}
+            {placeName(location)}
           </Mark>
         )}
         {assisted !== null && (
@@ -663,7 +745,17 @@ function ComposerForm({ draftKey, replyTo, group: fixedGroup, groups: choices, e
             <IconButton label={t.composer.addMedia} onClick={() => fileInput.current?.click()} className="-ml-2 text-accent">
               <ImagePlus className="size-4.5" />
             </IconButton>
-            {replyTo ? (
+            {chat && (
+              <Menu
+                label={t.ask.whoReplies}
+                align="start"
+                className={standing === 'ask' ? 'bg-accent-soft text-accent' : 'text-accent'}
+                items={agentItems}
+              >
+                {standing === 'none' ? <BotOff className="size-4.5" /> : <Bot className="size-4.5" />}
+              </Menu>
+            )}
+            {replyTo && !chat ? (
               <IconButton
                 label={asQuote ? t.composer.backToReply : t.composer.quoteInstead}
                 aria-pressed={asQuote}
@@ -693,7 +785,8 @@ function ComposerForm({ draftKey, replyTo, group: fixedGroup, groups: choices, e
               items={[
                 { label: t.warning.label, icon: <TriangleAlert />, checked: !!warning, onSelect: () => setAddingWarning(true) },
                 { label: t.location.label, icon: <MapPin />, checked: !!location, onSelect: () => setLocating(true) },
-                { label: t.assisted.label, icon: <Bot />, checked: assisted !== null, onSelect: () => setMarkingAssisted(true) },
+                ...(chat ? [] : agentItems),
+                { label: t.assisted.title, icon: <Bot />, checked: assisted !== null, onSelect: () => setMarkingAssisted(true) },
                 !edit && { label: t.collections.addTo, icon: <GalleryHorizontalEnd />, checked: collections.length > 0, onSelect: () => setCollecting(true) },
                 // Where there is a Cancel button, it does this.
                 !onCancel && !unchanged && !busy && { label: t.composer.clearDraft, icon: <Trash2 />, danger: true, onSelect: discard },
@@ -705,7 +798,8 @@ function ComposerForm({ draftKey, replyTo, group: fixedGroup, groups: choices, e
             {fixedAudience ? (
               <span className="ml-1 inline-flex items-center gap-1.5 text-[13px] text-muted">
                 {replyTo ? (
-                  replyTo.visibility === 'restricted' && (
+                  replyTo.visibility === 'restricted' &&
+                  !chat && (
                     <>
                       <Lock className="size-3.5" /> {t.composer.sameAudience}
                     </>
@@ -723,7 +817,13 @@ function ComposerForm({ draftKey, replyTo, group: fixedGroup, groups: choices, e
                 className="ml-1 inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-medium text-accent transition-colors hover:bg-accent-soft"
               >
                 <AudienceIcon kind={audience} />
-                {audience === 'group' && audienceGroupName ? t.audience.membersOf(audienceGroupName) : t.audience[audience]}
+                <span className="max-w-48 truncate">
+                  {audience === 'group' && audienceGroupName
+                    ? t.audience.membersOf(audienceGroupName)
+                    : audience === 'direct' && parseDomains(to).length > 0
+                      ? t.audience.onlyDirect(parseDomains(to))
+                      : t.audience[audience]}
+                </span>
               </button>
             )}
 
@@ -735,7 +835,7 @@ function ComposerForm({ draftKey, replyTo, group: fixedGroup, groups: choices, e
                 </Button>
               )}
               <Button size="sm" variant="primary" busy={busy} disabled={empty || uploading || audienceIncomplete} onClick={submit}>
-                {edit ? t.common.save : replyTo && !asQuote ? t.composer.reply : t.composer.post}
+                {edit ? t.common.save : chat ? t.chat.send : replyTo && !asQuote ? t.composer.reply : t.composer.post}
               </Button>
             </div>
           </div>
@@ -745,7 +845,7 @@ function ComposerForm({ draftKey, replyTo, group: fixedGroup, groups: choices, e
         <div className="flex shrink-0 items-center gap-2">
           {groupPicker && <span className="flex max-sm:hidden">{groupPicker}</span>}
           <Button variant="primary" onClick={() => textarea.current?.focus()}>
-            {replyTo ? t.composer.reply : t.composer.post}
+            {chat ? t.chat.send : replyTo ? t.composer.reply : t.composer.post}
           </Button>
         </div>
       )}
@@ -760,6 +860,7 @@ function ComposerForm({ draftKey, replyTo, group: fixedGroup, groups: choices, e
             { value: 'following', label: t.audience.following, hint: t.audience.followingHint },
             { value: 'direct', label: t.audience.direct, hint: t.audience.directHint },
             { value: 'group', label: t.audience.group, hint: t.audience.groupHint },
+            { value: 'self', label: t.audience.self, hint: t.audience.selfHint },
           ]}
         />
         {audience === 'direct' && (
@@ -860,11 +961,11 @@ function ComposerForm({ draftKey, replyTo, group: fixedGroup, groups: choices, e
 }
 
 // Something set in a dialog, below the text: opens the dialog again, or is removed.
-function Mark({ icon, removeLabel = t.common.remove, onEdit, onRemove, children }: { icon: ReactNode; removeLabel?: string; onEdit: () => void; onRemove: () => void; children: ReactNode }) {
+function Mark({ icon, removeLabel = t.common.remove, onEdit, onRemove, children }: { icon: ReactNode; removeLabel?: string; onEdit?: () => void; onRemove: () => void; children: ReactNode }) {
   return (
     <div className="mt-2 flex">
       <span className="inline-flex max-w-full items-center gap-1 rounded-full bg-sunken py-0.5 pr-0.5 pl-2.5 text-[13px] text-muted">
-        <button type="button" onClick={onEdit} className="inline-flex min-w-0 items-center gap-1.5 hover:text-ink [&_svg]:size-3.5 [&_svg]:shrink-0">
+        <button type="button" onClick={onEdit} disabled={!onEdit} className="inline-flex min-w-0 items-center gap-1.5 enabled:hover:text-ink [&_svg]:size-3.5 [&_svg]:shrink-0">
           {icon}
           <span className="truncate">{children}</span>
         </button>
@@ -937,7 +1038,7 @@ function LocationDialog({ value, onClose, onSave }: { value: PostLocation | null
   const [asking, setAsking] = useState(false)
   const [error, setError] = useState('')
   const typed = label.trim()
-  const save = () => typed && onSave({ label: typed, ...position })
+  const save = () => (typed || position) && onSave({ label: typed || undefined, ...position })
   const locate = () => {
     setAsking(true)
     setError('')
@@ -1003,7 +1104,7 @@ function LocationDialog({ value, onClose, onSave }: { value: PostLocation | null
         )}
         <span className="flex-1" />
         <Button onClick={onClose}>{t.common.cancel}</Button>
-        <Button variant="primary" disabled={!typed} onClick={save}>
+        <Button variant="primary" disabled={!typed && !position} onClick={save}>
           {t.common.done}
         </Button>
       </div>
@@ -1082,7 +1183,7 @@ function AssistedDialog({ value, onClose, onSave }: { value: string | null; onCl
   const [name, setName] = useState(value ?? localStorage.getItem(assistedByKey) ?? '')
   const save = () => onSave(name.trim().replace(/\s+/g, ' '))
   return (
-    <Dialog open onClose={onClose} title={t.assisted.label}>
+    <Dialog open onClose={onClose} title={t.assisted.title}>
       <p className="mb-4 text-sm text-soft">{t.assisted.hint}</p>
       <Field label={t.assisted.name} hint={t.assisted.optional}>
         <Input

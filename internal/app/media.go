@@ -113,7 +113,8 @@ type MediaFile struct {
 
 // OpenMedia resolves "/media/{name}". Files in use are served to whoever has
 // the address, which cannot be guessed, whatever the audience of the item they
-// belong to. Uploads not posted yet, and those of deleted items, are the owner's alone.
+// belong to. Uploads not posted yet, and those of deleted items and of items for
+// the owner alone, are served to nobody else.
 func (a *App) OpenMedia(ctx context.Context, name string, owner bool) (*MediaFile, error) {
 	id, ext, ok := strings.Cut(name, ".")
 	if !ok || strings.ContainsAny(name, "/\\") {
@@ -130,7 +131,8 @@ func (a *App) OpenMedia(ctx context.Context, name string, owner bool) (*MediaFil
 	var inUse bool
 	err := a.db.QueryRowContext(ctx, `
 		SELECT mime, ext, width, height, public OR EXISTS (
-			SELECT 1 FROM item_media im JOIN items i ON i.id = im.item_id WHERE im.media_id = media.id AND i.deleted_at IS NULL)
+			SELECT 1 FROM item_media im JOIN items i ON i.id = im.item_id
+			WHERE im.media_id = media.id AND i.deleted_at IS NULL AND i.audience <> 'self')
 		FROM media WHERE id = ?`, id).Scan(&mime, &storedExt, &width, &height, &inUse)
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && (storedExt != ext || (!inUse && !owner))) {
 		return nil, ErrNotFound

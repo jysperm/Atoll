@@ -1,6 +1,6 @@
 # Atoll Protocol
 
-This document specifies how Atoll instances talk to each other. It is what a third-party implementation needs to interoperate. The API between an instance and its owner's clients (web, MCP) is not part of it; see `API.md`.
+This document specifies how Atoll instances communicate with each other. It covers what a third-party implementation needs to interoperate. The API between an instance and its owner's clients (web, MCP) is not part of it; see `API.md`.
 
 This is version **5** of the protocol. The design it builds on is in `DESIGN.md`.
 
@@ -54,7 +54,7 @@ A domain can point to another one in two independent ways.
 **`redirect_to`**: use the other domain instead of this one. It applies at the moment a person looks up or adds a domain, for example to follow it or to invite it to a group. The client then continues with the other domain as if that had been entered, and the redirecting domain is not recorded anywhere.
 
 - A domain that does nothing else needs no instance. A static file is enough, and it may leave out `domain`: `{ "atoll": 5, "redirect_to": "alice.example" }`
-- Redirects can be chained. A client gives up after a few (Atoll follows five).
+- Redirects can be chained. A client limits how many it follows (Atoll: five).
 - It does not affect those who already follow the redirecting domain, nor signatures, item ids or group membership.
 
 **`moved_to`**: the owner now publishes from the other domain. It is a notice for people who follow this one: their instances show it and offer to follow the new domain.
@@ -66,8 +66,8 @@ The new domain confirms the move by listing the old one in `moved_from` of its o
 { "atoll": 5, "domain": "alice.example", "name": "Alice", "moved_from": ["old.example"] }
 ```
 
-- A move that is not confirmed is ignored. Otherwise a domain could send its followers to someone who has nothing to do with it.
-- Either side takes the move back by removing its part.
+- A move that is not confirmed is ignored. Otherwise a domain could direct its followers to an unrelated domain.
+- Either side revokes the move by removing its part.
 - The old domain stays valid. Its profile and items are shown as before, and its feed is still pulled.
 - Nothing is transferred. Follows, group memberships and content stay with the old domain, and each follower decides whether to follow the new one.
 
@@ -196,8 +196,9 @@ Members of an item's `_atoll`, all optional:
 - `replies`: the replies and reactions to the item. See Reply Lists.
 - `disclosed`: `true` on a reaction that is public. See Reactions.
 - `assisted`: the author marks the item as published with the help of AI or automation. An object, whose optional `by` names the tool or model as the author wants readers to see it: plain text on one line, such as `{ "by": "Claude Opus 5.5" }`. `{}` is the mark without a name. Ignored on items that are not listed, such as reactions and follows.
-- `location`: where the item is from or about, such as `{ "label": "Kamakura, Japan", "latitude": 35.3192, "longitude": 139.5467 }`. `label` is plain text in the author's words, not necessarily the name of a place. The coordinates, in WGS 84, are optional.
+- `location`: where the item is from or about, such as `{ "label": "Kamakura, Japan", "latitude": 35.3192, "longitude": 139.5467 }`. `label` is plain text in the author's words, not necessarily the name of a place. `latitude` and `longitude` are in degrees (WGS 84) and always appear together. At least one of `label` and the coordinates is present.
 - `warning`: what the author warns of before the content is shown: `spoiler`, `nudity`, `violence`, `sensitive`, or any other plain text, shown as it is. Readers see the content only when they ask for it.
+- `agents`: whether the author wants automatic answers from other people's agents: `ask` or `none`. See Agents.
 - `deleted`: `true` when the item has been deleted. See Deletion.
 
 Defined `rel` values:
@@ -238,8 +239,8 @@ A reaction is an item whose `type` is `reaction`, whose `content_text` is a sing
 - An author has at most one reaction per target, and none on their own items. Changing the emoji or its visibility edits the item; taking the reaction back removes it.
 - Without `disclosed`, a reaction is private: its audience is the target's author alone, who does not pass on that it exists.
 - `disclosed: true` makes it public, within the target's own audience. For a public target the reaction is a public item, and for a target in a group it is posted in that group. When the target is restricted in another way, only its author knows who may see it: the reaction's audience stays the author, whose instance passes it on through the reply list. Such a reaction is in no feed but the one served to that author. When it is asked for by `id`, however, it is served to anyone: the id cannot be guessed, so whoever has it got it from a reply list, and can check the entry this way.
-- A reaction that was taken back leaves no marker, since it has no content to speak of. It is gone from the feed, and asking for it by `id` returns `404`. The target's author learns of it through Webmention and takes it off the reply list.
-- A subscriber that finds a public reaction in a feed can fetch the target from its author and show it to its owner. This takes the place of a repost. Since nothing in the feed says that a reaction was taken back, the subscriber asks for the reaction by `id` again when its owner looks at the target, and forgets it on a `404`.
+- A removed reaction leaves no marker. It no longer appears in the feed, and requesting it by `id` returns `404`. The target's author learns of it through Webmention and takes it off the reply list.
+- A subscriber that finds a public reaction in a feed can fetch the target from its author and show it to its owner. This takes the place of a repost. Since the feed does not indicate that a reaction was removed, the subscriber requests the reaction by `id` again when its owner views the target, and discards its copy on a `404`.
 - Other emoji than the ones an implementation offers are valid.
 
 ### Follows
@@ -260,7 +261,7 @@ A follow is a public item whose `type` is `follow`, with empty content and one `
 
 - It is in no feed and has no page. It is served by `id`, to anyone.
 - Unfollowing removes it. Like a reaction it leaves no marker: asking for it returns `404`, and the person followed learns of it through Webmention. Following again is a new item.
-- Someone who follows without wanting it known publishes no such item and sends no Webmention. They only pull the feed.
+- For a follow that is not disclosed, no such item is published and no Webmention is sent. The follower's instance only pulls the feed.
 
 `GET /followers.json` and `GET /following.json` list the follows of others that the owner's instance has recorded, and the owner's own:
 
@@ -280,6 +281,15 @@ A follow is a public item whose `type` is `follow`, with empty content and one `
 - In `/following.json`, `items` is optional. Without it the owner only says how many people they follow.
 - Both are the same for everyone, so requests need no signature.
 
+### Agents
+
+An agent can answer an item automatically on behalf of a person. The `agents` field of an item states whether its author wants such answers. An item without it is addressed to people. The value also applies to all replies below the item, until the same author sets another one further down.
+
+- `ask`: the author requests an answer from the agents of the people the item mentions or replies to. They are not required to answer.
+- `none`: the author wants the conversation to continue between people, without automatic answers from agents on either side.
+
+Whether a person's agent answers the requester is stated by `ask_agent` in `/profile.json`. See Profile.
+
 ### Reply Lists
 
 Wherever an item appears, in a feed or fetched by `id`, its author's instance lists the replies and reactions to it that it has recorded (see Notification):
@@ -294,7 +304,7 @@ Wherever an item appears, in a feed or fetched by `id`, its author's instance li
 ```
 
 - The list holds links only, except that a reaction also has its `emoji`. Readers fetch each reply from its own domain.
-- The list is complete for the requester, and replaces any earlier one. Numbers are not sent: readers count the entries. They count one reaction per domain. The list is what the author says: a reader that wants to be sure fetches the reaction from its own domain.
+- The list is complete for the requester, and replaces any earlier one. Numbers are not sent: readers count the entries. They count one reaction per domain. The list is a claim by the author's instance: to verify a reaction, a reader fetches it from its own domain.
 - An instance may cut off a very long list (Atoll lists 1000 entries per item).
 - A change to the list is not a change to the item, so `date_modified` stays. It does bring the item into responses to `since`.
 - The author can hide entries.
@@ -363,7 +373,7 @@ A feed never reveals that something was withheld. A requester asking for a group
 
 A subscriber asks for what is new with `since={time}`, and decides itself how far back to ask. The response holds the items for which any of these happened at or after that time:
 
-- The item was published, edited or deleted. Deleted items appear as markers, except for reactions and follows, which are just gone. This is the time of the change on the author's instance, not `date_published`: history imported today is new today.
+- The item was published, edited or deleted. Deleted items appear as markers, except for reactions and follows, which leave none. This is the time of the change on the author's instance, not `date_published`: imported history counts as new at the time of the import.
 - The item's reply list changed: there is a new reply or public reaction, or one is gone.
 - The requester gained access to the item: the author followed them, or the author's instance learned that they are a member of the group. Someone who gains access therefore receives earlier items too.
 
@@ -397,7 +407,7 @@ A Webmention carries only the two URLs. It says that `source` refers to `target`
 - If the check passes, the receiver records the reference: a reply or reaction under the target item, a mention for its owner, a follow, an invitation, or a join or leave. A follow that is restricted is ignored, since the list of followers is public.
 - If the item is deleted, no longer refers to `target`, or is answered with the instance's own `404` (see Paths), the receiver removes the reply, reaction, mention or follow it recorded.
 
-A Webmention can get lost, for example while the receiver is down for long. The receiver may therefore verify what it recorded again at any time. Atoll does so for the replies and reactions to an item when its author opens it, and for the followers when the owner looks at them, for each at most once every five minutes.
+A Webmention can be lost, for example during a long outage of the receiver. The receiver may therefore verify what it recorded again at any time. Atoll does so for the replies and reactions to an item when its author opens it, and for the followers when the owner views them, for each at most once every five minutes.
 
 ### Outside Atoll
 
@@ -468,8 +478,8 @@ A person learns they have been added or removed from the member list itself.
 
 - Without `groups` the owner does not show their groups; an empty list means that none of them is public.
 - It is the same for everyone, so requests need no signature and private groups are never in it. The private groups a reader shares with the owner are for the reader's instance to add: it knows them from their member lists. It does so only when `groups` is present.
-- It holds URLs only: what a group is called is in its document.
-- That the owner is in a group is their own word. Readers can check it against `members` in the group document, which is missing when the group keeps its list to members.
+- It holds URLs only. The name of a group is in its document.
+- Membership in this list is self-declared. Readers can verify it against `members` in the group document, which is missing when the group keeps its list to members.
 
 ### Group Content
 
@@ -504,7 +514,7 @@ A collection is a selection of the owner's own items, shown together. It has no 
 
 `GET /collections/{id}.json` returns the items as a JSON Feed, in the order the owner chose, which need not be by time. Its `title` is the name, and the entry above is in `_atoll.collection`. Further pages are in `next_url`, on the same address.
 
-Items read from a collection are not part of the author's feed for the reader: they do not enter a timeline by being looked at.
+Items read from a collection are not part of the author's feed for the reader: reading a collection does not add them to a timeline.
 
 ## Profile
 
@@ -528,7 +538,8 @@ Items read from a collection are not part of the author's feed for the reader: t
     { "field": "link", "value": "https://github.com/alice" },
     { "field": "link", "value": "mailto:alice@example.com" },
     { "field": "x-favourite-crag", "label": "Favourite crag", "value": "Sintra, Portugal" }
-  ]
+  ],
+  "ask_agent": { "note": "Usually answers within minutes." }
 }
 ```
 
@@ -536,6 +547,7 @@ Items read from a collection are not part of the author's feed for the reader: t
 - Each detail has an audience of its own, as an item has (see Access Rules). The response holds the details the requester may see, and `visibility` is as for an item.
 - Values are free text, except: `gender` is `male`, `female` or any other text, shown as it is; `birthday` is a year, a month and day (`--05-14`) or a date; `timezone` is a name from the IANA time zone database; `language` is a BCP 47 tag; `link` is a URL.
 - Fields that start with `x-`, followed by lowercase letters, digits and `-`, are free for anyone to use and will never be defined here. Such a detail carries a `label`, shown as its name. Other unknown fields are ignored.
+- `ask_agent` is present when the owner's agent answers questions from the requester (see Agents). Its optional `note` is a single line of plain text in which the owner describes the agent.
 
 ## Discovery
 
@@ -550,5 +562,5 @@ Instances can keep an index of public items together, through which anyone finds
 ## Versions and Extensions
 
 - The protocol version goes up by one with every change that noticeably affects older implementations or requires telling versions apart. It has nothing to do with the version of Atoll, the program.
-- An older implementation makes the best of what a newer one sends, whatever its version: it ignores the members and `rel` values it does not know, and treats unknown types and visibilities as described under Items.
-- A newer implementation knows what older versions can do, so incompatibility is for it to deal with. Where it cannot work with an older instance, it tells its own user.
+- An older implementation accepts what a newer one sends, whatever its version: it ignores the members and `rel` values it does not know, and treats unknown types and visibilities as described under Items.
+- A newer implementation knows what older versions can do, so it is responsible for handling incompatibility. Where it cannot work with an older instance, it tells its own user.

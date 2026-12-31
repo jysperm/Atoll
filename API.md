@@ -140,7 +140,8 @@ interface Post {
   assisted_by?: string    // what helped, as the author named it
   warning?: string        // spoiler, nudity, violence, sensitive or the author's own words: show this
                           // instead of the content until the reader asks for it
-  location?: { label: string, latitude?: number, longitude?: number }   // both coordinates or neither
+  location?: { label?: string, latitude?: number, longitude?: number }  // at least a label or both coordinates
+  agents?: 'ask' | 'none' // whether its author wants answers from agents. See "Agents" in PROTOCOL.md
   published_at: string
   modified_at?: string
   deleted?: boolean       // the post is gone and its content empty
@@ -157,7 +158,7 @@ interface Post {
 }
 
 interface Audience {
-  kind: 'public' | 'following' | 'direct' | 'group'
+  kind: 'public' | 'following' | 'direct' | 'group' | 'self'   // self: nobody but the owner
   to?: string[]           // domains, for direct
   group?: string          // the group's URL, for group
 }
@@ -254,6 +255,7 @@ interface Thread {
   post: Post
   ancestors?: Post[]      // what it replies to, outermost first
   replies: ThreadReply[]
+  private_conversation?: boolean   // it belongs to one
 }
 
 interface ThreadReply {
@@ -266,6 +268,29 @@ interface ThreadReply {
   more?: number           // how many further ones; post_get on this reply returns them
   mention_id?: number     // own posts: for mention_moderate
   status?: 'visible' | 'hidden' | 'pending'   // own posts
+}
+
+// The whole conversation that a post belongs to.
+interface Conversation {
+  url: string             // its first post
+  with: Person[]          // the others in it
+  posts: Post[]           // oldest first; the reply ref of each says what it answers
+  earlier?: boolean       // only the latest 500 are given
+  drafts?: AgentDraft[]   // see Agents
+  reviewed?: {            // earlier answers by an agent that the owner did not send as they were
+    url: string           // the post it was to answer
+    proposed: string
+    outcome: 'changed' | 'discarded'
+  }[]
+}
+
+interface ConversationSummary {
+  url: string
+  with: Person[]
+  last: Post
+  posts: number
+  unread?: boolean
+  draft?: boolean         // an agent's answer in it waits for review
 }
 ```
 
@@ -408,6 +433,7 @@ interface Notification {
   actor: Person           // who caused it
   reactors?: Reactor[]    // for reaction
   post?: Post             // what the actor wrote
+  agents?: 'ask' | 'none' // for reply and mention: it asks the owner's agent, or wants the owner to answer in person
   target?: Post           // the owner's post it is about
   url?: string            // for outside_mention
   group?: { url: string, name?: string, icon?: string }
@@ -426,6 +452,7 @@ interface Notification {
 | `join_request`, `member_joined`, `member_left` | Something changed in a group the owner runs |
 | `moved` | Someone the owner follows now publishes from another domain |
 | `outside_mention` | A page outside Atoll mentions the owner's post and waits for approval |
+| `agent_draft` | What an agent would answer to `post` waits for the owner's review. See Agents |
 
 ### Insights
 
@@ -493,6 +520,9 @@ In the tables, `?` marks optional input. Operations without a result answer `{ "
 | `timeline_get` | `view?`, `scope?`, `group?`, `since?`, `new?`, `before?`, `limit?` | `Timeline` |
 | `timeline_refresh` | | |
 | `post_get` | `url` | `Thread` |
+| `conversation_get` | `url` of any post in it | `Conversation` |
+| `conversation_list` | `before?`, `limit?` | `conversations`: `ConversationSummary[]`, the last active first, `next?` |
+| `search` | `query`, `scope?`, `from?`, `since?`, `before?`, `limit?` | `PostList` |
 | `post_list` | `only?`, `before?`, `limit?` | `PostList` of the owner's own posts |
 | `person_posts` | `domain`, `groups?`, `before?`, `limit?` | `PostList` |
 | `group_posts` | `url?`, `before?`, `limit?` | `PostList`; of all groups the owner is in without `url` |
@@ -503,6 +533,8 @@ In the tables, `?` marks optional input. Operations without a result answer `{ "
 - `since`: only posts published after this time.
 - `new`: only posts by others that came in or changed since an agent last went through the timeline.
 - `only`: `posts` (no replies) or `replies`, both outside groups, or `groups` for everything posted in groups. All of them without it.
+- `search` finds posts that contain all words of `query`, including as parts of longer words, among all posts the instance holds. `scope` is `all`, the default, or `own`; `from` is a domain.
+- `conversation_get` marks what is in the conversation as read, unless an agent calls it. `conversation_list` has the private conversations: those that started with a post by the owner for certain people, or with a restricted one of someone else that mentions the owner or that they replied to.
 - `groups`: `true` lists what the person posted in the groups the owner is in too, instead of what they posted outside groups.
 
 `timeline_refresh` pulls all followed feeds and groups now. Apart from that, the instance updates by itself what is being looked at, waiting at most a moment or finishing in the background, so a later call can return newer content.
@@ -511,8 +543,8 @@ In the tables, `?` marks optional input. Operations without a result answer `{ "
 
 | Operation | Input | Result |
 |---|---|---|
-| `post_create` | `content?`, `type?`, `title?`, `media?`, `alts?`, `refs?`, `audience?`, `to?`, `audience_group?`, `group?`, `published_at?`, `assisted?`, `assisted_by?`, `location?`, `warning?`, `collections?` | `Post` |
-| `post_update` | `url`, `content?`, `type?`, `title?`, `media?`, `alts?`, `quotes?`, `audience?`, `to?`, `audience_group?`, `assisted?`, `assisted_by?`, `location?`, `warning?` | `Post` |
+| `post_create` | `content?`, `type?`, `title?`, `media?`, `alts?`, `refs?`, `audience?`, `to?`, `audience_group?`, `group?`, `published_at?`, `assisted?`, `assisted_by?`, `location?`, `warning?`, `agents?`, `collections?` | `Post` |
+| `post_update` | `url`, `content?`, `type?`, `title?`, `media?`, `alts?`, `quotes?`, `audience?`, `to?`, `audience_group?`, `assisted?`, `assisted_by?`, `location?`, `warning?`, `agents?` | `Post` |
 | `quote_preview` | `url` | `Quote`, resolving an Atoll post or web page card before publishing |
 | `post_delete` | `url` | |
 | `react` | `url`, `emoji`, `public?` | `reaction?`: `emoji`, `public` |
@@ -525,13 +557,15 @@ In the tables, `?` marks optional input. Operations without a result answer `{ "
 - `collections`: URLs of the owner's collections to add the post to.
 - `published_at`: when it was originally written, for importing old content.
 - `assisted`: marks the post as published with the help of AI or automation. `assisted_by` names the tool or model, plain text of at most 64 characters, and adds the mark by itself. In an update, `assisted: false` removes the mark and the name.
-- `location`: where the post is from or about: a `label` of at most 100 characters, and optionally `latitude` and `longitude`. In an update it replaces the whole location, and `{ "label": "" }` removes it.
+- `location`: where the post is from or about: a `label` of at most 100 characters, a pair of `latitude` and `longitude`, or both. In an update it replaces the whole location, and `{}` removes it.
 - `warning`: `spoiler`, `nudity`, `violence`, `sensitive` or other plain text of at most 100 characters. In an update, `""` removes it.
+- `agents`: `ask`, which needs someone the post mentions or replies to, or `none`. In an update, `""` removes it.
 - `audience`: who can see the post:
   - `public`, the default
   - `following`: the people the owner follows
   - `direct`: the domains in `to`
   - `group`: the members of the group whose URL is in `audience_group`, without posting in the group
+  - `self`: nobody but the owner
 - `group`: URL of a group to post in. Whoever can read the group can then see the post, and `audience` is ignored.
 
 **Replies** are posts with a ref:
@@ -577,7 +611,7 @@ It stores a file from the web address in `url`, or a small one given in `data` a
 | `profile_details_get` | | `details`: `Detail[]` |
 | `profile_details_set` | `details`: `Detail[]` | `details`: `Detail[]` |
 | `person_lookup` | `domain` | `Connection` |
-| `person_details` | `domain` | `details`: `PersonDetail[]` |
+| `person_details` | `domain` | `details`: `PersonDetail[]`, `agent_answers`: whether their agent answers the owner, `agent_note?` |
 | `follow` | `domain`, `silent?` | `Connection` |
 | `unfollow` | `domain` | |
 | `following_list` | | `people`: `Connection[]` |
@@ -665,7 +699,7 @@ A subscription goes with the session or agent that added it and ends with it, or
 
 | Category | `kind` | Default |
 |---|---|---|
-| `replies` | `reply`, `quote`, `mention` | `everyone` |
+| `replies` | `reply`, `quote`, `mention`, `agent_draft` | `everyone` |
 | `reactions` | `reaction` | `following` |
 | `follows` | `follow`, `moved` | `everyone` |
 | `groups` | `invite`, `join_request`, `member_joined`, `member_left`, `group_joined` | `everyone` |
@@ -688,7 +722,8 @@ interface PushMessage {
   url?: string            // for outside_mention
   group?: { url: string, name?: string }
   moved_to?: string       // for moved
-  excerpt?: string        // of post or, without one, of target; plain text
+  excerpt?: string        // of post, of the answer for agent_draft, or else of target; plain text
+  agents?: 'ask' | 'none' // what the post says about agents; ask only when it asks the owner's
   warning?: string        // instead of the excerpt, when that post has a warning and no title
   unread: number          // for the badge
 }
@@ -701,7 +736,7 @@ An agent comes by when its owner or its own schedule makes it. `check_in` tells 
 | Operation | Input | Result |
 |---|---|---|
 | `check_in` | | `CheckIn` |
-| `check_in_done` | `as_of?`, `timeline?`, `feedback?` | |
+| `check_in_done` | `as_of?`, `timeline?`, `feedback?`, `left?` | |
 | `memory_set` | `text`, `version` | `Memory` |
 | `languages_set` | `languages` | `ReadLanguages` |
 
@@ -716,6 +751,9 @@ interface CheckIn {
     reviewed_until?: string
     owner_seen?: string     // when the owner last looked at the timeline
   }
+  for_you: (Post & {        // only for agents: posts that wait for them, the oldest first
+    why: 'asked' | 'answered'   // its author asked the owner's agent, or answers what an agent wrote
+  })[]
 }
 
 interface ReadLanguages {
@@ -738,9 +776,41 @@ interface Feedback {
 }
 ```
 
-- `as_of`: the `now` of the `check_in`, so that what came in since is not taken for handled. `timeline` is `true` when the agent went through what was new; `feedback` are ids of feedback taken in.
+- `as_of`: the `now` of the `check_in`, so that anything newer is not marked as handled. `timeline` is `true` when the agent went through what was new; `feedback` are ids of handled feedback, `left` URLs of posts in `for_you` that need no answer.
 - `memory_set` replaces the whole text. With a `version` other than the current one it answers `409`.
 - `languages_set` takes the languages of the interface: `en`, `zh-CN`, `zh-TW`, `ja`, `ko`, `th`, `es`, `pt-BR`, `fr`, `de`, `it` and `ru`.
+
+**Answers by agents.** Automatic answers by an agent are sent with `agent_reply`. Posts written by the owner, or by an agent on the owner's instruction, are sent with `post_create`.
+
+| Operation | Input | Result |
+|---|---|---|
+| `agent_reply` | `url`, `content`, `assisted_by?`, `review?` | `status`: `sent` or `review`, `post?` |
+| `agent_draft_list` | | `drafts`: `AgentDraft[]`, the oldest first |
+| `agent_draft_send` | `url`, `content?` | `Post` |
+| `agent_draft_discard` | `url` | |
+| `agent_settings_get` | | `AgentSettings` |
+| `agent_settings_set` | `answers?`, `unreviewed?`, `note?` | `AgentSettings` |
+
+```ts
+// An answer that waits for the owner's review.
+interface AgentDraft {
+  post: Post                // what it answers
+  content: string
+  html?: string
+  assisted_by?: string
+  created_at: string
+}
+
+// The audiences are as in Post, or of the kind nobody, the default; not self.
+interface AgentSettings {
+  answers: Audience         // who can ask; agents answer nobody else by themselves
+  unreviewed: Audience      // out of those, whose questions are answered without review
+  note?: string             // about the agent, shown to people who ask
+}
+```
+
+- `agent_reply` sends the answer when the author of the post is in both `answers` and `unreviewed`. Otherwise, and always with `review: true`, the answer waits for review. The response is `403` when the author is not in `answers`, unless the owner's side asked an agent in the same conversation; `403` when someone in the conversation wants answers from people only; and `409` when the owner has replied already. A new answer replaces a pending one to the same post.
+- `url` in the draft operations is that of the post it answers. `content` is the text to send instead. A reply by the owner to that post drops the draft.
 
 ### Curation
 
@@ -789,7 +859,7 @@ These operations serve visitors of the owner's website. They return only public 
 
 | Operation | Input | Result |
 |---|---|---|
-| `public_profile` | | `profile`: `Profile`, `details?`: `PersonDetail[]` (the public ones), `feed_url`, and the members of `FollowCounts` |
+| `public_profile` | | `profile`: `Profile`, `details?`: `PersonDetail[]` (the public ones), `feed_url`, `agent_answers` and `agent_note?` as in `person_details`, for everyone, and the members of `FollowCounts` |
 | `public_followers`, `public_following` | `before?` | `FollowList` |
 | `public_groups` | | `groups`: `Group[]` the owner shows |
 | `public_timeline` | `only?`, `before?`, `limit?` | `PostList`, without what is posted in groups |

@@ -64,6 +64,7 @@ var pushCategories = map[string]string{
 	"follow":   "follows", "moved": "follows",
 	"invite": "groups", "join_request": "groups", "member_joined": "groups", "member_left": "groups", "group_joined": "groups",
 	"outside_mention": pushOutside,
+	kindDraft:         "replies",
 }
 
 func (a *App) PushFilter(ctx context.Context) PushFilter {
@@ -310,6 +311,7 @@ type PushMessage struct {
 	URL      string    `json:"url,omitempty"`
 	Group    *GroupRef `json:"group,omitempty"`
 	MovedTo  string    `json:"moved_to,omitempty"`
+	Agents   string    `json:"agents,omitempty"`
 	Excerpt  string    `json:"excerpt,omitempty"`
 	Warning  string    `json:"warning,omitempty"`
 	Unread   int       `json:"unread"`
@@ -344,6 +346,14 @@ func (a *App) pushMessage(ctx context.Context, id int64, actor string) ([]byte, 
 	switch m.Kind {
 	case wire.RelReply, wire.RelQuote, wire.RelMention:
 		m.Post = source
+	case kindDraft:
+		m.Post, from = source, ""
+		if err := a.db.QueryRowContext(ctx, `SELECT draft FROM agent_answers WHERE item_url = ? AND outcome = ''`, source).Scan(&m.Excerpt); errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		} else if err != nil {
+			return nil, err
+		}
+		m.Excerpt = oneLine(a.PlainText(ctx, m.Excerpt))
 	case wire.RelReaction:
 		from = target
 		// Without one it was taken back.
@@ -380,6 +390,7 @@ func (a *App) pushMessage(ctx context.Context, id int64, actor string) ([]byte, 
 		if post == nil || post.Deleted {
 			return nil, nil
 		}
+		m.Agents = a.statedFor(ctx, post)
 		if m.Excerpt = post.Title; m.Excerpt == "" && post.Warning != "" {
 			m.Warning = post.Warning
 		} else if m.Excerpt == "" {

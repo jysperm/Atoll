@@ -24,6 +24,10 @@ export interface Sentences {
   aPage: string
   replied: With<'who'>
   mentioned: With<'who'>
+  // Instead of the two above, for posts that say so.
+  askedAgent: With<'who'>
+  wantsYou: With<'who'>
+  drafted: With<'who'>
   quoted: With<'who'>
   // By one person. The page puts together everyone who reacted.
   reacted: With<'who'>

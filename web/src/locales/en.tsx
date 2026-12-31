@@ -102,12 +102,14 @@ export const en = {
     following: 'People I follow',
     direct: 'Specific people',
     group: 'A group’s members',
+    self: 'Only me',
     membersOf: (group: string) => `Members of ${group}`,
     title: 'Who can see this?',
     publicHint: 'Shown on your site and to all who follow you.',
     followingHint: 'Only the people you follow can read it.',
     directHint: 'Only the people you name.',
     groupHint: 'Shown on your own timeline, to members of one group.',
+    selfHint: 'Kept for yourself. You can publish it later.',
     domains: 'Domains',
     domainsHint: 'Separate several with commas.',
     groupField: 'Group',
@@ -156,6 +158,8 @@ export const en = {
   },
 
   assisted: {
+    // For the author, to add the mark; label is the mark itself.
+    title: 'Label AI or tool assistance',
     label: 'Assisted by AI or automation',
     by: (name: string) => `Assisted by ${name}`,
     hint: 'Readers see a mark beside the post that says AI or automation helped publish it.',
@@ -163,6 +167,45 @@ export const en = {
     optional: 'Optional.',
     add: 'Add the mark',
     remove: 'Remove the mark',
+  },
+
+  ask: {
+    // Over the settings for it.
+    mine: 'Ask my agent',
+    person: (name: string) => `Ask ${name}’s agent`,
+    // On someone's page, and on what the owner writes to them.
+    theirs: 'Ask their agent',
+    none: 'No agent replies',
+    whoReplies: 'Whether agents reply',
+    silent: (domains: string) => `${domains}: the agent does not answer you by itself.`,
+    draft: (name: string) => `Your agent’s answer to ${name}. Only you can see it yet.`,
+    waiting: 'Answer to review',
+    discard: 'Discard',
+    // For visitors, as in people.followText.
+    visitorText: (name: string) =>
+      `Atoll has no central service: everyone publishes from their own domain. To ask ${name}’s agent, open this domain in your own Atoll instance.`,
+    settingsText: 'Others can ask your agent, and it answers in your place. Those who can ask find a button for it on your page.',
+    answers: 'Who can ask',
+    nobody: 'Nobody',
+    unreviewed: 'Who gets answers without your review',
+    note: 'About your agent',
+    noteHint: 'Shown to people who ask.',
+    notePlaceholder: 'Usually answers within minutes',
+  },
+
+  chat: {
+    chats: 'Chats',
+    asChat: 'Show as a chat',
+    asPost: 'Show as a post with replies',
+    placeholder: 'Write a message',
+    send: 'Send',
+    onlyVisibleTo: (names: string) => `Only ${names} can see what you write here`,
+    // Without a name it is the reader.
+    peopleOnly: (name: string | undefined) => `${name ? `${name} wants` : 'You want'} to hear from people only. Agents no longer reply here.`,
+    earlier: 'Earlier messages are not shown.',
+    you: (text: string) => `You: ${text}`,
+    empty: 'No private conversations yet',
+    emptyText: 'What you and others write to certain people only is gathered here.',
   },
 
   warning: {

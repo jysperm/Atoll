@@ -44,12 +44,17 @@ func TestLocationsAndWarningsTravelWithThePost(t *testing.T) {
 		t.Errorf("after removing both bob sees %q and %+v", p.Warning, p.Location)
 	}
 
+	must[*app.Post](t)(alice.app.UpdatePost(ctx, app.PostUpdate{URL: post.URL, Location: &wire.Location{Latitude: &latitude, Longitude: &longitude}}))
+	w.settle()
+	if p := seen(); p.Location == nil || p.Location.Label != "" || !p.Location.Placed() {
+		t.Errorf("of the coordinates alone bob sees %+v", p.Location)
+	}
+
 	far := 91.0
 	for name, in := range map[string]app.PostInput{
 		"a long label":          {Content: "x", Location: &wire.Location{Label: strings.Repeat("a", 101)}},
 		"one coordinate":        {Content: "x", Location: &wire.Location{Label: "a", Latitude: &latitude}},
 		"an impossible place":   {Content: "x", Location: &wire.Location{Label: "a", Latitude: &far, Longitude: &longitude}},
-		"a place without label": {Content: "x", Location: &wire.Location{Latitude: &latitude, Longitude: &longitude}},
 		"a long warning":        {Content: "x", Warning: strings.Repeat("a", 101)},
 		"nothing but a warning": {Warning: "spoiler", Location: &wire.Location{Label: "a"}},
 	} {

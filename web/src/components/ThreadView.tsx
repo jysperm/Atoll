@@ -2,11 +2,13 @@ import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronDown, ExternalLink, Eye, EyeOff, Lock, Quote as QuoteIcon } from 'lucide-react'
 import { ApiError, call, errorMessage, useRefresh } from '../lib/api'
+import { useDrafts } from '../lib/chat'
 import { cx, hostOf, itemPath, shortURL } from '../lib/format'
 import { t } from '../lib/i18n'
 import type { Person, Post, Thread, ThreadReply } from '../lib/types'
 import { useViewer } from '../lib/viewer'
 import { Composer } from './Composer'
+import { DraftReview } from './DraftReview'
 import { FocusPost, PostRow, canReply } from './PostCard'
 import { PostInsightsLine } from './PostInsights'
 import { ReactorSummary } from './Reactions'
@@ -28,6 +30,7 @@ export function ThreadView({ url, onGone }: { url: string; onGone: () => void })
   const viewer = useViewer()
   const thread = useThread(url, viewer.owner || itemPath(url, viewer.baseURL).startsWith('/posts/'))
   const composer = useRef<HTMLDivElement>(null)
+  const draft = useDrafts().data?.find((d) => d.post.url === url)
 
   if (thread.isLoading) return <Loading />
   if (!thread.data) {
@@ -52,6 +55,11 @@ export function ThreadView({ url, onGone }: { url: string; onGone: () => void })
       <FocusPost post={post} onDeleted={onGone} onReply={() => composer.current?.querySelector('textarea')?.focus()} />
       <ReactorSummary post={post} />
       {viewer.owner && post.mine && !post.deleted && <PostInsightsLine url={post.url} />}
+      {draft && (
+        <div className="border-b border-line px-4 py-3">
+          <DraftReview draft={draft} />
+        </div>
+      )}
       {viewer.owner && !post.deleted && canReply(post) && (
         <div ref={composer} className="border-b border-line">
           <Composer replyTo={post} />

@@ -470,7 +470,7 @@ func staticPost(p *app.Post, at entry) string {
 		b.WriteString(` · in <a href="` + e(p.Group.URL) + `">` + e(group) + `</a>`)
 	}
 	if p.Location != nil {
-		b.WriteString(` · <span class="p-location">` + e(p.Location.Label) + `</span>`)
+		b.WriteString(` · <span class="p-location">` + e(p.Location.String()) + `</span>`)
 	}
 	b.WriteString(`</p>`)
 	var folded strings.Builder

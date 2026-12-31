@@ -112,38 +112,47 @@ func (a *App) cleanOwnDetail(ctx context.Context, d Detail) (Detail, error) {
 	}
 	out.Value = value
 
-	switch strings.TrimSpace(d.Audience) {
-	case "":
-		out.Audience = audiencePublic
+	kind := strings.TrimSpace(d.Audience)
+	if kind == "" {
+		kind = audiencePublic
 		if out.Field == fieldBirthday {
-			out.Audience = audienceFollowing
+			kind = audienceFollowing
 		}
-	case audiencePublic:
-		out.Audience = audiencePublic
-	case audienceFollowing:
-		out.Audience = audienceFollowing
+	}
+	audience, err := a.cleanAudience(ctx, Audience{Kind: kind, To: d.To, Group: d.AudienceGroup})
+	if err != nil {
+		return Detail{}, err
+	}
+	out.Audience, out.To, out.AudienceGroup = audience.Kind, audience.To, audience.Group
+	return out, nil
+}
+
+// cleanAudience checks an audience that is not that of a post.
+func (a *App) cleanAudience(ctx context.Context, in Audience) (Audience, error) {
+	out := Audience{Kind: in.Kind}
+	switch in.Kind {
+	case audiencePublic, audienceFollowing:
 	case audienceDirect:
-		out.Audience = audienceDirect
-		for _, raw := range d.To {
+		for _, raw := range in.To {
 			domain, err := a.NormalizeDomain(raw)
 			if err != nil {
-				return Detail{}, err
+				return out, err
 			}
 			if !a.isSelf(domain) && !slices.Contains(out.To, domain) {
 				out.To = append(out.To, domain)
 			}
 		}
 		if len(out.To) == 0 {
-			return Detail{}, invalid("audience direct needs at least one domain in 'to'")
+			return out, invalid("audience direct needs at least one domain in 'to'")
 		}
 	case audienceGroup:
-		g, err := a.activeGroup(ctx, strings.TrimSpace(d.AudienceGroup))
+		g, err := a.activeGroup(ctx, strings.TrimSpace(in.Group))
 		if err != nil {
-			return Detail{}, err
+			return out, err
 		}
-		out.Audience, out.AudienceGroup = audienceGroup, g.URL
+		out.Group = g.URL
 	default:
-		return Detail{}, invalid("audience must be public, following, direct or group")
+		return out, invalid("audience must be public, following, direct or group")
 	}
 	return out, nil
 }
@@ -209,30 +218,35 @@ func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 
 // mayRead reports whether a requester may see a detail of the owner's.
 func (a *App) mayRead(ctx context.Context, d Detail, requester string) bool {
-	if d.Audience == audiencePublic || a.isSelf(requester) {
+	return a.isSelf(requester) || a.inAudience(ctx, Audience{Kind: d.Audience, To: d.To, Group: d.AudienceGroup}, requester)
+}
+
+func (a *App) inAudience(ctx context.Context, audience Audience, requester string) bool {
+	if audience.Kind == audiencePublic {
 		return true
 	}
 	if requester == "" {
 		return false
 	}
-	switch d.Audience {
+	switch audience.Kind {
 	case audienceFollowing:
 		return a.follows(ctx, requester)
 	case audienceDirect:
-		return slices.Contains(d.To, requester)
+		return slices.Contains(audience.To, requester)
 	case audienceGroup:
 		var one int
 		return a.db.QueryRowContext(ctx, `
 			SELECT 1 FROM group_members gm JOIN groups g ON g.url = gm.group_url
 			WHERE gm.group_url = ? AND gm.domain = ? AND gm.status = 'active' AND g.status = 'active'`,
-			d.AudienceGroup, requester).Scan(&one) == nil
+			audience.Group, requester).Scan(&one) == nil
 	}
 	return false
 }
 
-// ProfileDocument is /profile.json: the details a requester may see.
+// ProfileDocument is /profile.json: the details a requester may see, and
+// whether an agent answers them.
 func (a *App) ProfileDocument(ctx context.Context, requester string) wire.Profile {
-	doc := wire.Profile{Details: []wire.Detail{}}
+	doc := wire.Profile{Details: []wire.Detail{}, AskAgent: a.agentFor(ctx, requester)}
 	for _, d := range a.OwnDetails(ctx) {
 		if !a.mayRead(ctx, d, requester) {
 			continue
@@ -257,8 +271,15 @@ func (a *App) PublicDetails(ctx context.Context) []PersonDetail {
 	return out
 }
 
-// PersonDetails returns someone's details as far as the owner may see them.
-func (a *App) PersonDetails(ctx context.Context, domain string) ([]PersonDetail, error) {
+type PersonProfile struct {
+	Details []PersonDetail `json:"details"`
+	// Spelled out, as agents were not sure what an empty object means.
+	AgentAnswers bool   `json:"agent_answers" jsonschema:"their agent answers posts by the owner that ask it"`
+	AgentNote    string `json:"agent_note,omitempty" jsonschema:"what they say about it"`
+}
+
+// PersonProfile returns someone's details as far as the owner may see them.
+func (a *App) PersonProfile(ctx context.Context, domain string) (*PersonProfile, error) {
 	domain, err := a.NormalizeDomain(domain)
 	if err != nil {
 		return nil, err
@@ -275,7 +296,7 @@ func (a *App) PersonDetails(ctx context.Context, domain string) ([]PersonDetail,
 		}
 		// Earlier versions have no details, and may answer anything at that path.
 		if peer.Atoll < 2 {
-			return []PersonDetail{}, nil
+			return &PersonProfile{Details: []PersonDetail{}}, nil
 		}
 		status, err := a.getJSON(ctx, a.origin(domain)+"/profile.json", true, &doc)
 		if err == nil && status >= 500 {
@@ -304,7 +325,11 @@ func (a *App) PersonDetails(ctx context.Context, domain string) ([]PersonDetail,
 		out = append(out, p)
 	}
 	a.checkLinks(ctx, domain, out, linkCheckWait)
-	return out, nil
+	profile := &PersonProfile{Details: out, AgentAnswers: doc.AskAgent != nil}
+	if doc.AskAgent != nil {
+		profile.AgentNote = clip(oneLine(doc.AskAgent.Note), 4*maxAgentNote)
+	}
+	return profile, nil
 }
 
 // checkLinks marks the links that lead back to a domain with rel="me", the

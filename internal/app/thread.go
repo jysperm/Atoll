@@ -14,6 +14,7 @@ type Thread struct {
 	Post      *Post         `json:"post"`
 	Ancestors []*Post       `json:"ancestors,omitempty" jsonschema:"what the post replies to, outermost first"`
 	Replies   []ThreadReply `json:"replies" jsonschema:"replies and other references to the post"`
+	Chat      bool          `json:"private_conversation,omitempty" jsonschema:"it belongs to a private conversation; conversation_get returns all of it"`
 }
 
 type ThreadReply struct {
@@ -94,6 +95,9 @@ func (a *App) Thread(ctx context.Context, id string) (*Thread, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := a.addPrivateReplies(ctx, lists, []string{id}); err != nil {
+		return nil, err
+	}
 	for _, r := range lists[id] {
 		if len(t.Replies) < maxThreadReplies && r.Rel != wire.RelReaction {
 			t.Replies = append(t.Replies, ThreadReply{Rel: r.Rel, URL: r.URL, Title: r.Title, Outside: r.Title != ""})
@@ -119,6 +123,13 @@ func (a *App) completeThread(ctx context.Context, t *Thread) error {
 	}
 	a.fillReplies(ctx, t.Replies)
 	t.Ancestors = a.ancestors(ctx, t.Post, true)
+	if t.Post.Visibility == wire.VisibilityRestricted && t.Post.Group == nil {
+		roots, err := a.chatRoots(ctx)
+		if err != nil {
+			return err
+		}
+		t.Chat = roots[t.Post.URL] != ""
+	}
 	return nil
 }
 
@@ -149,12 +160,15 @@ func (a *App) fillReplies(ctx context.Context, replies []ThreadReply) {
 }
 
 // listedReplies returns the replies to each item that its author lists, which
-// leaves out those they hid, and the owner's own, which the author's instance
-// may not have seen yet.
+// leaves out those they hid, the private ones this instance has, and the
+// owner's own, which the author's instance may not have seen yet.
 func (a *App) listedReplies(ctx context.Context, ids []string) (map[string][]string, error) {
 	nested := map[string][]string{}
 	lists, err := a.storedReplies(ctx, ids)
 	if err != nil {
+		return nil, err
+	}
+	if err := a.addPrivateReplies(ctx, lists, ids); err != nil {
 		return nil, err
 	}
 	for id, list := range lists {

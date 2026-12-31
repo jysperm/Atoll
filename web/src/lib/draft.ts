@@ -19,6 +19,7 @@ export interface Draft {
   // Missing in drafts from before they existed.
   location?: PostLocation | null
   warning?: string
+  agents?: '' | 'ask' | 'none'
   collections: Pick<Collection, 'url' | 'name'>[]
 }
 

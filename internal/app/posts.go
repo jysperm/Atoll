@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -18,6 +19,8 @@ const (
 	audienceFollowing = "following"
 	audienceDirect    = "direct"
 	audienceGroup     = "group"
+	// The owner alone: such an item is never served and nobody is told of it.
+	audienceSelf = "self"
 
 	typeNote    = "note"
 	typeArticle = "article"
@@ -48,7 +51,7 @@ type PostInput struct {
 	Type          string            `json:"type,omitempty" jsonschema:"what kind of content this is: note (default) or article (long form with a title). A type of your own starts with x-, such as x-recipe, and is shown as a note."`
 	Title         string            `json:"title,omitempty" jsonschema:"a title, for articles"`
 	Content       string            `json:"content,omitempty" jsonschema:"the body, in Markdown. Write @domain to mention someone."`
-	Audience      string            `json:"audience,omitempty" jsonschema:"who may see it: public (default), following (only people the owner follows), direct (only the domains in 'to') or group (only members of 'audience_group'). Ignored when 'group' is set."`
+	Audience      string            `json:"audience,omitempty" jsonschema:"who may see it: public (default), following (only people the owner follows), direct (only the domains in 'to'), group (only members of 'audience_group') or self (nobody but the owner). Ignored when 'group' is set."`
 	To            []string          `json:"to,omitempty" jsonschema:"domains that may see it, when audience is direct"`
 	AudienceGroup string            `json:"audience_group,omitempty" jsonschema:"URL of the group whose members may see it, when audience is group. The post still appears on the owner's own timeline, not in the group."`
 	Group         string            `json:"group,omitempty" jsonschema:"URL of a group to post in. The post then appears in the group and is visible to whoever may read the group."`
@@ -60,6 +63,7 @@ type PostInput struct {
 	AssistedBy    string            `json:"assisted_by,omitempty" jsonschema:"the tool or model that helped, as readers should see it, such as Claude Opus 5.5; implies assisted. Plain text, at most 64 characters."`
 	Location      *wire.Location    `json:"location,omitempty" jsonschema:"where the post is from or about, shown below it. To share a particular shop or place, quote its link on a map instead."`
 	Warning       string            `json:"warning,omitempty" jsonschema:"warns of what the post contains: readers see this instead of the content until they ask for it. The title stays visible. One of spoiler, nudity, violence and sensitive (without saying why), which readers see in their language, or a few words of your own, such as Ending of Dune. Plain text, at most 100 characters."`
+	Agents        string            `json:"agents,omitempty" jsonschema:"ask: the owner expects an answer from the agents of the people the post mentions or replies to. none: only people are to answer, and agents stop answering by themselves. Without it the post is meant for people. Either holds for the whole conversation below the post."`
 	Collections   []string          `json:"collections,omitempty" jsonschema:"URLs of the owner's collections to add it to"`
 }
 
@@ -104,6 +108,7 @@ type itemSpec struct {
 	assisted *string
 	location *wire.Location
 	warning  string
+	agents   string
 }
 
 func (a *App) CreatePost(ctx context.Context, in PostInput) (*Post, error) {
@@ -133,6 +138,9 @@ func (a *App) CreatePost(ctx context.Context, in PostInput) (*Post, error) {
 			if ref.Rel == wire.RelReply {
 				entry := wire.Reply{URL: a.itemURL(id), Rel: wire.RelReply, Date: wire.FormatTime(spec.publishedAt)}
 				if err := a.listOwn(ctx, tx, ref.URL, entry); err != nil {
+					return err
+				}
+				if err := settleDraft(ctx, tx, ref.URL, in.Content); err != nil {
 					return err
 				}
 			}
@@ -184,13 +192,10 @@ func (a *App) resolveInput(ctx context.Context, in PostInput, existing *Post) (*
 		if located && !l.Placed() {
 			return nil, invalid("a location needs both latitude, from -90 to 90, and longitude, from -180 to 180, or neither")
 		}
-		if located && l.Label == "" {
-			return nil, invalid("a location needs a label")
-		}
 		if utf8.RuneCountInString(l.Label) > maxLocation {
 			return nil, invalid("the label of a location must be at most %d characters", maxLocation)
 		}
-		if l.Label != "" {
+		if l.Label != "" || located {
 			spec.location = &l
 		}
 	}
@@ -276,6 +281,12 @@ func (a *App) resolveInput(ctx context.Context, in PostInput, existing *Post) (*
 		return nil, invalid("there is nothing to publish: give content, a title, media or a reference")
 	}
 
+	switch spec.agents = in.Agents; spec.agents {
+	case "", wire.AgentsAsk, wire.AgentsNone:
+	default:
+		return nil, invalid("agents must be ask or none")
+	}
+
 	spec.listed = true
 
 	// An edit keeps the item where it was posted.
@@ -308,7 +319,7 @@ func (a *App) resolveInput(ctx context.Context, in PostInput, existing *Post) (*
 		} else {
 			spec.audience = audiencePublic
 		}
-		return spec, nil
+		return spec, a.checkAsked(spec)
 	}
 
 	switch audience {
@@ -338,10 +349,35 @@ func (a *App) resolveInput(ctx context.Context, in PostInput, existing *Post) (*
 			return nil, err
 		}
 		spec.audience, spec.audienceGroup = audienceGroup, g.URL
+	case audienceSelf:
+		spec.audience, spec.notify = audienceSelf, false
 	default:
-		return nil, invalid("audience must be public, following, direct or group")
+		return nil, invalid("audience must be public, following, direct, group or self")
 	}
-	return spec, nil
+	if spec.audience == audienceDirect && a.repliesToSelf(spec.refs) {
+		// The other person is told of a reply to what they wrote, but not of
+		// one the owner adds to their own.
+		for _, domain := range spec.to {
+			if ref := (wire.Ref{Rel: wire.RelMention, URL: a.homeOf(domain)}); !seen[ref] {
+				spec.refs = append(spec.refs, ref)
+			}
+		}
+	}
+	return spec, a.checkAsked(spec)
+}
+
+func (a *App) checkAsked(spec *itemSpec) error {
+	if spec.agents == wire.AgentsAsk && !a.addressesSomeone(spec.refs) {
+		return invalid("to ask someone's agent, mention them or reply to them")
+	}
+	return nil
+}
+
+func (a *App) repliesToSelf(refs []wire.Ref) bool {
+	return slices.ContainsFunc(refs, func(ref wire.Ref) bool {
+		_, own := a.localItemID(ref.URL)
+		return own && ref.Rel == wire.RelReply
+	})
 }
 
 // checkReplyTargets refuses replies to what is posted in groups the owner is not
@@ -395,8 +431,8 @@ func (a *App) audienceOfTarget(ctx context.Context, refs []wire.Ref) (group, aud
 			switch target.Audience.Kind {
 			case audienceDirect:
 				return "", audienceDirect, target.Audience.To
-			case audienceFollowing:
-				return "", audienceFollowing, nil
+			case audienceFollowing, audienceSelf:
+				return "", target.Audience.Kind, nil
 			}
 		}
 		return "", "", nil
@@ -411,10 +447,10 @@ func (a *App) insertItem(ctx context.Context, tx *sql.Tx, spec *itemSpec) (strin
 	modified := spec.publishedAt
 	_, err := tx.ExecContext(ctx, `
 		INSERT INTO items (id, type, title, content, audience, audience_group, group_url,
-			listed, disclosed, assisted, location, warning, published_at, modified_at, changed_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			listed, disclosed, assisted, location, warning, agents, published_at, modified_at, changed_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		id, spec.typ, spec.title, spec.content, spec.audience, spec.audienceGroup, spec.group,
-		spec.listed, spec.disclosed, spec.assisted, encodeLocation(spec.location), spec.warning, spec.publishedAt, modified, a.nowMs())
+		spec.listed, spec.disclosed, spec.assisted, encodeLocation(spec.location), spec.warning, spec.agents, spec.publishedAt, modified, a.nowMs())
 	if err != nil {
 		return "", err
 	}
@@ -477,7 +513,7 @@ type PostUpdate struct {
 	Type          *string           `json:"type,omitempty"`
 	Title         *string           `json:"title,omitempty"`
 	Content       *string           `json:"content,omitempty" jsonschema:"the new body, in Markdown"`
-	Audience      *string           `json:"audience,omitempty" jsonschema:"public, following, direct or group. People who lose access are not told; to withdraw content, delete it and publish again."`
+	Audience      *string           `json:"audience,omitempty" jsonschema:"public, following, direct, group or self. People who lose access are not told; to withdraw content, delete it and publish again."`
 	To            *[]string         `json:"to,omitempty"`
 	AudienceGroup *string           `json:"audience_group,omitempty"`
 	Media         *[]string         `json:"media,omitempty" jsonschema:"the full new list of attached media ids"`
@@ -485,8 +521,9 @@ type PostUpdate struct {
 	Quotes        *[]string         `json:"quotes,omitempty" jsonschema:"the full new list of quoted URLs, in order; empty removes all quotes"`
 	Assisted      *bool             `json:"assisted,omitempty" jsonschema:"false removes the mark of AI or automation, and the name with it"`
 	AssistedBy    *string           `json:"assisted_by,omitempty" jsonschema:"the tool or model that helped; a name adds the mark, an empty one keeps the mark without a name"`
-	Location      *wire.Location    `json:"location,omitempty" jsonschema:"the whole new location; an empty label removes it"`
+	Location      *wire.Location    `json:"location,omitempty" jsonschema:"the whole new location; an empty one removes it"`
 	Warning       *string           `json:"warning,omitempty" jsonschema:"the new warning; empty removes it"`
+	Agents        *string           `json:"agents,omitempty" jsonschema:"ask or none, as in post_create; empty takes it back"`
 }
 
 func (a *App) UpdatePost(ctx context.Context, in PostUpdate) (*Post, error) {
@@ -504,7 +541,7 @@ func (a *App) UpdatePost(ctx context.Context, in PostUpdate) (*Post, error) {
 
 	merged := PostInput{Type: existing.Type, Title: existing.Title, Content: existing.Content,
 		Audience: existing.Audience.Kind, To: existing.Audience.To, AudienceGroup: existing.Audience.Group,
-		Assisted: existing.Assisted, AssistedBy: existing.AssistedBy, Location: existing.Location, Warning: existing.Warning}
+		Assisted: existing.Assisted, AssistedBy: existing.AssistedBy, Location: existing.Location, Warning: existing.Warning, Agents: existing.Agents}
 	for _, m := range existing.Media {
 		merged.Media = append(merged.Media, m.ID)
 	}
@@ -564,6 +601,9 @@ func (a *App) UpdatePost(ctx context.Context, in PostUpdate) (*Post, error) {
 	if in.Warning != nil {
 		merged.Warning = *in.Warning
 	}
+	if in.Agents != nil {
+		merged.Agents = *in.Agents
+	}
 
 	spec, err := a.resolveInput(ctx, merged, existing)
 	if err != nil {
@@ -573,10 +613,10 @@ func (a *App) UpdatePost(ctx context.Context, in PostUpdate) (*Post, error) {
 		now := a.nowMs()
 		_, err := tx.ExecContext(ctx, `
 			UPDATE items SET type = ?, title = ?, content = ?,
-				audience = ?, audience_group = ?, listed = ?, assisted = ?, location = ?, warning = ?, modified_at = ?, changed_at = ?
+				audience = ?, audience_group = ?, listed = ?, assisted = ?, location = ?, warning = ?, agents = ?, modified_at = ?, changed_at = ?
 			WHERE id = ?`,
 			spec.typ, spec.title, spec.content, spec.audience, spec.audienceGroup,
-			spec.listed, spec.assisted, encodeLocation(spec.location), spec.warning, now, now, localID)
+			spec.listed, spec.assisted, encodeLocation(spec.location), spec.warning, spec.agents, now, now, localID)
 		if err != nil {
 			return err
 		}
@@ -587,12 +627,15 @@ func (a *App) UpdatePost(ctx context.Context, in PostUpdate) (*Post, error) {
 		// to; the latter drop what they had recorded.
 		targets := map[string]bool{}
 		for _, ref := range existing.Refs {
-			targets[ref.URL] = true
+			targets[ref.URL] = existing.Audience.Kind != audienceSelf
 		}
 		for _, ref := range spec.refs {
-			targets[ref.URL] = true
+			targets[ref.URL] = targets[ref.URL] || spec.audience != audienceSelf
 		}
-		for target := range targets {
+		for target, tell := range targets {
+			if !tell {
+				continue
+			}
 			if err := a.queueWebmention(ctx, tx, existing.URL, target); err != nil {
 				return err
 			}
@@ -633,8 +676,10 @@ func (a *App) DeletePost(ctx context.Context, id string) error {
 			return err
 		}
 		for _, ref := range existing.Refs {
-			if err := a.queueWebmention(ctx, tx, existing.URL, ref.URL); err != nil {
-				return err
+			if existing.Audience.Kind != audienceSelf {
+				if err := a.queueWebmention(ctx, tx, existing.URL, ref.URL); err != nil {
+					return err
+				}
 			}
 			if err := a.listOwn(ctx, tx, ref.URL, wire.Reply{URL: existing.URL}); err != nil {
 				return err

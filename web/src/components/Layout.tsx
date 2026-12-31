@@ -63,7 +63,7 @@ export function OwnerLayout() {
   const [updating, setUpdating] = useState(false)
   const typing = useKeyboard()
   useEffect(() => {
-    window.scrollTo(0, 0)
+    if (!location.hash) window.scrollTo(0, 0)
   }, [location.pathname, location.search])
 
   const unread = viewer.unread > 99 ? '99+' : viewer.unread

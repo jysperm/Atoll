@@ -11,11 +11,12 @@ import (
 
 type Notification struct {
 	ID    int64  `json:"id"`
-	Kind  string `json:"kind" jsonschema:"reply, reaction, quote, mention, follow, invite (to a group), join_request, member_joined, member_left, group_joined (the owner was admitted), moved (someone the owner follows now has another domain) or outside_mention (a page outside Atoll, awaiting approval)"`
+	Kind  string `json:"kind" jsonschema:"reply, reaction, quote, mention, follow, invite (to a group), join_request, member_joined, member_left, group_joined (the owner was admitted), moved (someone the owner follows now has another domain), outside_mention (a page outside Atoll, awaiting approval) or agent_draft (what an agent of the owner would answer to the post awaits their review; see agent_draft_list)"`
 	Actor Person `json:"actor" jsonschema:"who did it; on reactions, the first of reactors"`
 	// All reactions to one item are told together.
 	Reactors  []Reactor `json:"reactors,omitempty" jsonschema:"who reacted to the target, public reactions first"`
 	Post      *Post     `json:"post,omitempty" jsonschema:"what the actor wrote"`
+	Agents    string    `json:"agents,omitempty" jsonschema:"on a reply or mention, ask: it asks the owner's agent, which may answer; none: its author wants the owner to answer in person"`
 	Target    *Post     `json:"target,omitempty" jsonschema:"the owner's post it refers to"`
 	URL       string    `json:"url,omitempty" jsonschema:"the page, for a mention from outside Atoll"`
 	Group     *GroupRef `json:"group,omitempty"`
@@ -145,6 +146,9 @@ func (a *App) Notifications(ctx context.Context, before string, limit int) (*Not
 			n.URL = r.source
 		} else {
 			n.Post = posts[r.source]
+		}
+		if n.Post != nil && (n.Kind == wire.RelReply || n.Kind == wire.RelMention) {
+			n.Agents = a.statedFor(ctx, n.Post)
 		}
 		n.Target = posts[r.target]
 		if r.group != "" {

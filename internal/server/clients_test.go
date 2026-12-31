@@ -160,6 +160,9 @@ func TestMCP(t *testing.T) {
 	if !strings.Contains(session.InitializeResult().Instructions, "Do not summarize ordinary posts") {
 		t.Error("the server instructions do not carry the curation guidance")
 	}
+	if n := len(session.InitializeResult().Instructions); n > 4096 {
+		t.Errorf("the server instructions have %d characters; Claude Code shows agents only the first 4096", n)
+	}
 	tools, err := session.ListTools(ctx, nil)
 	check(t, err)
 	names := map[string]bool{}

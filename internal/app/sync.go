@@ -90,6 +90,7 @@ func (a *App) housekeeping(ctx context.Context) {
 			AND url NOT IN (SELECT source FROM mentions)
 			AND url NOT IN (SELECT item_url FROM post_notes)
 			AND url NOT IN (SELECT item_url FROM feedback)
+			AND url NOT IN (SELECT item_url FROM agent_answers WHERE draft <> '' AND outcome = '')
 			AND url NOT IN (SELECT rr.url FROM remote_refs rr JOIN remote_items r ON r.url = rr.item_url WHERE r.in_timeline = 1)`, a.now().Add(-30*24*time.Hour).UnixMilli())
 	// Visitors come to a collection long after its posts were written, and
 	// nothing is fetched for them.
@@ -333,7 +334,7 @@ func (a *App) storeRemoteItem(ctx context.Context, domain string, item *wire.Ite
 	if meta.Deleted {
 		return a.tx(ctx, func(tx *sql.Tx) error {
 			if _, err := tx.ExecContext(ctx, `
-				UPDATE remote_items SET deleted = 1, listed = 0, title = '', content = '', tags = '[]', location = NULL, warning = '',
+				UPDATE remote_items SET deleted = 1, listed = 0, title = '', content = '', tags = '[]', location = NULL, warning = '', agents = '',
 					attachments = '[]', replies = '[]', modified_at = ?, fetched_at = ?
 				WHERE url = ? AND domain = ?`, now, now, id, domain); err != nil {
 				return err
@@ -341,7 +342,7 @@ func (a *App) storeRemoteItem(ctx context.Context, domain string, item *wire.Ite
 			if _, err := tx.ExecContext(ctx, `DELETE FROM remote_refs WHERE item_url = ?`, id); err != nil {
 				return err
 			}
-			for _, table := range []string{"annotations", "stack_items", "post_notes", "feedback"} {
+			for _, table := range []string{"annotations", "stack_items", "post_notes", "feedback", "agent_answers"} {
 				if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE item_url = ?`, id); err != nil {
 					return err
 				}
@@ -415,15 +416,18 @@ func (a *App) storeRemoteItem(ctx context.Context, domain string, item *wire.Ite
 		assisted = &by
 	}
 	var location *wire.Location
-	warning := ""
+	warning, agents := "", ""
 	if listed {
+		if meta.Agents == wire.AgentsAsk || meta.Agents == wire.AgentsNone {
+			agents = meta.Agents
+		}
 		warning = clip(oneLine(meta.Warning), 4*maxWarning)
 		if l := meta.Location; l != nil {
-			if label := clip(oneLine(l.Label), 4*maxLocation); label != "" {
+			label := clip(oneLine(l.Label), 4*maxLocation)
+			if l.Placed() {
+				location = &wire.Location{Label: label, Latitude: l.Latitude, Longitude: l.Longitude}
+			} else if label != "" {
 				location = &wire.Location{Label: label}
-				if l.Placed() {
-					location.Latitude, location.Longitude = l.Latitude, l.Longitude
-				}
 			}
 		}
 	}
@@ -436,19 +440,19 @@ func (a *App) storeRemoteItem(ctx context.Context, domain string, item *wire.Ite
 		}
 		_, err = tx.ExecContext(ctx, `
 			INSERT INTO remote_items (url, domain, type, title, content, attachments,
-				visibility, group_url, listed, disclosed, assisted, location, warning, in_timeline, deleted, published_at, modified_at, fetched_at, arrived_at, replies)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)
+				visibility, group_url, listed, disclosed, assisted, location, warning, agents, in_timeline, deleted, published_at, modified_at, fetched_at, arrived_at, replies)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)
 			ON CONFLICT (url) DO UPDATE SET type = excluded.type, title = excluded.title,
 				content = excluded.content,
 				attachments = excluded.attachments, visibility = excluded.visibility,
 				group_url = excluded.group_url, listed = excluded.listed, disclosed = excluded.disclosed, assisted = excluded.assisted,
-				location = excluded.location, warning = excluded.warning,
+				location = excluded.location, warning = excluded.warning, agents = excluded.agents,
 				in_timeline = MAX(remote_items.in_timeline, excluded.in_timeline), deleted = 0,
 				published_at = excluded.published_at, modified_at = excluded.modified_at, fetched_at = excluded.fetched_at,
 				arrived_at = excluded.arrived_at, replies = excluded.replies
 			WHERE remote_items.domain = excluded.domain`,
 			id, domain, typ, title, content, string(attachmentsJSON),
-			visibility, meta.Group, listed, disclosed, assisted, encodeLocation(location), warning, inTimeline, published, modified, now, arrived, string(repliesJSON))
+			visibility, meta.Group, listed, disclosed, assisted, encodeLocation(location), warning, agents, inTimeline, published, modified, now, arrived, string(repliesJSON))
 		if err != nil {
 			return err
 		}

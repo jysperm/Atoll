@@ -13,7 +13,7 @@ import {
   type TextareaHTMLAttributes,
 } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, ChevronDown, LoaderCircle, PanelRight, X } from 'lucide-react'
+import { Bot, Check, ChevronDown, LoaderCircle, PanelRight, X } from 'lucide-react'
 import { cx, defaultAvatar, displayName } from '../lib/format'
 import { t } from '../lib/i18n'
 import { nameTab } from '../lib/title'
@@ -54,6 +54,31 @@ export function Button({ variant = 'secondary', size = 'md', busy, className, ch
       {busy && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
       {children}
     </button>
+  )
+}
+
+// AskButton starts a question to someone's agent. Beside "Follow" on a phone there is room for its icon only.
+export function AskButton({ name, note, onClick }: { name: string; note?: string; onClick: () => void }) {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
+  return (
+    <Button
+      aria-label={t.ask.person(name)}
+      aria-description={note}
+      onPointerEnter={(event) => event.pointerType === 'mouse' && setAnchor(event.currentTarget)}
+      onPointerLeave={() => setAnchor(null)}
+      onClick={() => {
+        setAnchor(null)
+        onClick()
+      }}
+      className="max-sm:size-9.5 max-sm:px-0"
+    >
+      <Bot className="size-4" aria-hidden /> <span className="max-sm:hidden">{t.ask.theirs}</span>
+      {anchor && (
+        <Popover anchor={anchor} align="center" className="max-w-64 px-3 py-1.5 text-[13px] text-ink">
+          {note || t.ask.person(name)}
+        </Popover>
+      )}
+    </Button>
   )
 }
 
@@ -185,7 +210,8 @@ export function Segmented<T extends string>(props: { value: T; onChange: (value:
           aria-selected={option.value === props.value}
           onClick={() => props.onChange(option.value)}
           className={cx(
-            'flex h-7.5 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-medium transition-colors',
+            'flex h-7.5 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-medium whitespace-nowrap transition-colors',
+            props.options.length > 2 && 'max-sm:px-2.5',
             option.value === props.value ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink',
           )}
         >
@@ -743,9 +769,9 @@ export function PageHeader({ title, badge, back, wrap, children }: { title: stri
   )
 }
 
-export function Section({ title, badge, description, children }: { title: string; badge?: ReactNode; description?: ReactNode; children: ReactNode }) {
+export function Section({ id, title, badge, description, children }: { id?: string; title: string; badge?: ReactNode; description?: ReactNode; children: ReactNode }) {
   return (
-    <section className="border-b border-line px-4 py-6 last:border-b-0 sm:px-6">
+    <section id={id} className="scroll-mt-14 border-b border-line px-4 py-6 last:border-b-0 sm:px-6">
       <h2 className="flex items-center gap-2 text-[15px] font-semibold">
         {title}
         {badge}

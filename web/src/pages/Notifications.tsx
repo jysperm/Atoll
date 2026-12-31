@@ -1,14 +1,16 @@
 import { Fragment, useCallback, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowRightLeft, AtSign, Bell, Globe, Link2, MessageCircle, Quote, SmilePlus, UserPlus, UsersRound } from 'lucide-react'
+import { ArrowRightLeft, AtSign, Bell, Bot, Globe, Link2, MessageCircle, Quote, SmilePlus, UserPlus, UsersRound } from 'lucide-react'
 import { call, errorMessage } from '../lib/api'
+import { useDrafts } from '../lib/chat'
 import { cx, displayName, groupName, groupPath, hostOf, names, personPath, previewText, timeAgo } from '../lib/format'
 import { t } from '../lib/i18n'
 import { closeShown, onWorker } from '../lib/push'
 import type { Notification, NotificationList } from '../lib/types'
 import { PostLink, useSidePost } from '../lib/side'
 import { useViewer } from '../lib/viewer'
+import { DraftReview } from '../components/DraftReview'
 import { GroupIcon } from '../components/GroupIcon'
 import { LoadMore } from '../components/Layout'
 import { ReactorLine } from '../components/Reactions'
@@ -35,9 +37,11 @@ function describe(n: Notification, baseURL: string): Shape {
   const groupTo = n.group ? groupPath(n.group.url, baseURL) : '/groups'
   switch (n.kind) {
     case 'reply':
-      return { icon: <MessageCircle />, text: fill(sentences.replied, { who }), excerpt: n.post && previewText(n.post), to: postTo }
     case 'mention':
-      return { icon: <AtSign />, text: fill(sentences.mentioned, { who }), excerpt: n.post && previewText(n.post), to: postTo }
+      if (n.post && n.agents === 'ask') return { icon: <Bot />, text: fill(sentences.askedAgent, { who }), excerpt: previewText(n.post), to: postTo }
+      if (n.post && n.agents === 'none') return { icon: <MessageCircle />, text: fill(sentences.wantsYou, { who }), excerpt: previewText(n.post), to: postTo }
+      if (n.kind === 'mention') return { icon: <AtSign />, text: fill(sentences.mentioned, { who }), excerpt: n.post && previewText(n.post), to: postTo }
+      return { icon: <MessageCircle />, text: fill(sentences.replied, { who }), excerpt: n.post && previewText(n.post), to: postTo }
     case 'quote':
       return { icon: <Quote />, text: fill(sentences.quoted, { who }), excerpt: n.post && previewText(n.post), to: postTo }
     case 'reaction':
@@ -110,15 +114,31 @@ export function NotificationsPage() {
   useEffect(() => void closeShown(), [newest])
   useEffect(() => onWorker('clicked', () => void client.invalidateQueries({ queryKey: ['notifications'] })), [client])
 
-  const items = list.data?.pages.flatMap((page) => page.notifications) ?? []
+  const drafts = useDrafts().data ?? []
+  // Answers to review are on top instead, until they are dealt with.
+  const items = list.data?.pages.flatMap((page) => page.notifications).filter((n) => n.kind !== 'agent_draft') ?? []
   return (
     <>
       <PageHeader title={t.nav.notifications} />
+      {drafts.map((draft) => (
+        <div
+          key={draft.post.url}
+          className={cx('border-b border-line transition-colors has-[>a:hover]:bg-sunken/60', openURL === draft.post.url && 'bg-sunken')}
+        >
+          <PostLink url={draft.post.url} className="flex gap-2.5 px-4 pt-3.5 pb-2.5">
+            <Avatar person={draft.post.author} size={30} />
+            <span className="line-clamp-3 min-w-0 self-center text-sm text-soft">
+              <b className="font-semibold text-ink">{displayName(draft.post.author)}</b> {previewText(draft.post)}
+            </span>
+          </PostLink>
+          <DraftReview draft={draft} className="mr-4 mb-3.5 ml-14" />
+        </div>
+      ))}
       {list.isLoading ? (
         <Loading />
       ) : list.isError ? (
         <ErrorNote className="m-4">{errorMessage(list.error)}</ErrorNote>
-      ) : items.length === 0 ? (
+      ) : items.length === 0 && drafts.length > 0 ? null : items.length === 0 ? (
         <Empty title={t.notifications.empty} icon={<Bell className="size-5" />}>
           {t.notifications.emptyText}
         </Empty>

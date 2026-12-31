@@ -5,16 +5,19 @@ import { ArrowLeft, CircleAlert, Ellipsis, ExternalLink, EyeOff, Globe, Users } 
 import { ApiError, call, errorMessage, useRefresh } from '../lib/api'
 import { displayName, personPath, profileURL } from '../lib/format'
 import { t } from '../lib/i18n'
+import { useOpenPost } from '../lib/side'
 import { useTab } from '../lib/tab'
-import type { Collection, Connection, FollowCounts, PersonDetail, PostList } from '../lib/types'
+import type { Collection, Connection, FollowCounts, Person, PersonProfile, PostList } from '../lib/types'
 import { CollectionShelf } from '../components/Collections'
+import { Composer } from '../components/Composer'
 import { DetailList } from '../components/Details'
 import { DomainInput } from '../components/DomainInput'
 import { FollowNumbers } from '../components/Follows'
 import { LoadMore } from '../components/Layout'
+import { OwnAsk } from '../components/OwnAsk'
 import { PostCard } from '../components/PostCard'
 import { Summary } from '../components/Summary'
-import { Avatar, Badge, Button, Empty, ErrorNote, IconButton, Loading, Menu, MovedNote, PageHeader, PersonLine, Segmented, Tabs, useToast } from '../components/ui'
+import { AskButton, Avatar, Badge, Button, Dialog, Empty, ErrorNote, IconButton, Loading, Menu, MovedNote, PageHeader, PersonLine, Segmented, Tabs, useToast } from '../components/ui'
 
 function cleanDomain(value: string): string {
   return value.trim().replace(/^@/, '').replace(/^https?:\/\//, '').replace(/\/.*$/, '').toLowerCase()
@@ -129,7 +132,7 @@ export function PersonPage() {
   })
   const details = useQuery({
     queryKey: ['person', 'details', address],
-    queryFn: () => call<{ details: PersonDetail[] }>('person_details', { domain: address }),
+    queryFn: () => call<PersonProfile>('person_details', { domain: address }),
     enabled: !!person.data?.atoll,
     retry: false,
   })
@@ -213,11 +216,15 @@ export function PersonPage() {
               <ExternalLink className="size-4" />
             </a>
             {who.self ? (
-              <Link to="/settings" className="inline-flex h-9.5 items-center rounded-full border border-line px-4.5 text-sm font-medium hover:bg-sunken">
-                {t.people.editProfile}
-              </Link>
+              <>
+                <OwnAsk />
+                <Link to="/settings" className="inline-flex h-9.5 items-center rounded-full border border-line px-4.5 text-sm font-medium hover:bg-sunken">
+                  {t.people.editProfile}
+                </Link>
+              </>
             ) : !who.atoll ? null : (
               <>
+                {details.data?.agent_answers && <AskAgent person={who} note={details.data.agent_note} />}
                 {who.following ? (
                   <Button busy={busy} onClick={unfollow} className="group min-w-28">
                     <span className="group-hover:hidden">{who.silent ? t.people.youFollowQuietly : t.people.youFollow}</span>
@@ -292,6 +299,29 @@ export function PersonPage() {
           <LoadMore hasMore={!!hasNextPage} loading={isFetchingNextPage} onLoad={loadMore} />
         </>
       )}
+    </>
+  )
+}
+
+// AskAgent starts a post for someone alone that asks their agent.
+function AskAgent({ person, note }: { person: Person; note?: string }) {
+  const open = useOpenPost()
+  const [asking, setAsking] = useState(false)
+  return (
+    <>
+      <AskButton name={displayName(person)} note={note} onClick={() => setAsking(true)} />
+      <Dialog open={asking} onClose={() => setAsking(false)} title={t.ask.person(displayName(person))} wide>
+        {note && <p className="text-sm text-muted [overflow-wrap:anywhere]">{note}</p>}
+        <Composer
+          start={{ key: `ask:${person.domain}`, content: `@${person.domain} `, audience: 'direct', to: person.domain, agents: 'ask' }}
+          compact
+          autoFocus
+          onDone={(post) => {
+            setAsking(false)
+            open(post.url)
+          }}
+        />
+      </Dialog>
     </>
   )
 }

@@ -141,6 +141,40 @@ body {
 .content a:hover {
   text-decoration: underline;
 }
+/* Someone whose agent a post asks: a mention, or the same in front of a reply
+   that mentions nobody. */
+.asks-agent .content a[data-atoll='person'],
+.asked-agent {
+  display: inline-block;
+  max-width: 100%;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-accent) 14%, transparent);
+  padding: 0 0.5em 0 0.35em;
+  color: var(--color-accent);
+  line-height: 1.35;
+}
+.asks-agent .content a[data-atoll='person']::before,
+.asked-agent::before {
+  display: inline-block;
+  width: 1.05em;
+  height: 1.05em;
+  margin-right: 0.15em;
+  vertical-align: -0.16em;
+  background: currentColor;
+  content: '';
+  /* The robot of lucide, as everywhere else. */
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 8V4H8'/%3E%3Crect width='16' height='12' x='4' y='8' rx='2'/%3E%3Cpath d='M2 14h2M20 14h2M15 13v2M9 13v2'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+/* The robot stands in for the @, which copied text and screen readers keep. */
+.asks-agent .at {
+  font-size: 0;
+}
+.asked-agent {
+  float: left;
+  margin-top: 0.12em;
+  margin-right: 0.4em;
+}
 .content ul {
   list-style: disc;
   padding-left: 1.4em;

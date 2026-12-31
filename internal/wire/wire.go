@@ -2,6 +2,7 @@
 package wire
 
 import (
+	"fmt"
 	"math"
 	"net/url"
 	"strings"
@@ -39,6 +40,12 @@ func IsAction(rel string) bool {
 	return false
 }
 
+// Whether the author of an item wants answers from agents.
+const (
+	AgentsAsk  = "ask"
+	AgentsNone = "none"
+)
+
 const (
 	VisibilityPublic     = "public"
 	VisibilityRestricted = "restricted"
@@ -61,6 +68,12 @@ type Instance struct {
 // Profile is the owner's profile details, as far as the requester may see them.
 type Profile struct {
 	Details []Detail `json:"details"`
+	// An agent answers the requester's posts for the owner.
+	AskAgent *AskAgent `json:"ask_agent,omitempty"`
+}
+
+type AskAgent struct {
+	Note string `json:"note,omitempty"`
 }
 
 type Detail struct {
@@ -196,6 +209,7 @@ type ItemMeta struct {
 	Assisted   *Assisted `json:"assisted,omitempty"`
 	Location   *Location `json:"location,omitempty"`
 	Warning    string    `json:"warning,omitempty"`
+	Agents     string    `json:"agents,omitempty"`
 	Replies    []Reply   `json:"replies,omitempty"`
 }
 
@@ -205,10 +219,10 @@ type Assisted struct {
 	By string `json:"by,omitempty"`
 }
 
-// Location is where an item is from or about, in its author's words. The
-// coordinates, in degrees of WGS 84, are both there or neither.
+// Location is where an item is from or about, in its author's words, on the
+// map or both. The coordinates, in degrees of WGS 84, are both there or neither.
 type Location struct {
-	Label     string   `json:"label" jsonschema:"what readers see, such as Kamakura, Japan or my grandmother's kitchen: plain text, at most 100 characters"`
+	Label     string   `json:"label,omitempty" jsonschema:"what readers see, such as Kamakura, Japan or my grandmother's kitchen: plain text, at most 100 characters. Without it they see the coordinates."`
 	Latitude  *float64 `json:"latitude,omitempty" jsonschema:"in degrees, WGS 84; only together with longitude"`
 	Longitude *float64 `json:"longitude,omitempty" jsonschema:"in degrees, WGS 84; only together with latitude"`
 }
@@ -216,6 +230,13 @@ type Location struct {
 // Placed reports whether the location has coordinates that exist.
 func (l *Location) Placed() bool {
 	return l.Latitude != nil && l.Longitude != nil && math.Abs(*l.Latitude) <= 90 && math.Abs(*l.Longitude) <= 180
+}
+
+func (l *Location) String() string {
+	if l.Label != "" || !l.Placed() {
+		return l.Label
+	}
+	return fmt.Sprintf("%v, %v", *l.Latitude, *l.Longitude)
 }
 
 type Ref struct {

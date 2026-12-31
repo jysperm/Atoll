@@ -10,7 +10,7 @@ import (
 
 // mcpContext prepares a context for an operation called by an agent: agents
 // read Markdown, so rendered HTML is left out of what they get back.
-func mcpContext(ctx context.Context) context.Context { return app.MarkdownOnly(ctx) }
+func mcpContext(ctx context.Context) context.Context { return app.ByAgent(app.MarkdownOnly(ctx)) }
 
 type none struct{}
 
@@ -140,7 +140,22 @@ Each entry is either a single post, or a stack in which an agent gathered posts 
 			return a.Timeline(ctx, in)
 		}, readOnly())
 
-	add(r, "timeline_refresh", "Pull every followed feed and group now, instead of waiting for the next scheduled pull. Call this before reading the timeline when it should be up to the minute.",
+	add(r, "conversation_get", "Get the whole conversation that a post belongs to, from its first post on, in the order it was written, and which of your answers in it the owner changed or discarded.",
+		func(ctx context.Context, in postURL) (*app.Chat, error) {
+			return a.Chat(ctx, in.URL)
+		}, readOnly())
+
+	add(r, "conversation_list", "List the owner's private conversations, the last active first.",
+		func(ctx context.Context, in listInput) (*app.ChatList, error) {
+			return a.Chats(ctx, in.Before, in.Limit)
+		}, readOnly())
+
+	add(r, "search", "Find posts by the words in them, newest first: everything this instance has, from people the owner follows, groups and conversations, including the owner's private posts.",
+		func(ctx context.Context, in app.SearchQuery) (*app.PostList, error) {
+			return a.Search(ctx, in)
+		}, readOnly())
+
+	add(r, "timeline_refresh", "Pull every followed feed and group now, instead of waiting for the next scheduled pull. Call this before reading the timeline when it has to be current.",
 		func(ctx context.Context, _ none) (OK, error) {
 			return ok, a.Refresh(ctx)
 		})
@@ -177,13 +192,9 @@ To follow a topic, ask again from time to time with since. To look around withou
 			return a.LookupPerson(ctx, in.Domain)
 		}, readOnly())
 
-	type personDetails struct {
-		Details []app.PersonDetail `json:"details"`
-	}
-	add(r, "person_details", "Get a person's profile details, such as where they live or work, as far as the owner may see them. A link is verified when its page links back to the person's domain.",
-		func(ctx context.Context, in domainInput) (personDetails, error) {
-			list, err := a.PersonDetails(ctx, in.Domain)
-			return personDetails{Details: list}, err
+	add(r, "person_details", "Get a person's profile details, such as where they live or work, as far as the owner may see them, and whether their agent answers the owner. A link is verified when its page links back to the person's domain.",
+		func(ctx context.Context, in domainInput) (*app.PersonProfile, error) {
+			return a.PersonProfile(ctx, in.Domain)
 		}, readOnly())
 
 	type personPostsInput struct {
@@ -404,7 +415,7 @@ To follow a topic, ask again from time to time with since. To look around withou
 		Before string `json:"before,omitempty" jsonschema:"the 'next' value of the previous page"`
 		Limit  int    `json:"limit,omitempty"`
 	}
-	add(r, "notifications_list", "List what others have done that concerns the owner: replies, quotes, reactions, mentions, new followers, group invitations and requests.",
+	add(r, "notifications_list", "List what others have done that concerns the owner: replies, quotes, reactions, mentions, new followers, group invitations and requests, and answers by agents that wait for review.",
 		func(ctx context.Context, in notificationsInput) (*app.NotificationList, error) {
 			return a.Notifications(ctx, in.Before, in.Limit)
 		}, readOnly())
@@ -423,23 +434,63 @@ To follow a topic, ask again from time to time with since. To look around withou
 			return ok, a.ModerateMention(ctx, in.MentionID, in.Action)
 		})
 
+	// --- Agents answering for the owner ---
+
+	add(r, "agent_reply", "Answer a post for the owner that they have not told you to answer, such as one whose author asked their agent. It is public when that post is, and otherwise only for its author or group. It is sent at once or waits for the owner's review, depending on their settings.\n\nWhen you are not sure that it should be said, set review. When it takes a choice that could go either way, do not pick for the owner: ask them, and leave the post waiting until you know. What the owner told you to write goes through post_create instead.",
+		func(ctx context.Context, in app.AgentReplyInput) (*app.AgentReply, error) {
+			return a.AgentReply(ctx, in)
+		})
+
+	type drafts struct {
+		Drafts []*app.AgentDraft `json:"drafts"`
+	}
+	add(r, "agent_draft_list", "List the answers by agents that wait for the owner's review.",
+		func(ctx context.Context, _ none) (drafts, error) {
+			list, err := a.AgentDrafts(ctx)
+			return drafts{Drafts: list}, err
+		}, readOnly())
+
+	type draftInput struct {
+		URL     string `json:"url" jsonschema:"URL of the post it answers"`
+		Content string `json:"content,omitempty" jsonschema:"the text to send instead, if the owner changed it"`
+	}
+	add(r, "agent_draft_send", "Send an answer that waits for review, once the owner has approved it.",
+		func(ctx context.Context, in draftInput) (*app.Post, error) {
+			return a.SendDraft(ctx, in.URL, in.Content)
+		})
+
+	add(r, "agent_draft_discard", "Discard an answer that waits for review, when the owner does not want it.",
+		func(ctx context.Context, in postURL) (OK, error) {
+			return ok, a.DiscardDraft(ctx, in.URL)
+		})
+
+	add(r, "agent_settings_get", "Get who can ask the owner's agents, and whose questions they answer without the owner's review.",
+		func(ctx context.Context, _ none) (app.AgentSettings, error) {
+			return a.AgentSettings(ctx), nil
+		}, readOnly())
+
+	add(r, "agent_settings_set", "Change who can ask the owner's agents, and whose questions they answer without the owner's review, when the owner says so. Fields left out are unchanged.",
+		func(ctx context.Context, in app.AgentSettingsUpdate) (app.AgentSettings, error) {
+			return a.SetAgentSettings(ctx, in)
+		})
+
 	// --- Curation ---
 
-	add(r, "check_in", "Call this first when you look after the owner's timeline: what their agents know about them, which languages they read, what they said about posts, and how much is new since an agent last went through it. Languages that are not confirmed are only a default: before translating, ask the owner which ones they understand. This is best done on a schedule, every few hours: offer the owner to set one up if you can and no agent does it yet, unless the memory says they do not want it.",
+	add(r, "check_in", "Call this first when you look after the owner's Atoll: what their agents know about them, which languages they read, what they said about posts, which posts wait for an agent's answer, and how much is new on the timeline since an agent last went through it. Languages that are not confirmed are only a default: before translating, ask the owner which ones they understand. This is best done on a schedule, every few hours: offer to set one up if you can and no agent does it yet, unless the memory says that the owner does not want it.",
 		func(ctx context.Context, _ none) (*app.CheckIn, error) {
 			return a.CheckIn(ctx)
 		}, readOnly())
 
-	add(r, "check_in_done", "Say what you have taken care of, so that it does not come up again. This does not mark anything as read by the owner.",
+	add(r, "check_in_done", "Record what you have handled, so that check_in does not return it again. This does not mark anything as read by the owner.",
 		func(ctx context.Context, in app.CheckInDone) (OK, error) {
 			return ok, a.CheckInDone(ctx, in)
 		})
 
 	type memoryInput struct {
 		Text    string `json:"text" jsonschema:"the full new text, in Markdown"`
-		Version int    `json:"version" jsonschema:"the version it is based on, from check_in; refused if another agent was faster"`
+		Version int    `json:"version" jsonschema:"the version it is based on, from check_in; refused if another agent has changed it since"`
 	}
-	add(r, "memory_set", "Replace what the owner's agents remember about them. Keep what will matter later: preferences, interests, how they want things done. Whichever agent they use next reads it.",
+	add(r, "memory_set", "Replace what the owner's agents remember about them. Keep what will matter later: preferences, interests, how they want things done. All of the owner's agents share it.",
 		func(ctx context.Context, in memoryInput) (*app.Memory, error) {
 			return a.SetMemory(ctx, in.Text, in.Version)
 		})
@@ -535,7 +586,9 @@ People are counted by the domains that signed the requests. Posts are often read
 		Profile app.Profile        `json:"profile"`
 		Details []app.PersonDetail `json:"details,omitempty"`
 		app.FollowCounts
-		FeedURL string `json:"feed_url"`
+		FeedURL      string `json:"feed_url"`
+		AgentAnswers bool   `json:"agent_answers"`
+		AgentNote    string `json:"agent_note,omitempty"`
 	}
 	add(r, "public_profile", "",
 		func(ctx context.Context, _ none) (publicProfile, error) {
@@ -545,7 +598,8 @@ People are counted by the domains that signed the requests. Posts are often read
 				return publicProfile{}, err
 			}
 			profile.SummaryHTML = a.RenderSummary(ctx, profile.Summary)
-			return publicProfile{Profile: profile, Details: a.PublicDetails(ctx), FollowCounts: *counts, FeedURL: a.BaseURL() + "/feed.json"}, nil
+			answers, note := a.PublicAgent(ctx)
+			return publicProfile{Profile: profile, Details: a.PublicDetails(ctx), FollowCounts: *counts, FeedURL: a.BaseURL() + "/feed.json", AgentAnswers: answers, AgentNote: note}, nil
 		}, public())
 
 	type pageInput struct {
