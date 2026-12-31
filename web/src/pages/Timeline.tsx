@@ -6,6 +6,7 @@ import { call, errorMessage, useRefresh } from '../lib/api'
 import { cx } from '../lib/format'
 import { t } from '../lib/i18n'
 import type { CheckIn, Timeline } from '../lib/types'
+import { useViewer } from '../lib/viewer'
 import { ChatList } from '../components/ChatList'
 import { Composer } from '../components/Composer'
 import { LoadMore } from '../components/Layout'
@@ -26,6 +27,7 @@ function stored<T extends string>(key: string, fallback: T): T {
 export function TimelinePage() {
   const refresh = useRefresh()
   const toast = useToast()
+  const { agentsProactive } = useViewer()
   const [view, setViewState] = useState<View>(() => stored('atoll.view', 'curated'))
   const [pulling, setPulling] = useState(false)
   const [hintDismissed, setHintDismissed] = useState(() => stored<string>('atoll.agent-hint', '') === 'dismissed')
@@ -46,7 +48,7 @@ export function TimelinePage() {
     getNextPageParam: (last) => last.next || undefined,
     enabled: view !== 'chats',
   })
-  const checkIn = useQuery({ queryKey: ['check-in'], queryFn: () => call<CheckIn>('check_in') })
+  const checkIn = useQuery({ queryKey: ['check-in'], queryFn: () => call<CheckIn>('check_in'), enabled: agentsProactive })
 
   const pull = async () => {
     setPulling(true)
@@ -63,7 +65,7 @@ export function TimelinePage() {
   const { fetchNextPage, hasNextPage, isFetchingNextPage } = timeline
   const loadMore = useCallback(() => void fetchNextPage(), [fetchNextPage])
   const entries = timeline.data?.pages.flatMap((page) => page.entries) ?? []
-  const neverCurated = checkIn.data && !checkIn.data.timeline.reviewed_until && !checkIn.data.memory.text
+  const neverCurated = agentsProactive && checkIn.data && !checkIn.data.timeline.reviewed_until && !checkIn.data.memory.text
 
   return (
     <>
@@ -76,7 +78,7 @@ export function TimelinePage() {
               value: 'curated',
               label: (
                 <>
-                  <Sparkle className="size-3.5 max-sm:hidden" /> {t.timeline.forYou}
+                  {agentsProactive && <Sparkle className="size-3.5 max-sm:hidden" />} {t.timeline.forYou}
                 </>
               ),
             },

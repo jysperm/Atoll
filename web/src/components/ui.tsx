@@ -181,7 +181,7 @@ export function Choices<T extends string>(props: { value: T; onChange: (value: T
   )
 }
 
-export function Switch({ label, checked, busy, disabled, onChange }: { label: string; checked: boolean; busy?: boolean; disabled?: boolean; onChange: (on: boolean) => void }) {
+export function Switch({ label, checked, busy, disabled, onChange }: { label: ReactNode; checked: boolean; busy?: boolean; disabled?: boolean; onChange: (on: boolean) => void }) {
   return (
     <button
       type="button"

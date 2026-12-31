@@ -42,25 +42,35 @@ func ByAgent(ctx context.Context) context.Context { return context.WithValue(ctx
 func isByAgent(ctx context.Context) bool { return ctx.Value(byAgentKey{}) != nil }
 
 type AgentSettings struct {
+	Proactive  bool     `json:"proactive" jsonschema:"whether agents take care of the timeline and answer others without being told to each time. When false, nobody can ask them, whatever answers says"`
 	Answers    Audience `json:"answers" jsonschema:"who can ask the owner's agents, which answer nobody else by themselves. kind is nobody (default), public (everyone), following (people the owner follows), direct (the domains in to) or group (members of the group)"`
 	Unreviewed Audience `json:"unreviewed" jsonschema:"out of those, whose answers go out without the owner's review. The same kinds; nobody by default"`
 	Note       string   `json:"note,omitempty" jsonschema:"what people read before they ask, such as how soon the agent answers"`
 }
 
 type AgentSettingsUpdate struct {
+	Proactive  *bool     `json:"proactive,omitempty" jsonschema:"whether agents take care of the timeline and answer others without being told to each time. The tools for that are only offered while it is true; after turning it on, the client may have to reconnect to get them"`
 	Answers    *Audience `json:"answers,omitempty" jsonschema:"who can ask the owner's agents, which answer nobody else by themselves. kind is nobody, public (everyone), following (people the owner follows), direct (the domains in to) or group (members of the group)"`
 	Unreviewed *Audience `json:"unreviewed,omitempty" jsonschema:"out of those, whose answers go out without the owner's review. The same kinds."`
 	Note       *string   `json:"note,omitempty" jsonschema:"what people read before they ask, such as how soon the agent answers. One line of plain text; empty removes it."`
 }
 
 func (a *App) AgentSettings(ctx context.Context) AgentSettings {
-	st := AgentSettings{Answers: Audience{Kind: audienceNobody}, Unreviewed: Audience{Kind: audienceNobody}}
+	st := AgentSettings{Proactive: true, Answers: Audience{Kind: audienceNobody}, Unreviewed: Audience{Kind: audienceNobody}}
 	json.Unmarshal([]byte(a.setting(ctx, agentSettingsKey)), &st)
 	return st
 }
 
+// mayAsk reports whether the owner's agents answer someone at present.
+func (a *App) mayAsk(ctx context.Context, st AgentSettings, domain string) bool {
+	return st.Proactive && a.inAudience(ctx, st.Answers, domain)
+}
+
 func (a *App) SetAgentSettings(ctx context.Context, in AgentSettingsUpdate) (AgentSettings, error) {
 	st := a.AgentSettings(ctx)
+	if in.Proactive != nil {
+		st.Proactive = *in.Proactive
+	}
 	for _, change := range []struct {
 		from *Audience
 		to   *Audience
@@ -102,7 +112,7 @@ func (a *App) PublicAgent(ctx context.Context) (answers bool, note string) {
 // it does not answer them.
 func (a *App) agentFor(ctx context.Context, requester string) *wire.AskAgent {
 	st := a.AgentSettings(ctx)
-	if !a.inAudience(ctx, st.Answers, requester) {
+	if !a.mayAsk(ctx, st, requester) {
 		return nil
 	}
 	return &wire.AskAgent{Note: st.Note}
@@ -140,7 +150,7 @@ func (a *App) addressesOwner(p *Post) bool {
 // statedFor is what a post says about agents, as far as it concerns the owner.
 // Asking without being allowed to is an ordinary mention.
 func (a *App) statedFor(ctx context.Context, p *Post) string {
-	if p.Agents == wire.AgentsAsk && !(a.addressesOwner(p) && a.inAudience(ctx, a.AgentSettings(ctx).Answers, p.Author.Domain)) {
+	if p.Agents == wire.AgentsAsk && !(a.addressesOwner(p) && a.mayAsk(ctx, a.AgentSettings(ctx), p.Author.Domain)) {
 		return ""
 	}
 	return p.Agents
@@ -194,7 +204,10 @@ func (a *App) AgentReply(ctx context.Context, in AgentReplyInput) (*AgentReply, 
 		return &Error{Status: http.StatusForbidden, Message: reason + ". If the owner told you to write this, publish it with post_create."}
 	}
 	settings, author := a.AgentSettings(ctx), post.Author.Domain
-	mayAsk := a.inAudience(ctx, settings.Answers, author)
+	if !settings.Proactive {
+		return nil, refused("the owner has turned off that agents answer others on their own")
+	}
+	mayAsk := a.mayAsk(ctx, settings, author)
 	fetching, cancel := context.WithTimeout(ctx, aboveFetch)
 	defer cancel()
 	stated, err := a.stated(ctx, fetching, post)
@@ -409,7 +422,7 @@ func (a *App) postsForAgent(ctx context.Context) ([]PostForAgent, error) {
 	}
 	fetching, cancel := context.WithTimeout(ctx, aboveFetch)
 	defer cancel()
-	answers := a.AgentSettings(ctx).Answers
+	settings := a.AgentSettings(ctx)
 	for _, url := range urls {
 		post := posts[url]
 		if post == nil || len(out) >= maxForAgent {
@@ -422,7 +435,7 @@ func (a *App) postsForAgent(ctx context.Context) ([]PostForAgent, error) {
 		if unwanted(stated) != "" {
 			continue
 		}
-		if asked := stated[post.Author.Domain]; asked != nil && a.addressesOwner(asked) && a.inAudience(ctx, answers, post.Author.Domain) {
+		if asked := stated[post.Author.Domain]; asked != nil && a.addressesOwner(asked) && a.mayAsk(ctx, settings, post.Author.Domain) {
 			out = append(out, PostForAgent{Post: post, Why: "asked"})
 		} else if stated[a.cfg.Domain] != nil {
 			before, err := a.postsByID(ctx, []string{post.replyTo()})

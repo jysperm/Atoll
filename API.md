@@ -69,11 +69,12 @@ An instance has one user, its owner. A request acts as the owner when it carries
   "unread": 3,
   "version": "0.1.0",
   "update": "0.2.0",
-  "managed_by": "apt"
+  "managed_by": "apt",
+  "agents": { "connected": true, "proactive": true }
 }
 ```
 
-- `owner`: the request is signed in. Only then are the following present: `unread`, the number of unread notifications, `version`, that of the Atoll the instance runs, `update`, the version of a newer release if there is one, and `managed_by`, what updates this copy of Atoll: `apt`, `dnf` or `docker`, from `ATOLL_MANAGED_BY`, which the packages and the image set; absent when the owner updates it by hand.
+- `owner`: the request is signed in. Only then are the following present: `unread`, the number of unread notifications, `version`, that of the Atoll the instance runs, `update`, the version of a newer release if there is one, and `managed_by`, what updates this copy of Atoll: `apt`, `dnf` or `docker`, from `ATOLL_MANAGED_BY`, which the packages and the image set; absent when the owner updates it by hand; and `agents`: whether any is `connected`, and `proactive` as in `AgentSettings`.
 - `profile_path`: where the owner's public profile page is served, `/` by default or another path such as `/profile` when configured on the command line.
 - `profile`: a `Profile`, see below.
 - `no_auth`: a test instance that lets anyone sign in with `POST /api/auth/debug-login`.
@@ -790,7 +791,7 @@ interface Feedback {
 | `agent_draft_send` | `url`, `content?` | `Post` |
 | `agent_draft_discard` | `url` | |
 | `agent_settings_get` | | `AgentSettings` |
-| `agent_settings_set` | `answers?`, `unreviewed?`, `note?` | `AgentSettings` |
+| `agent_settings_set` | `proactive?`, `answers?`, `unreviewed?`, `note?` | `AgentSettings` |
 
 ```ts
 // An answer that waits for the owner's review.
@@ -804,6 +805,7 @@ interface AgentDraft {
 
 // The audiences are as in Post, or of the kind nobody, the default; not self.
 interface AgentSettings {
+  proactive: boolean        // whether agents act without being told to each time; true by default
   answers: Audience         // who can ask; agents answer nobody else by themselves
   unreviewed: Audience      // out of those, whose questions are answered without review
   note?: string             // about the agent, shown to people who ask
@@ -812,6 +814,7 @@ interface AgentSettings {
 
 - `agent_reply` sends the answer when the author of the post is in both `answers` and `unreviewed`. Otherwise, and always with `review: true`, the answer waits for review. The response is `403` when the author is not in `answers`, unless the owner's side asked an agent in the same conversation; `403` when someone in the conversation wants answers from people only; and `409` when the owner has replied already. A new answer replaces a pending one to the same post.
 - `url` in the draft operations is that of the post it answers. `content` is the text to send instead. A reply by the owner to that post drops the draft.
+- While `proactive` is `false`, nobody can ask the owner's agents, whatever `answers` contains; `agent_reply` answers `403`; and `for_you` in `check_in` is empty. Over MCP, the operations in "Agents" and "Curation" are not offered, except `languages_set`, `agent_settings_get` and `agent_settings_set`. Over HTTP they remain available, so that clients can show and change what is stored. Stored data, such as annotations, stacks, topics, feedback, memory, drafts and the other settings, is kept.
 
 ### Curation
 

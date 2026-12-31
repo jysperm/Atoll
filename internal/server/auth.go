@@ -157,6 +157,7 @@ func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
 		s.renewSession(w, r)
 		out["unread"] = s.app.UnreadNotifications(ctx)
 		out["version"] = s.app.Version()
+		out["agents"] = map[string]bool{"connected": s.agentCount(ctx) > 0, "proactive": s.app.AgentSettings(ctx).Proactive}
 		if update := s.app.Update(); update != "" {
 			out["update"] = update
 		}
@@ -225,6 +226,12 @@ func (s *Server) validSetupToken(ctx context.Context, token string) bool {
 func (s *Server) passkeyCount(ctx context.Context) int {
 	var n int
 	s.app.DB().QueryRowContext(ctx, `SELECT COUNT(*) FROM passkeys`).Scan(&n)
+	return n
+}
+
+func (s *Server) agentCount(ctx context.Context) int {
+	var n int
+	s.app.DB().QueryRowContext(ctx, `SELECT COUNT(*) FROM agents`).Scan(&n)
 	return n
 }
 

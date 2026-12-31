@@ -104,6 +104,8 @@ function App() {
     // An owner whose instance someone else hosts cannot act on a new release.
     update: data.managed_by === 'hosted' ? undefined : data.update,
     managedBy: data.managed_by,
+    agentsProactive: !!data.agents?.proactive,
+    agentsListen: !!data.agents?.proactive && data.agents.connected,
   }
   return (
     <ViewerContext.Provider value={viewer}>

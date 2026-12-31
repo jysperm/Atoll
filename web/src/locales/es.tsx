@@ -707,7 +707,9 @@ export const es: Messages = {
     removeCredential: (name) => `Quitar ${name}`,
 
     agents: 'Agentes',
-    agentsText: 'Un agente puede hacer por ti, mediante MCP, todo lo que puedes hacer aquí: publicar, leer y organizar tu cronología, gestionar grupos o importar publicaciones antiguas.',
+    agentsText: 'Un agente puede hacer por ti, mediante MCP, todo lo que puedes hacer aquí, como publicar, gestionar grupos o importar publicaciones antiguas.',
+    proactive: 'Dejar que los agentes tomen la iniciativa',
+    proactiveText: 'Traducen publicaciones, organizan tu cronología y responden preguntas por ti. Si lo desactivas, los agentes solo actuarán en Atoll cuando se lo pidas y «Pregunta a mi agente» no estará disponible.',
     noAgents: 'Todavía no hay ningún agente conectado.',
     connect: 'Conectar un agente',
     connectText:

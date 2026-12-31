@@ -725,7 +725,9 @@ export const en = {
     removeCredential: (name: string) => `Remove ${name}`,
 
     agents: 'Agents',
-    agentsText: 'Everything you can do here, an agent can do for you over MCP: publish, read and arrange your timeline, manage groups, import your history.',
+    agentsText: 'Agents can do everything you can do here over MCP, such as posting, managing groups or importing your history.',
+    proactive: 'Let agents help on their own',
+    proactiveText: 'Translate posts, arrange your timeline, answer questions for you. When this is off, agents only use Atoll when you ask them to, and “Ask my agent” is not available.',
     noAgents: 'No agent is connected yet.',
     connect: 'Connect an agent',
     connectText:

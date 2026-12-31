@@ -562,7 +562,7 @@ function AgentWork() {
   const { timeline, feedback, memory } = checkIn.data
   return (
     <>
-      <div className="mt-6 border-t border-line pt-5">
+      <div className="mt-5">
         <h3 className="text-sm font-semibold">{t.nav.timeline}</h3>
         <p className="mt-1 text-sm text-muted">
           {timeline.reviewed_until
@@ -599,7 +599,7 @@ function AgentMemory({ saved }: { saved: Memory }) {
     }
   }
   return (
-    <div className="mt-5 border-t border-line pt-4">
+    <div className="mt-5">
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex w-full items-center gap-1.5 text-left text-sm font-semibold">
         <ChevronDown className={cx('size-4 text-muted transition-transform', !open && '-rotate-90')} aria-hidden />
         {t.settings.memory}
@@ -832,7 +832,7 @@ function AgentsSection() {
       const out = await request<{ token: string; mcp_url: string; api_url: string }>('POST', '/api/auth/tokens', { name: name.trim() })
       setCreated(out)
       setName('')
-      await client.invalidateQueries({ queryKey: ['credentials'] })
+      await Promise.all(['credentials', 'session'].map((key) => client.invalidateQueries({ queryKey: [key] })))
     } catch (err) {
       setError(errorMessage(err))
     } finally {
@@ -873,7 +873,7 @@ function AgentsSection() {
         </div>
       )}
 
-      <AgentWork />
+      <Proactive />
 
       <Dialog open={connecting} onClose={close} title={created ? t.settings.pasteTitle : t.settings.connect} wide={!!created}>
         {created ? (
@@ -937,7 +937,7 @@ function AgentsSection() {
         action={t.settings.disconnect}
         onConfirm={async () => {
           await request('DELETE', '/api/auth/agents/' + encodeURIComponent(removing!.id))
-          await client.invalidateQueries({ queryKey: ['credentials'] })
+          await Promise.all(['credentials', 'session'].map((key) => client.invalidateQueries({ queryKey: [key] })))
         }}
       >
         {removing?.via === 'oauth' ? t.settings.disconnectOAuth : t.settings.disconnectKey}
@@ -946,11 +946,45 @@ function AgentsSection() {
   )
 }
 
+const useAgentSettings = () => useQuery({ queryKey: ['agent-settings'], queryFn: () => call<AgentSettings>('agent_settings_get') })
+
+// Proactive is the switch for what agents do on their own, and below it what they have done.
+function Proactive() {
+  const client = useQueryClient()
+  const saved = useAgentSettings()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const turn = async (proactive: boolean) => {
+    setBusy(true)
+    setError('')
+    try {
+      client.setQueryData(['agent-settings'], await call<AgentSettings>('agent_settings_set', { proactive }))
+      await client.invalidateQueries({ queryKey: ['session'] })
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+  if (!saved.data) return saved.isError ? <ErrorNote className="mt-6">{errorMessage(saved.error)}</ErrorNote> : null
+  return (
+    <>
+      <div className="mt-6 border-t border-line pt-5">
+        <Switch label={<span className="font-semibold">{t.settings.proactive}</span>} checked={saved.data.proactive} busy={busy} onChange={turn} />
+        <p className="mt-1 text-sm text-muted">{t.settings.proactiveText}</p>
+        <ErrorNote className="mt-3">{error}</ErrorNote>
+      </div>
+      {saved.data.proactive && <AgentWork />}
+    </>
+  )
+}
+
 function AskSection() {
-  const saved = useQuery({ queryKey: ['agent-settings'], queryFn: () => call<AgentSettings>('agent_settings_get') })
+  const saved = useAgentSettings()
+  if (!saved.data?.proactive) return null
   return (
     <Section id="ask" title={t.ask.mine} description={t.ask.settingsText}>
-      {saved.data ? <AskSettings saved={saved.data} /> : saved.isError ? <ErrorNote>{errorMessage(saved.error)}</ErrorNote> : <Loading />}
+      <AskSettings saved={saved.data} />
     </Section>
   )
 }
@@ -965,7 +999,8 @@ function AskSettings({ saved }: { saved: AgentSettings }) {
     setBusy(true)
     setError('')
     try {
-      const next = await call<AgentSettings>('agent_settings_set', { note: '', ...settings })
+      const { answers, unreviewed, note = '' } = settings
+      const next = await call<AgentSettings>('agent_settings_set', { answers, unreviewed, note })
       client.setQueryData(['agent-settings'], next)
       setSettings(next)
       toast(t.settings.saved)

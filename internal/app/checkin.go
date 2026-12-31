@@ -44,7 +44,7 @@ func (a *App) CheckIn(ctx context.Context) (*CheckIn, error) {
 		return nil, err
 	}
 	// It can take a while, for which the owner's settings do not wait.
-	if out.ForYou = []PostForAgent{}; isByAgent(ctx) {
+	if out.ForYou = []PostForAgent{}; isByAgent(ctx) && a.AgentSettings(ctx).Proactive {
 		out.ForYou, err = a.postsForAgent(ctx)
 	}
 	return out, err

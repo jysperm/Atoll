@@ -354,9 +354,9 @@ export function PostMenu({ post, extra, onDeleted }: { post: Post; extra?: MenuE
             },
           },
           !post.mine && { label: t.post.openOn(hostOf(post.url)), icon: <ExternalLink />, onSelect: () => window.open(post.url, '_blank', 'noopener') },
-          viewer.owner && !post.mine && said !== 'more-like-this' && { label: t.post.moreLikeThis, icon: <ThumbsUp />, onSelect: () => tell('more-like-this') },
-          viewer.owner && !post.mine && said !== 'less-like-this' && { label: t.post.lessLikeThis, icon: <ThumbsDown />, onSelect: () => tell('less-like-this') },
-          viewer.owner && !post.mine && { label: t.post.tellAgent, icon: <MessageSquareText />, onSelect: () => setTelling(true) },
+          viewer.agentsListen && !post.mine && said !== 'more-like-this' && { label: t.post.moreLikeThis, icon: <ThumbsUp />, onSelect: () => tell('more-like-this') },
+          viewer.agentsListen && !post.mine && said !== 'less-like-this' && { label: t.post.lessLikeThis, icon: <ThumbsDown />, onSelect: () => tell('less-like-this') },
+          viewer.agentsListen && !post.mine && { label: t.post.tellAgent, icon: <MessageSquareText />, onSelect: () => setTelling(true) },
           ...(extra ?? []),
           viewer.owner && post.mine && { label: t.collections.addTo, icon: <GalleryHorizontalEnd />, onSelect: () => setCollecting(true) },
           viewer.owner && post.mine && { label: t.post.edit, icon: <Pencil />, onSelect: () => setEditing(true) },
@@ -436,10 +436,11 @@ const easyToTap = "relative before:absolute before:-inset-x-1 before:-inset-y-1 
 export function useAgentWork(original: Post, whole?: boolean): [Post, ReactNode] {
   const [translate, setTranslate] = useState(() => !untranslated.has(original.url))
   const [editing, setEditing] = useState(false)
+  const { agentsListen } = useViewer()
   const translation = original.annotation?.translation
   const lines = (
     <>
-      {original.feedback && (
+      {agentsListen && original.feedback && (
         <button type="button" title={t.post.edit} onClick={() => setEditing(true)} className={cx('flex max-w-full items-start gap-1.5 text-left hover:text-ink', easyToTap)}>
           <Bot className="mt-[3px] size-3.5 shrink-0" aria-hidden />
           <span className={cx('min-w-0 [overflow-wrap:anywhere]', !whole && 'line-clamp-2')}>

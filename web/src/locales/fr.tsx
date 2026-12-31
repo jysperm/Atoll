@@ -712,7 +712,9 @@ export const fr: Messages = {
     removeCredential: (name) => `Retirer ${name}`,
 
     agents: 'Agents',
-    agentsText: 'Via MCP, un agent peut faire pour vous tout ce que vous faites ici : publier, lire et organiser votre fil, gérer des groupes ou importer d’anciennes publications.',
+    agentsText: 'Via MCP, un agent peut faire pour vous tout ce que vous faites ici, par exemple publier, gérer des groupes ou importer d’anciennes publications.',
+    proactive: 'Laisser les agents prendre l’initiative',
+    proactiveText: 'Ils traduisent les publications, organisent votre fil et répondent aux questions à votre place. Si vous désactivez cette option, les agents n’agissent dans Atoll qu’à votre demande, et « Interroger mon agent » n’est plus disponible.',
     noAgents: 'Aucun agent connecté pour l’instant.',
     connect: 'Connecter un agent',
     connectText:

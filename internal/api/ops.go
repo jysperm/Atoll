@@ -439,7 +439,7 @@ To follow a topic, ask again from time to time with since. To look around withou
 	add(r, "agent_reply", "Answer a post for the owner that they have not told you to answer, such as one whose author asked their agent. It is public when that post is, and otherwise only for its author or group. It is sent at once or waits for the owner's review, depending on their settings.\n\nWhen you are not sure that it should be said, set review. When it takes a choice that could go either way, do not pick for the owner: ask them, and leave the post waiting until you know. What the owner told you to write goes through post_create instead.",
 		func(ctx context.Context, in app.AgentReplyInput) (*app.AgentReply, error) {
 			return a.AgentReply(ctx, in)
-		})
+		}, proactive())
 
 	type drafts struct {
 		Drafts []*app.AgentDraft `json:"drafts"`
@@ -448,7 +448,7 @@ To follow a topic, ask again from time to time with since. To look around withou
 		func(ctx context.Context, _ none) (drafts, error) {
 			list, err := a.AgentDrafts(ctx)
 			return drafts{Drafts: list}, err
-		}, readOnly())
+		}, readOnly(), proactive())
 
 	type draftInput struct {
 		URL     string `json:"url" jsonschema:"URL of the post it answers"`
@@ -457,19 +457,19 @@ To follow a topic, ask again from time to time with since. To look around withou
 	add(r, "agent_draft_send", "Send an answer that waits for review, once the owner has approved it.",
 		func(ctx context.Context, in draftInput) (*app.Post, error) {
 			return a.SendDraft(ctx, in.URL, in.Content)
-		})
+		}, proactive())
 
 	add(r, "agent_draft_discard", "Discard an answer that waits for review, when the owner does not want it.",
 		func(ctx context.Context, in postURL) (OK, error) {
 			return ok, a.DiscardDraft(ctx, in.URL)
-		})
+		}, proactive())
 
-	add(r, "agent_settings_get", "Get who can ask the owner's agents, and whose questions they answer without the owner's review.",
+	add(r, "agent_settings_get", "Get whether the owner's agents do things on their own, who can ask them, and whose questions they answer without the owner's review.",
 		func(ctx context.Context, _ none) (app.AgentSettings, error) {
 			return a.AgentSettings(ctx), nil
 		}, readOnly())
 
-	add(r, "agent_settings_set", "Change who can ask the owner's agents, and whose questions they answer without the owner's review, when the owner says so. Fields left out are unchanged.",
+	add(r, "agent_settings_set", "Change whether the owner's agents do things on their own, who can ask them, and whose questions they answer without the owner's review, when the owner says so. Fields left out are unchanged.",
 		func(ctx context.Context, in app.AgentSettingsUpdate) (app.AgentSettings, error) {
 			return a.SetAgentSettings(ctx, in)
 		})
@@ -479,12 +479,12 @@ To follow a topic, ask again from time to time with since. To look around withou
 	add(r, "check_in", "Call this first when you look after the owner's Atoll: what their agents know about them, which languages they read, what they said about posts, which posts wait for an agent's answer, and how much is new on the timeline since an agent last went through it. Languages that are not confirmed are only a default: before translating, ask the owner which ones they understand. This is best done on a schedule, every few hours: offer to set one up if you can and no agent does it yet, unless the memory says that the owner does not want it.",
 		func(ctx context.Context, _ none) (*app.CheckIn, error) {
 			return a.CheckIn(ctx)
-		}, readOnly())
+		}, readOnly(), proactive())
 
 	add(r, "check_in_done", "Record what you have handled, so that check_in does not return it again. This does not mark anything as read by the owner.",
 		func(ctx context.Context, in app.CheckInDone) (OK, error) {
 			return ok, a.CheckInDone(ctx, in)
-		})
+		}, proactive())
 
 	type memoryInput struct {
 		Text    string `json:"text" jsonschema:"the full new text, in Markdown"`
@@ -493,7 +493,7 @@ To follow a topic, ask again from time to time with since. To look around withou
 	add(r, "memory_set", "Replace what the owner's agents remember about them. Keep what will matter later: preferences, interests, how they want things done. All of the owner's agents share it.",
 		func(ctx context.Context, in memoryInput) (*app.Memory, error) {
 			return a.SetMemory(ctx, in.Text, in.Version)
-		})
+		}, proactive())
 
 	type languagesInput struct {
 		Languages []string `json:"languages" jsonschema:"the one to translate into first, which is also the language of the interface. Out of: en, zh-CN, zh-TW, ja, ko, th, es, pt-BR, fr, de, it, ru"`
@@ -511,14 +511,14 @@ To follow a topic, ask again from time to time with since. To look around withou
 Fold instead of hiding: the owner can always expand a folded post. Leave ordinary posts alone; most of a timeline needs no annotation.`,
 		func(ctx context.Context, in annotateInput) (OK, error) {
 			return ok, a.Annotate(ctx, in.Items)
-		})
+		}, proactive())
 
 	add(r, "curation_stack_save", `Gather timeline posts into one stack under a heading, or replace an existing stack. The first post is shown; the others fold away under it.
 
 Use a stack when posts truly belong together: one person posting many times about the same thing, several people posting the same news, or friends posting about one event. A stack can also hold a single post that is too involved to take in at a glance, with a short summary of it. Write a summary only when it tells the owner something the posts do not show at a glance; the owner prefers reading people's own words, and most stacks need only a title.`,
 		func(ctx context.Context, in app.StackInput) (*app.Stack, error) {
 			return a.SaveStack(ctx, in)
-		})
+		}, proactive())
 
 	type stackID struct {
 		ID string `json:"id"`
@@ -526,7 +526,7 @@ Use a stack when posts truly belong together: one person posting many times abou
 	add(r, "curation_stack_delete", "Remove a stack. Its posts go back to appearing on their own.",
 		func(ctx context.Context, in stackID) (OK, error) {
 			return ok, a.DeleteStack(ctx, in.ID)
-		}, destructive())
+		}, destructive(), proactive())
 
 	type stacks struct {
 		Stacks []*app.Stack `json:"stacks"`
@@ -535,7 +535,7 @@ Use a stack when posts truly belong together: one person posting many times abou
 		func(ctx context.Context, _ none) (stacks, error) {
 			list, err := a.Stacks(ctx)
 			return stacks{Stacks: list}, err
-		}, readOnly())
+		}, readOnly(), proactive())
 
 	type topicsInput struct {
 		Topics []app.TopicInput `json:"topics" jsonschema:"1 or 2 topics, or none to remove them"`
@@ -545,17 +545,17 @@ Use a stack when posts truly belong together: one person posting many times abou
 Choose what several people are discussing with each other, or what one discussion under a post is about. When nothing new is worth showing, leave the earlier topics in place; the owner sees when they were last updated.`,
 		func(ctx context.Context, in topicsInput) (*app.Topics, error) {
 			return a.SetTopics(ctx, in.Topics)
-		})
+		}, proactive())
 
 	add(r, "curation_topics_get", "Get the topics shown in Currents beside the timeline and when they were last updated.",
 		func(ctx context.Context, _ none) (*app.Topics, error) {
 			return a.Topics(ctx)
-		}, readOnly())
+		}, readOnly(), proactive())
 
 	add(r, "curation_clear", "Remove every stack, highlight, fold, translation, choice of replies and topic, returning the timeline to plain chronological order. Notes stay.",
 		func(ctx context.Context, _ none) (OK, error) {
 			return ok, a.ClearCuration(ctx)
-		}, destructive())
+		}, destructive(), proactive())
 
 	type feedbackInput struct {
 		URL  string `json:"url" jsonschema:"URL of the post"`
@@ -564,7 +564,7 @@ Choose what several people are discussing with each other, or what one discussio
 	add(r, "curation_feedback_set", "Record what the owner says about a post, such as that they want to see less like it, for the agent that arranges their timeline. It replaces what they said about it before.",
 		func(ctx context.Context, in feedbackInput) (OK, error) {
 			return ok, a.SetFeedback(ctx, in.URL, in.Note)
-		})
+		}, proactive())
 
 	// --- Insights ---
 

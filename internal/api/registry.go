@@ -16,6 +16,9 @@ type Op struct {
 	// Public operations need no login. They serve the site's visitors and are
 	// not offered as MCP tools.
 	Public bool
+	// Proactive operations are for what agents do on their own. Agents are
+	// offered them only while the owner wants that.
+	Proactive bool
 
 	call     func(ctx context.Context, input json.RawMessage) (any, error)
 	register func(server *mcp.Server)
@@ -32,9 +35,9 @@ type Registry struct {
 
 func (r *Registry) Get(name string) *Op { return r.ops[name] }
 
-func (r *Registry) RegisterTools(server *mcp.Server) {
+func (r *Registry) RegisterTools(server *mcp.Server, proactive bool) {
 	for _, op := range r.order {
-		if !op.Public {
+		if !op.Public && (proactive || !op.Proactive) {
 			op.register(server)
 		}
 	}
@@ -44,6 +47,10 @@ type opOption func(*Op, *mcp.Tool)
 
 func public() opOption {
 	return func(o *Op, _ *mcp.Tool) { o.Public = true }
+}
+
+func proactive() opOption {
+	return func(o *Op, _ *mcp.Tool) { o.Proactive = true }
 }
 
 // readOnly marks an operation that changes nothing, so MCP clients need not

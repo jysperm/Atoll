@@ -11,7 +11,7 @@ import { Popover } from './ui'
 export function OwnAsk() {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
   const { data } = useQuery({ queryKey: ['agent-settings'], queryFn: () => call<AgentSettings>('agent_settings_get') })
-  if (!data || data.answers.kind === 'nobody') return null
+  if (!data?.proactive || data.answers.kind === 'nobody') return null
   const who = `${t.ask.answers} · ${t.audience[data.answers.kind]}`
   return (
     <Link

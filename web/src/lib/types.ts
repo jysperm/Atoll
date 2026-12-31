@@ -285,6 +285,8 @@ export interface AgentAudience {
 }
 
 export interface AgentSettings {
+  // They take care of the timeline and answer others without being told to.
+  proactive: boolean
   answers: AgentAudience
   unreviewed: AgentAudience
   note?: string
@@ -433,6 +435,7 @@ export interface Session {
   // The version of a newer release, if there is one.
   update?: string
   managed_by?: string
+  agents?: { connected: boolean; proactive: boolean }
 }
 
 export interface Credential {

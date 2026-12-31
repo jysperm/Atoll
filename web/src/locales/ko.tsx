@@ -697,7 +697,9 @@ export const ko: Messages = {
     removeCredential: (name) => `${name} 삭제`,
 
     agents: '에이전트',
-    agentsText: '여기에서 할 수 있는 모든 일을 MCP를 통해 에이전트에게 맡길 수 있습니다. 글쓰기, 타임라인 읽기와 정리, 그룹 관리, 예전 글 가져오기 등이 가능합니다.',
+    agentsText: '글쓰기, 그룹 관리, 예전 글 가져오기 등 여기에서 할 수 있는 모든 일을 MCP를 통해 에이전트에게 맡길 수 있습니다.',
+    proactive: '에이전트가 알아서 돕기',
+    proactiveText: '게시물을 번역하고, 타임라인을 정리하고, 질문에 대신 답합니다. 끄면 에이전트는 요청받은 일만 하고, ‘내 에이전트에게 묻기’도 사용할 수 없습니다.',
     noAgents: '아직 연결된 에이전트가 없습니다.',
     connect: '에이전트 연결',
     connectText:

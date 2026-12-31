@@ -700,7 +700,9 @@ export const de: Messages = {
     removeCredential: (name) => `${name} entfernen`,
 
     agents: 'Agenten',
-    agentsText: 'Ein Agent kann über MCP alles für dich erledigen, was du hier tun kannst: posten, deine Timeline lesen und ordnen, Gruppen verwalten oder ältere Beiträge importieren.',
+    agentsText: 'Ein Agent kann über MCP alles für dich erledigen, was du hier tun kannst, zum Beispiel posten, Gruppen verwalten oder ältere Beiträge importieren.',
+    proactive: 'Agenten von sich aus helfen lassen',
+    proactiveText: 'Sie übersetzen Beiträge, ordnen deine Timeline und beantworten Fragen für dich. Ist das ausgeschaltet, werden Agenten in Atoll nur auf deine Anweisung aktiv, und „Frag meinen Agenten“ steht nicht zur Verfügung.',
     noAgents: 'Noch kein Agent verbunden.',
     connect: 'Agent verbinden',
     connectText:

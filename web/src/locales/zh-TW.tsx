@@ -700,7 +700,9 @@ export const zhTW: Messages = {
     removeCredential: (name) => `移除 ${name}`,
 
     agents: 'Agent',
-    agentsText: '你在這裡能做的事，Agent 都能透過 MCP 幫你完成，例如發文、閱讀和整理時間軸、管理群組、匯入以前的內容。',
+    agentsText: 'Agent 可以透過 MCP 幫你做這裡的一切，例如發文、管理群組、匯入以前的內容。',
+    proactive: '讓 Agent 主動幫忙',
+    proactiveText: '翻譯貼文、整理時間軸、代你回答提問。關閉後，Agent 只會依照你的要求操作 Atoll，「問我的 Agent」也無法使用。',
     noAgents: '還沒有連接 Agent。',
     connect: '連接 Agent',
     connectText:

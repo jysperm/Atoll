@@ -20,6 +20,10 @@ export interface Viewer {
   // What updates this copy of Atoll, such as apt or docker, or hosted when
   // someone else runs it for the owner; none when the owner does it by hand.
   managedBy?: string
+  // Agents may take care of the timeline and answer others without being told to.
+  agentsProactive: boolean
+  // One is connected that does, so there is a point in telling it something.
+  agentsListen: boolean
 }
 
 // Each release says what changed in it.
@@ -34,6 +38,8 @@ export const ViewerContext = createContext<Viewer>({
   profilePath: '/',
   profile: { domain: '', name: '', summary: '' },
   unread: 0,
+  agentsProactive: false,
+  agentsListen: false,
 })
 
 export function useViewer(): Viewer {

@@ -138,6 +138,19 @@ func (tt tokenTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	return res, nil
 }
 
+// connectMCP connects an agent to an instance.
+func connectMCP(t *testing.T, in *instance) *mcp.ClientSession {
+	t.Helper()
+	client := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil)
+	session, err := client.Connect(ctx, &mcp.StreamableClientTransport{
+		Endpoint:   "https://" + in.app.Config().Domain + "/mcp",
+		HTTPClient: &http.Client{Transport: tokenTransport{in: in, token: in.token(t)}},
+	}, nil)
+	check(t, err)
+	t.Cleanup(func() { session.Close() })
+	return session
+}
+
 func TestMCP(t *testing.T) {
 	w := newWorld(t, "alice", "bob")
 	alice, bob := w.get("alice"), w.get("bob")
@@ -149,13 +162,7 @@ func TestMCP(t *testing.T) {
 		t.Fatalf("unauthenticated MCP answered %d", res.StatusCode)
 	}
 
-	client := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil)
-	session, err := client.Connect(ctx, &mcp.StreamableClientTransport{
-		Endpoint:   "https://alice.test/mcp",
-		HTTPClient: &http.Client{Transport: tokenTransport{in: alice, token: alice.token(t)}},
-	}, nil)
-	check(t, err)
-	defer session.Close()
+	session := connectMCP(t, alice)
 
 	if !strings.Contains(session.InitializeResult().Instructions, "Do not summarize ordinary posts") {
 		t.Error("the server instructions do not carry the curation guidance")

@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"github.com/jysperm/Atoll/internal/app"
 	"github.com/jysperm/Atoll/internal/wire"
 )
@@ -499,6 +501,91 @@ func TestAnswersTakenBack(t *testing.T) {
 }
 
 // Two agents arrange something for their owners.
+// With agents turned off from acting on their own, what they have arranged stays
+// and everything they would do unasked is gone.
+func TestAgentsOnlyWhenTold(t *testing.T) {
+	w := newWorld(t, "alice", "bob")
+	alice, bob := w.get("alice"), w.get("bob")
+	everyone := &app.Audience{Kind: "public"}
+	must[app.AgentSettings](t)(bob.app.SetAgentSettings(ctx, app.AgentSettingsUpdate{Answers: everyone, Unreviewed: everyone}))
+	must[*app.Connection](t)(bob.app.Follow(ctx, "alice.test", nil))
+	ask := func(text string) *app.Post {
+		t.Helper()
+		p := must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "@bob.test " + text, Agents: "ask"}))
+		w.settle()
+		return p
+	}
+	reply := func(p *app.Post, review bool) error {
+		t.Helper()
+		_, err := bob.app.AgentReply(agentCtx, app.AgentReplyInput{URL: p.URL, Content: "at the pier", Review: review})
+		return err
+	}
+	answers := func() bool {
+		t.Helper()
+		_, body := bob.call(t, "POST", "/api/public_profile", nil, `{}`)
+		return strings.Contains(body, `"agent_answers":true`)
+	}
+	draft, waiting := ask("where do you dive?"), ask("and when?")
+	check(t, reply(draft, true))
+	check(t, bob.app.Annotate(agentCtx, []app.AnnotationInput{{URL: draft.URL, Emphasis: ptr("highlight")}}))
+	if !answers() {
+		t.Fatal("visitors are not told that bob's agent answers")
+	}
+
+	must[app.AgentSettings](t)(bob.app.SetAgentSettings(ctx, app.AgentSettingsUpdate{Proactive: ptr(false)}))
+	if answers() {
+		t.Error("visitors are still told that bob's agent answers")
+	}
+	wantStatus(t, reply(waiting, false), http.StatusForbidden, "answering while turned off")
+	for _, n := range must[*app.NotificationList](t)(bob.app.Notifications(ctx, "", 0)).Notifications {
+		if n.Agents != "" {
+			t.Errorf("a %s is marked %q, want an ordinary mention", n.Kind, n.Agents)
+		}
+	}
+	if n := len(must[*app.CheckIn](t)(bob.app.CheckIn(agentCtx)).ForYou); n != 0 {
+		t.Errorf("%d posts wait for an agent, want none", n)
+	}
+	if got := onlyPost(t, bob, ctx, draft.URL); got.Annotation == nil || got.Annotation.Emphasis != "highlight" {
+		t.Errorf("the highlight is gone: %+v", got.Annotation)
+	}
+	if n := len(must[[]*app.AgentDraft](t)(bob.app.AgentDrafts(ctx))); n != 1 {
+		t.Errorf("%d answers wait for review, want 1", n)
+	}
+
+	session := connectMCP(t, bob)
+	if text := session.InitializeResult().Instructions; strings.Contains(text, "check_in") {
+		t.Error("the instructions still ask to check in")
+	}
+	offered := map[string]bool{}
+	for _, tool := range must[*mcp.ListToolsResult](t)(session.ListTools(ctx, nil)).Tools {
+		offered[tool.Name] = true
+	}
+	for name, want := range map[string]bool{"post_create": true, "search": true, "languages_set": true, "agent_settings_set": true,
+		"check_in": false, "memory_set": false, "curation_annotate": false, "agent_reply": false, "agent_draft_send": false} {
+		if offered[name] != want {
+			t.Errorf("tool %s offered: %v, want %v", name, offered[name], want)
+		}
+	}
+	result := must[*mcp.CallToolResult](t)(session.CallTool(ctx, &mcp.CallToolParams{Name: "check_in", Arguments: map[string]any{}}))
+	if text, ok := result.Content[0].(*mcp.TextContent); !result.IsError || !ok || !strings.Contains(text.Text, "turned off") {
+		t.Errorf("a tool that is turned off answers %+v", result.Content[0])
+	}
+
+	// The same connection can turn it on again, and nothing was lost.
+	result = must[*mcp.CallToolResult](t)(session.CallTool(ctx, &mcp.CallToolParams{Name: "agent_settings_set", Arguments: map[string]any{"proactive": true}}))
+	if result.IsError {
+		t.Fatalf("turning it on again: %+v", result.Content[0])
+	}
+	if st := bob.app.AgentSettings(ctx); !st.Proactive || st.Answers.Kind != "public" {
+		t.Errorf("the settings are %+v", st)
+	}
+	result = must[*mcp.CallToolResult](t)(session.CallTool(ctx, &mcp.CallToolParams{Name: "check_in", Arguments: map[string]any{}}))
+	if result.IsError {
+		t.Errorf("check_in after turning it on: %+v", result.Content[0])
+	}
+	check(t, reply(waiting, false))
+}
+
 func TestAgentsTalking(t *testing.T) {
 	w := newWorld(t, "alice", "bob")
 	alice, bob := w.get("alice"), w.get("bob")
