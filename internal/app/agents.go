@@ -208,11 +208,11 @@ func (a *App) AgentReply(ctx context.Context, in AgentReplyInput) (*AgentReply, 
 	if !mayAsk && stated[a.cfg.Domain] == nil {
 		return nil, refused("the owner does not let agents answer " + author)
 	}
-	own, err := a.cachedReplies(ctx, []string{post.URL}, true)
-	if err != nil {
+	var answered bool
+	if err := a.db.QueryRowContext(ctx, `SELECT `+answeredBy(`?`), post.URL).Scan(&answered); err != nil {
 		return nil, err
 	}
-	if len(own[post.URL]) > 0 {
+	if answered {
 		return nil, &Error{Status: http.StatusConflict, Message: "the owner's reply to this post is there already"}
 	}
 	reply := PostInput{Content: in.Content, Assisted: true, AssistedBy: in.AssistedBy, Refs: []wire.Ref{{Rel: wire.RelReply, URL: post.URL}}}
@@ -333,6 +333,13 @@ func (a *App) DiscardDraft(ctx context.Context, id string) error {
 	})
 }
 
+// answeredBy is a condition: the owner's side has replied to the post. A note
+// for the owner alone tells its author nothing, so it does not count.
+func answeredBy(url string) string {
+	return `EXISTS (SELECT 1 FROM item_refs ir JOIN items i ON i.id = ir.item_id
+		WHERE ir.rel = 'reply' AND ir.url = ` + url + ` AND i.deleted_at IS NULL AND i.audience <> '` + audienceSelf + `')`
+}
+
 // settleDraft notes that a post was answered with content, whatever an agent
 // proposed.
 func settleDraft(ctx context.Context, tx *sql.Tx, id, content string) error {
@@ -384,8 +391,7 @@ func (a *App) postsForAgent(ctx context.Context) ([]PostForAgent, error) {
 		SELECT m.source FROM mentions m JOIN remote_items r ON r.url = m.source
 		WHERE m.rel IN ('reply', 'mention', 'quote') AND m.external = 0 AND m.status = 'visible' AND m.created_at > ? AND r.deleted = 0
 			AND m.source NOT IN (SELECT item_url FROM agent_answers)
-			AND NOT EXISTS (SELECT 1 FROM item_refs ir JOIN items i ON i.id = ir.item_id
-				WHERE ir.rel = 'reply' AND ir.url = m.source AND i.deleted_at IS NULL)
+			AND NOT `+answeredBy(`m.source`)+`
 		GROUP BY m.source ORDER BY MIN(m.created_at), m.source`, []any{a.now().Add(-maxBacklog).UnixMilli()}, func(s scanner) error {
 		var url string
 		if err := s.Scan(&url); err != nil {
@@ -434,11 +440,19 @@ func (a *App) postsForAgent(ctx context.Context) ([]PostForAgent, error) {
 // leaveUnanswered keeps posts from coming up again for agents. A draft stays.
 func (a *App) leaveUnanswered(ctx context.Context, urls []string) error {
 	for _, url := range urls {
-		if _, err := a.db.ExecContext(ctx, `INSERT OR IGNORE INTO agent_answers (item_url, created_at) VALUES (?, ?)`, url, a.nowMs()); err != nil {
+		if err := leavePost(ctx, a.db, url, a.nowMs()); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// leavePost keeps one post from coming up again. db can be a transaction.
+func leavePost(ctx context.Context, db interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+}, url string, now int64) error {
+	_, err := db.ExecContext(ctx, `INSERT OR IGNORE INTO agent_answers (item_url, created_at) VALUES (?, ?)`, url, now)
+	return err
 }
 
 // above returns a post and what it replies to, one after the other, up to the

@@ -253,6 +253,12 @@ func TestOnlyMe(t *testing.T) {
 	if texts := timelineTexts(t, alice, app.TimelineQuery{}); !contains(texts, "more about @bob.test") {
 		t.Errorf("alice has %q", texts)
 	}
+	shown := must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "hello yourself", Refs: []wire.Ref{{Rel: "reply", URL: target.URL}}}))
+	if c := must[*app.Thread](t)(alice.app.PublicThread(ctx, shown.URL)).Ancestors[0].Counts; c == nil || c.Replies != 1 {
+		t.Errorf("visitors are told of %+v replies, want the public one", c)
+	}
+	check(t, alice.app.DeletePost(ctx, shown.URL))
+	w.settle()
 	reply := must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "again", Refs: []wire.Ref{{Rel: "reply", URL: diary.URL}}}))
 	if reply.Audience.Kind != "self" {
 		t.Errorf("a reply to it is for %s", reply.Audience.Kind)
@@ -442,6 +448,54 @@ func TestAgentReply(t *testing.T) {
 	knot := must[*app.AgentReply](t)(answer(bob, open.URL, "A bowline", false)).Post
 	reply(carol, knot.URL, "Really?", app.PostInput{})
 	forYou(bob)
+}
+
+// What the owner does with replies of their own decides whether a question
+// still waits for their agent.
+func TestAnswersTakenBack(t *testing.T) {
+	w := newWorld(t, "alice", "bob")
+	alice, bob := w.get("alice"), w.get("bob")
+	everyone := &app.Audience{Kind: "public"}
+	ask := func(text string) string {
+		t.Helper()
+		q := must[*app.Post](t)(alice.app.CreatePost(ctx, app.PostInput{Content: "@bob.test " + text, Agents: "ask"}))
+		w.settle()
+		return q.URL
+	}
+	answer := func(url string) *app.AgentReply {
+		t.Helper()
+		return must[*app.AgentReply](t)(bob.app.AgentReply(agentCtx, app.AgentReplyInput{URL: url, Content: "Koh Tao"}))
+	}
+	state := func(when string, waiting, drafts int) {
+		t.Helper()
+		w.settle()
+		if n := len(must[*app.CheckIn](t)(bob.app.CheckIn(agentCtx)).ForYou); n != waiting {
+			t.Errorf("%s: %d posts wait for the agent, want %d", when, n, waiting)
+		}
+		if n := len(must[[]*app.AgentDraft](t)(bob.app.AgentDrafts(ctx))); n != drafts {
+			t.Errorf("%s: %d drafts, want %d", when, n, drafts)
+		}
+	}
+	must[app.AgentSettings](t)(bob.app.SetAgentSettings(ctx, app.AgentSettingsUpdate{Answers: everyone, Unreviewed: everyone}))
+
+	sent := answer(ask("where?")).Post
+	check(t, bob.app.DeletePost(ctx, sent.URL))
+	state("the owner deleted the answer", 0, 0)
+	hidden := answer(ask("when?")).Post
+	must[*app.Post](t)(bob.app.UpdatePost(ctx, app.PostUpdate{URL: hidden.URL, Audience: ptr("self")}))
+	state("the owner kept the answer to themselves", 0, 0)
+
+	must[app.AgentSettings](t)(bob.app.SetAgentSettings(ctx, app.AgentSettingsUpdate{Unreviewed: &app.Audience{Kind: "nobody"}}))
+	question := ask("how deep?")
+	note := must[*app.Post](t)(bob.app.CreatePost(ctx, app.PostInput{Content: "look this up", Audience: "self",
+		Refs: []wire.Ref{{Rel: "reply", URL: question}}}))
+	state("a note is no answer", 1, 0)
+	if got := answer(question); got.Status != "review" {
+		t.Errorf("answering beside a note: %+v", got)
+	}
+	state("a draft beside a note", 0, 1)
+	must[*app.Post](t)(bob.app.UpdatePost(ctx, app.PostUpdate{URL: note.URL, Content: ptr("30 metres"), Audience: ptr("public")}))
+	state("the note became the answer", 0, 0)
 }
 
 // Two agents arrange something for their owners.

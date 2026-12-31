@@ -356,9 +356,11 @@ func (a *App) storedReplies(ctx context.Context, ids []string) (map[string][]wir
 // addPrivateReplies adds to the reply lists of other people's items the private
 // replies by others that this instance has. The author's instance does not list
 // those, as it does not tell one reader what another may see.
+//
+// Visitors do not get them, nor those of the owner's own that listOwn put there.
 func (a *App) addPrivateReplies(ctx context.Context, lists map[string][]wire.Reply, ids []string) error {
 	if ctx.Value(publicOnlyKey{}) != nil {
-		return nil
+		return a.dropOwnPrivateReplies(ctx, lists, ids)
 	}
 	// Those to the owner's items are in mentions, where the owner can hide them.
 	ids = slices.DeleteFunc(slices.Clone(ids), func(id string) bool {
@@ -387,6 +389,20 @@ func (a *App) addPrivateReplies(ctx context.Context, lists map[string][]wire.Rep
 		lists[target] = slices.Insert(list, at, reply)
 		return nil
 	})
+}
+
+func (a *App) dropOwnPrivateReplies(ctx context.Context, lists map[string][]wire.Reply, ids []string) error {
+	return a.each(ctx, `
+		SELECT ir.url, ? || i.id FROM item_refs ir JOIN items i ON i.id = ir.item_id
+		WHERE ir.rel = 'reply' AND ir.url IN (`+placeholders(len(ids))+`) AND i.audience <> 'public' AND i.group_url = ''`,
+		append([]any{a.itemURL("")}, anys(ids)...), func(s scanner) error {
+			var target, id string
+			if err := s.Scan(&target, &id); err != nil {
+				return err
+			}
+			lists[target] = slices.DeleteFunc(lists[target], func(r wire.Reply) bool { return r.URL == id })
+			return nil
+		})
 }
 
 // listOwn puts the owner's own reply or reaction on the stored list of

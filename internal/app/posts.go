@@ -140,8 +140,10 @@ func (a *App) CreatePost(ctx context.Context, in PostInput) (*Post, error) {
 				if err := a.listOwn(ctx, tx, ref.URL, entry); err != nil {
 					return err
 				}
-				if err := settleDraft(ctx, tx, ref.URL, in.Content); err != nil {
-					return err
+				if spec.audience != audienceSelf {
+					if err := settleDraft(ctx, tx, ref.URL, in.Content); err != nil {
+						return err
+					}
 				}
 			}
 		}
@@ -628,9 +630,19 @@ func (a *App) UpdatePost(ctx context.Context, in PostUpdate) (*Post, error) {
 		targets := map[string]bool{}
 		for _, ref := range existing.Refs {
 			targets[ref.URL] = existing.Audience.Kind != audienceSelf
+			if ref.Rel == wire.RelReply && spec.audience == audienceSelf && existing.Audience.Kind != audienceSelf {
+				if err := leavePost(ctx, tx, ref.URL, now); err != nil {
+					return err
+				}
+			}
 		}
 		for _, ref := range spec.refs {
 			targets[ref.URL] = targets[ref.URL] || spec.audience != audienceSelf
+			if ref.Rel == wire.RelReply && spec.audience != audienceSelf && existing.Audience.Kind == audienceSelf {
+				if err := settleDraft(ctx, tx, ref.URL, spec.content); err != nil {
+					return err
+				}
+			}
 		}
 		for target, tell := range targets {
 			if !tell {
@@ -679,6 +691,12 @@ func (a *App) DeletePost(ctx context.Context, id string) error {
 			if existing.Audience.Kind != audienceSelf {
 				if err := a.queueWebmention(ctx, tx, existing.URL, ref.URL); err != nil {
 					return err
+				}
+				// The owner took the answer back, so an agent must not send another.
+				if ref.Rel == wire.RelReply {
+					if err := leavePost(ctx, tx, ref.URL, now); err != nil {
+						return err
+					}
 				}
 			}
 			if err := a.listOwn(ctx, tx, ref.URL, wire.Reply{URL: existing.URL}); err != nil {

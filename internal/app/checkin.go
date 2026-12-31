@@ -54,8 +54,11 @@ func (a *App) timelineState(ctx context.Context) (TimelineState, error) {
 	st := TimelineState{ReviewedUntil: a.setting(ctx, reviewedKey)}
 	seen, _ := strconv.ParseInt(a.setting(ctx, ownerSeenKey), 10, 64)
 	st.OwnerSeen = wire.FormatTime(seen)
-	err := a.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM remote_items WHERE in_timeline = 1 AND deleted = 0 AND listed = 1 AND arrived_at > ?`,
-		a.reviewedUntil(ctx)).Scan(&st.New)
+	items, args, err := a.onTimeline("", "")
+	if err != nil {
+		return st, err
+	}
+	err = a.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM `+items+` WHERE arrived_at > ?`, append(args, a.reviewedUntil(ctx))...).Scan(&st.New)
 	return st, err
 }
 
