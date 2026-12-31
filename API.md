@@ -225,6 +225,7 @@ interface QuotedPost {
   group?: { url: string, name?: string, member?: boolean }
   published_at: string
   deleted?: boolean
+  translation?: Translation // owner only
 }
 ```
 

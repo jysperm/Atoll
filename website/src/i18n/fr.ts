@@ -69,7 +69,7 @@ export const fr: Messages = {
 
     runHeading: 'Un seul binaire, un seul répertoire',
     runText: 'Atoll est un binaire unique qui tourne même sur un petit serveur, avec interface web et base de données intégrées. Toutes les données se trouvent dans un seul répertoire, facile à copier, à sauvegarder ou à déplacer.',
-    agentText: 'Si vous utilisez un assistant IA, vous pouvez le connecter via MCP. Il pourra faire tout ce que permet l’interface : publier, organiser votre fil ou importer d’anciennes publications. Sans IA, vous ne perdez aucune fonctionnalité.',
+    agentText: 'Si vous utilisez un assistant IA, vous pouvez le connecter via MCP. Il pourra faire tout ce que permet l’interface : publier, organiser votre fil ou importer d’anciennes publications. Il peut aussi traduire des publications. Sans IA, vous ne perdez aucune fonctionnalité.',
     faq: 'Lire la FAQ',
   },
   networks: [

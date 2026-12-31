@@ -76,7 +76,7 @@ export const en = {
     runText:
       'Atoll is a single binary that runs on a small server. The web interface and the database are built in, and everything it stores is in one folder that you can copy, back up or take elsewhere.',
     agentText:
-      'If you use an AI assistant, you can connect it over MCP, and it can do what you can do in the interface: publish, tidy your timeline or bring in old posts. Atoll works just as well without one.',
+      'If you use an AI assistant, you can connect it over MCP, and it can do what you can do in the interface: publish, tidy your timeline or bring in old posts. It can also translate posts for you. Atoll works just as well without one.',
     faq: 'Read the FAQ',
   },
   // The three ways to arrange a social network.

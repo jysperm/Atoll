@@ -68,7 +68,7 @@ export const pt: Messages = {
 
     runHeading: 'Um só binário, um só diretório',
     runText: 'O Atoll é um único binário que roda até em um servidor pequeno, com interface web e banco de dados embutidos. Todos os dados ficam em um diretório, fácil de copiar, colocar no backup ou levar para outro servidor.',
-    agentText: 'Se você usa um assistente de IA, pode conectá-lo via MCP. Ele poderá fazer o mesmo que você na interface: publicar, organizar a timeline ou importar posts antigos. Sem IA, você não perde nenhum recurso.',
+    agentText: 'Se você usa um assistente de IA, pode conectá-lo via MCP. Ele poderá fazer o mesmo que você na interface: publicar, organizar a timeline ou importar posts antigos. Também pode traduzir posts em outros idiomas. Sem IA, você não perde nenhum recurso.',
     faq: 'Ler as perguntas frequentes',
   },
   networks: [

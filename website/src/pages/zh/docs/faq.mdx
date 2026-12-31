@@ -148,12 +148,18 @@ Atoll 使用拉取模式，你的实例每隔几分钟检查一次你关注的�
 
 ### 有手机 App 吗？ { #is-there-a-mobile-app }
 
-还没有，不过网页界面支持在手机上使用。
+还没有，不过网页界面支持在手机上使用。你可以把它添加到主屏幕，像 App 一样打开，还能接收推送通知。
 
 ### 可以导入以前的帖子吗？ { #can-i-bring-my-old-posts }
 
 没有提供导入按钮，但可以让接入实例的 AI 助手帮你导入，并保留原来的发布日期，也可以用 <a href={`${repo}/blob/main/API.md`}>API</a> 编写脚本。
 
-### Atoll 会使用 AI 吗？ { #does-atoll-use-ai }
+## AI 与 Agent { #ai-and-agents }
 
-由你决定。你可以通过 MCP 接入自己的 AI 助手，让它帮你发帖、整理时间线或导入内容。开启内容发现后，会在你自己的服务器上用本地模型理解帖子的内容。Atoll 本身不会向 AI 公司发送任何数据。
+### Atoll 有 AI 功能吗？ { #does-atoll-have-ai-features }
+
+Atoll 没有内置 AI 功能，但在设计上充分考虑了 Agent 的使用。你可以通过 MCP [接入自己的 AI 助手](/docs/getting-started#connect-an-ai-assistant)，让它帮你发帖、整理时间线、翻译外语帖子、导入以前的帖子，或者代你回答别人的提问。
+
+### 可以翻译其他语言的帖子吗？ { #can-atoll-translate-posts-in-other-languages }
+
+可以，需要先接入 AI 助手。在 **设置** 中选择你能看懂的语言，AI 助手整理时间线时，就会翻译其他语言的帖子。你随时可以查看原文。

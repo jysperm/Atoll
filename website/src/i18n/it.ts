@@ -72,7 +72,7 @@ export const it: Messages = {
     runHeading: 'Un solo programma, una sola cartella',
     runText: 'Atoll è un unico file binario che gira su un piccolo server, con interfaccia web e database inclusi. Tutti i dati stanno in una sola cartella, facile da copiare, salvare o spostare altrove.',
     agentText:
-      'Se usi un assistente IA, puoi collegarlo tramite MCP. Potrà fare tutto quello che fai tu nell’interfaccia: pubblicare, riordinare la timeline o importare vecchi post. Senza IA non perdi nessuna funzione.',
+      'Se usi un assistente IA, puoi collegarlo tramite MCP. Potrà fare tutto quello che fai tu nell’interfaccia: pubblicare, riordinare la timeline o importare vecchi post. Può anche tradurre i post in altre lingue. Senza IA non perdi nessuna funzione.',
     faq: 'Leggi le FAQ',
   },
   networks: [

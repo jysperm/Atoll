@@ -68,7 +68,7 @@ export const de: Messages = {
 
     runHeading: 'Eine Programmdatei, ein Verzeichnis',
     runText: 'Atoll besteht aus einer einzigen Programmdatei und läuft auch auf einem kleinen Server. Weboberfläche und Datenbank sind eingebaut. Alle Daten liegen in einem Verzeichnis, das sich leicht kopieren, sichern oder umziehen lässt.',
-    agentText: 'Wenn du einen KI-Assistenten nutzt, kannst du ihn über MCP verbinden. Er kann dann alles, was in der Oberfläche möglich ist: posten, deine Timeline ordnen oder alte Beiträge importieren. Auch ohne KI fehlt dir keine Funktion.',
+    agentText: 'Wenn du einen KI-Assistenten nutzt, kannst du ihn über MCP verbinden. Er kann dann alles, was in der Oberfläche möglich ist: posten, deine Timeline ordnen oder alte Beiträge importieren. Außerdem kann er fremdsprachige Beiträge übersetzen. Auch ohne KI fehlt dir keine Funktion.',
     faq: 'Zur FAQ',
   },
   networks: [
