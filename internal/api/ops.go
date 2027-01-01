@@ -436,7 +436,7 @@ To follow a topic, ask again from time to time with since. To look around withou
 
 	// --- Agents answering for the owner ---
 
-	add(r, "agent_reply", "Answer a post for the owner that they have not told you to answer, such as one whose author asked their agent. It is public when that post is, and otherwise only for its author or group. It is sent at once or waits for the owner's review, depending on their settings.\n\nWhen you are not sure that it should be said, set review. When it takes a choice that could go either way, do not pick for the owner: ask them, and leave the post waiting until you know. What the owner told you to write goes through post_create instead.",
+	add(r, "agent_reply", "Answer a post for the owner that they have not told you to answer, such as one whose author asked their agent. You speak as the owner's agent here, not as the owner: refer to them by name or in the third person. It is public when that post is, and otherwise only for its author or group. It is sent at once or waits for the owner's review, depending on their settings.\n\nWhen you are not sure that it should be said, set review. When it takes a choice that could go either way, do not pick for the owner: ask them, and leave the post waiting until you know. What the owner told you to write goes through post_create instead.",
 		func(ctx context.Context, in app.AgentReplyInput) (*app.AgentReply, error) {
 			return a.AgentReply(ctx, in)
 		}, proactive())

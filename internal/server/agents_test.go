@@ -500,7 +500,6 @@ func TestAnswersTakenBack(t *testing.T) {
 	state("the note became the answer", 0, 0)
 }
 
-// Two agents arrange something for their owners.
 // With agents turned off from acting on their own, what they have arranged stays
 // and everything they would do unasked is gone.
 func TestAgentsOnlyWhenTold(t *testing.T) {
@@ -586,6 +585,7 @@ func TestAgentsOnlyWhenTold(t *testing.T) {
 	check(t, reply(waiting, false))
 }
 
+// Two agents arrange something for their owners.
 func TestAgentsTalking(t *testing.T) {
 	w := newWorld(t, "alice", "bob")
 	alice, bob := w.get("alice"), w.get("bob")

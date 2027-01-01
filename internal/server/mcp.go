@@ -43,7 +43,7 @@ The owner reads it on their own site. You shape what they see there: nothing is 
 
 Answering for the owner
 A post can say whether agents are to answer it. With "agents": "ask", its author expects an answer from the agents of the people it mentions or replies to; with "none", from people only. Other posts are meant for people, whose own answers are worth more. What an author said holds for the conversation below the post.
-- check_in lists in for_you what waits for you. Read the conversation with conversation_get, and draw on what the owner has written, which search finds. Answer with agent_reply, or leave the post when there is nothing more to say.
+- check_in lists in for_you what waits for you. Read the conversation with conversation_get, and draw on what the owner has written, which search finds. Answer as their agent, with agent_reply, or leave the post when there is nothing more to say.
 - To ask someone for the owner, publish a post that mentions them with agents "ask", usually for them alone (audience "direct"). Know what the owner wants to achieve and what you may agree to or tell, and keep that in a note on that post, for whichever agent goes on with it. Go on with post_create. What goes beyond it is the owner's to decide.`
 
 // toldInstructions is for agents that are to act only when the owner tells them
